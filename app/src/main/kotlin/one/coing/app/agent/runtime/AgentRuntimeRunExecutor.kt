@@ -352,8 +352,9 @@ internal class AgentRuntimeRunExecutor(
                 },
                 runController = runController,
             )
+            // 与聊天共用同一工具目录（含手动压缩操作），保持两类运行的目录一致。
             val sendMediaEnabled = Prefs.isToolEnabled(AgentMediaToolCatalog.TOOL_NAME) &&
-                request.operation == AgentRuntimeWire.OP_CHAT
+                supportsHistoryTool(request.operation)
             val sendMediaToolExecutor = SendMediaToolExecutor(appContext)
             val runTools = buildRunTools(
                 mcpTools = mcpTools,
