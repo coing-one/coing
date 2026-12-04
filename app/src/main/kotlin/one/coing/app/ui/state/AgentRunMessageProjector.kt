@@ -2,7 +2,9 @@ package one.coing.app.ui.state
 
 import android.os.SystemClock
 import one.coing.app.agent.media.MediaMessagePayload
+import one.coing.app.agent.message.SendMessagePayload
 import one.coing.app.agent.model.catalog.AgentMediaToolCatalog
+import one.coing.app.agent.model.catalog.AgentSendMessageToolCatalog
 import one.coing.app.agent.model.format.CitationFormatter
 import one.coing.app.agent.model.format.CitationSource
 import one.coing.app.agent.runtime.ipc.AgentEvent
@@ -515,6 +517,21 @@ internal class AgentRunMessageProjector(
                             mimeType = payload.mimeType,
                             width = payload.width,
                             height = payload.height,
+                        )
+                    }
+                }
+                // send_message 成功后把工具活动条目原位转换为一条普通助手消息，实现多条连发；
+                // 未完成（运行中/失败/被中断）时不落条，不留半条消息。
+                if (message.toolName == AgentSendMessageToolCatalog.TOOL_NAME &&
+                    status == ToolActivityStatusUi.Success
+                ) {
+                    val payload = SendMessagePayload.decode(event.command ?: message.command)
+                    if (payload != null) {
+                        return@mapIndexed AgentMessageUi(
+                            id = message.id,
+                            content = payload.text,
+                            isStreaming = false,
+                            renderMarkdown = true,
                         )
                     }
                 }
