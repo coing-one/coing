@@ -279,7 +279,7 @@ internal object GeneratedImageStore {
             ?: error(AppStrings.get(R.string.imagegen_store_error_read_image_failed, "无法读取图片数据"))
         val ext = extensionForMime(mimeType)
         val timestamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
-        val displayName = "Eta_${timestamp}_${UUID.randomUUID().toString().take(4)}.$ext"
+        val displayName = "coing_${timestamp}_${UUID.randomUUID().toString().take(4)}.$ext"
         val resolver = context.applicationContext.contentResolver
         val values = ContentValues().apply {
             put(MediaStore.Images.Media.DISPLAY_NAME, displayName)
