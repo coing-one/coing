@@ -25,6 +25,10 @@ gh secret set ETA_RELEASE_KEY_ALIAS
 gh secret set ETA_RELEASE_KEY_PASSWORD
 ```
 
+未配置上述 Secrets 时，构建不会失败：工作流会生成一次性 CI 临时密钥为 Release APK
+签名，产物可直接安装；但临时密钥每次构建都会变化，此模式下不同构建的 Release APK
+不能互相覆盖升级。正式分发前应配置固定发布证书。
+
 ## PR 检查
 
 指向 `main` 的 Pull Request 会触发 `PR Check`，依次执行 Lint、单元测试和 Debug 构建，

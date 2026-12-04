@@ -59,30 +59,46 @@ jobs:
       - name: 配置构建环境
         uses: ./.github/actions/setup-build
 
-      - name: 还原发布证书
+      - name: 准备发布证书
         env:
           ETA_RELEASE_KEYSTORE_BASE64: ${{ secrets.ETA_RELEASE_KEYSTORE_BASE64 }}
           ETA_RELEASE_STORE_PASSWORD: ${{ secrets.ETA_RELEASE_STORE_PASSWORD }}
           ETA_RELEASE_KEY_ALIAS: ${{ secrets.ETA_RELEASE_KEY_ALIAS }}
           ETA_RELEASE_KEY_PASSWORD: ${{ secrets.ETA_RELEASE_KEY_PASSWORD }}
         run: |
-          if [[ -z "$ETA_RELEASE_KEYSTORE_BASE64" ||
-                -z "$ETA_RELEASE_STORE_PASSWORD" ||
-                -z "$ETA_RELEASE_KEY_ALIAS" ||
-                -z "$ETA_RELEASE_KEY_PASSWORD" ]]; then
-            echo "::error::缺少 Release 签名 Secrets，请检查仓库的 Actions Secrets。"
-            exit 1
+          if [[ -n "$ETA_RELEASE_KEYSTORE_BASE64" &&
+                -n "$ETA_RELEASE_STORE_PASSWORD" &&
+                -n "$ETA_RELEASE_KEY_ALIAS" &&
+                -n "$ETA_RELEASE_KEY_PASSWORD" ]]; then
+            printf '%s' "$ETA_RELEASE_KEYSTORE_BASE64" \
+              | base64 --decode \
+              > "$RUNNER_TEMP/eta-release.jks"
+            {
+              echo "ETA_RELEASE_STORE_FILE=$RUNNER_TEMP/eta-release.jks"
+              echo "ETA_RELEASE_STORE_PASSWORD=$ETA_RELEASE_STORE_PASSWORD"
+              echo "ETA_RELEASE_KEY_ALIAS=$ETA_RELEASE_KEY_ALIAS"
+              echo "ETA_RELEASE_KEY_PASSWORD=$ETA_RELEASE_KEY_PASSWORD"
+            } >> "$GITHUB_ENV"
+            echo "使用仓库 Secrets 中的发布证书签名。"
+          else
+            # fork 仓库没有上游签名 Secrets：生成 CI 临时密钥签名，保证能出可安装的 APK。
+            # 注意：临时密钥每次构建都会变化，此模式下 Release APK 之间不能互相覆盖升级；
+            # 正式分发前应在仓库 Secrets 中配置固定的 ETA_RELEASE_* 发布证书。
+            echo "::warning::未配置 Release 签名 Secrets，本次使用 CI 临时密钥签名。"
+            keytool -genkeypair -v \
+              -keystore "$RUNNER_TEMP/coing-ci.jks" \
+              -alias coing -keyalg RSA -keysize 2048 -validity 3650 \
+              -storepass coing-ci -keypass coing-ci \
+              -dname "CN=coing CI, O=coing"
+            {
+              echo "ETA_RELEASE_STORE_FILE=$RUNNER_TEMP/coing-ci.jks"
+              echo "ETA_RELEASE_STORE_PASSWORD=coing-ci"
+              echo "ETA_RELEASE_KEY_ALIAS=coing"
+              echo "ETA_RELEASE_KEY_PASSWORD=coing-ci"
+            } >> "$GITHUB_ENV"
           fi
-          printf '%s' "$ETA_RELEASE_KEYSTORE_BASE64" \
-            | base64 --decode \
-            > "$RUNNER_TEMP/eta-release.jks"
 
       - name: 构建 Debug 与 Release APK
-        env:
-          ETA_RELEASE_STORE_FILE: ${{ runner.temp }}/eta-release.jks
-          ETA_RELEASE_STORE_PASSWORD: ${{ secrets.ETA_RELEASE_STORE_PASSWORD }}
-          ETA_RELEASE_KEY_ALIAS: ${{ secrets.ETA_RELEASE_KEY_ALIAS }}
-          ETA_RELEASE_KEY_PASSWORD: ${{ secrets.ETA_RELEASE_KEY_PASSWORD }}
         # 发版标签保持纯净版本名；其余构建追加 +<短提交号>，与已发布版本区分
         run: |
           metadata_arg=()
