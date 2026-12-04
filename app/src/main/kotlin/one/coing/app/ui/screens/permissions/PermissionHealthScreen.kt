@@ -1,0 +1,67 @@
+package one.coing.app.ui.screens.permissions
+
+import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import one.coing.app.R
+import one.coing.app.ui.components.ScaffoldPage
+import one.coing.app.ui.components.color
+import one.coing.app.ui.components.label
+import one.coing.app.ui.model.PermissionHealthAction
+import one.coing.app.ui.model.PermissionHealthItemUi
+import one.coing.app.ui.model.PermissionHealthUiState
+import top.yukonga.miuix.kmp.basic.Card
+import top.yukonga.miuix.kmp.basic.SmallTitle
+import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.preference.ArrowPreference
+import top.yukonga.miuix.kmp.theme.MiuixTheme
+
+@Composable
+fun PermissionHealthScreen(
+    state: PermissionHealthUiState,
+    onAction: (PermissionHealthAction) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    ScaffoldPage(
+        title = stringResource(R.string.ui_permission_health_3048bb),
+        onBack = { onAction(PermissionHealthAction.NavigateBack) },
+        modifier = modifier,
+    ) {
+        item(key = "card") {
+            SmallTitle(stringResource(R.string.ui_permissions_and_status_35f368))
+            Card(
+                modifier = Modifier
+                    .padding(horizontal = 12.dp)
+                    .padding(bottom = 12.dp),
+            ) {
+                state.items.forEach { item ->
+                    PermissionItemRow(
+                        item = item,
+                        onActionClick = { onAction(PermissionHealthAction.OpenItemAction(item.id)) },
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PermissionItemRow(
+    item: PermissionHealthItemUi,
+    onActionClick: () -> Unit,
+) {
+    ArrowPreference(
+        title = item.title,
+        summary = item.summary.takeIf { it.isNotBlank() },
+        endActions = {
+            Text(
+                text = item.status.label(),
+                fontSize = MiuixTheme.textStyles.body2.fontSize,
+                color = item.status.color(),
+            )
+        },
+        onClick = onActionClick,
+    )
+}
