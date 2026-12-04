@@ -266,14 +266,29 @@ internal object AgentConversationCodec {
             toolCallsJson = sanitizeToolCallsJson(message.toolCallsJson),
         )
 
-    /** 防止生图工具调用误传内联 data URL 或原始本地文件路径落入持久 transcript。 */
+    /** 防止生图/发媒体工具调用误传内联 data URL 或原始本地文件路径落入持久 transcript。 */
     private fun sanitizeToolCallsJson(raw: String): String {
-        if (raw.isBlank() || !raw.contains("generate_image")) return raw
+        if (raw.isBlank() || (!raw.contains("generate_image") && !raw.contains("send_media"))) return raw
         val array = runCatching { JSONArray(raw) }.getOrNull() ?: return raw
         var modified = false
         for (index in 0 until array.length()) {
             val call = array.optJSONObject(index) ?: continue
             val fn = call.optJSONObject("function") ?: continue
+            if (fn.optString("name") == "send_media") {
+                val mediaArgs = runCatching { JSONObject(fn.optString("arguments")) }.getOrNull()
+                    ?: continue
+                val mediaPath = mediaArgs.optString("path").trim()
+                if (mediaPath.startsWith("/") ||
+                    mediaPath.startsWith("file://", ignoreCase = true) ||
+                    mediaPath.startsWith("content://", ignoreCase = true) ||
+                    mediaPath.startsWith("data:", ignoreCase = true)
+                ) {
+                    mediaArgs.put("path", "<redacted_local_path>")
+                    fn.put("arguments", mediaArgs.toString())
+                    modified = true
+                }
+                continue
+            }
             if (fn.optString("name") != "generate_image") continue
             val argsRaw = fn.optString("arguments")
             val args = runCatching { JSONObject(argsRaw) }.getOrNull() ?: continue

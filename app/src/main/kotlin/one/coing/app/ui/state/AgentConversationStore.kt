@@ -24,6 +24,9 @@ import one.coing.app.core.safeStackTrace
 import one.coing.app.ui.model.AgentChatHomeUiState
 import one.coing.app.ui.model.AgentChatMessageUi
 import one.coing.app.ui.model.AgentMessageUi
+import one.coing.app.agent.media.MediaMessagePayload
+import one.coing.app.ui.model.MediaKind
+import one.coing.app.ui.model.MediaMessageUi
 import one.coing.app.ui.model.MessageSourceUi
 import one.coing.app.ui.model.ThinkingMessageUi
 import one.coing.app.ui.model.SystemNoticeCode
@@ -537,6 +540,23 @@ internal object AgentConversationStore {
                 toolsJson = tools.toJsonArrayString(),
             )
 
+            is MediaMessageUi -> ConversationMessageEntity(
+                id = id,
+                conversationId = conversationId,
+                sortIndex = sortIndex,
+                type = TYPE_MEDIA,
+                content = MediaMessagePayload(
+                    kind = when (kind) {
+                        MediaKind.Image -> MediaMessagePayload.KIND_IMAGE
+                        MediaKind.Video -> MediaMessagePayload.KIND_VIDEO
+                    },
+                    filePath = filePath,
+                    mimeType = mimeType,
+                    width = width,
+                    height = height,
+                ).encode(),
+            )
+
             else -> null
         }
 
@@ -627,6 +647,21 @@ internal object AgentConversationStore {
                 tools = toolsJson.toStringList(),
             )
 
+            TYPE_MEDIA -> MediaMessagePayload.decode(content)?.let { payload ->
+                MediaMessageUi(
+                    id = id,
+                    kind = if (payload.kind == MediaMessagePayload.KIND_VIDEO) {
+                        MediaKind.Video
+                    } else {
+                        MediaKind.Image
+                    },
+                    filePath = payload.filePath,
+                    mimeType = payload.mimeType,
+                    width = payload.width,
+                    height = payload.height,
+                )
+            }
+
             else -> null
         }
 
@@ -700,6 +735,16 @@ internal object AgentConversationStore {
                             content = content,
                         )
                     }
+                TYPE_MEDIA -> AgentModelClient.ConversationMessage(
+                    role = "assistant",
+                    content = if (MediaMessagePayload.decode(message.content)?.kind ==
+                        MediaMessagePayload.KIND_VIDEO
+                    ) {
+                        "（已向用户发送一条视频消息）"
+                    } else {
+                        "（已向用户发送一条图片消息）"
+                    },
+                )
                 else -> null
             }
         }
@@ -710,6 +755,7 @@ internal object AgentConversationStore {
     private const val TYPE_THINKING = "thinking"
     private const val TYPE_TOOL = "tool"
     private const val TYPE_TOOL_SUMMARY = "tool_summary"
+    private const val TYPE_MEDIA = "media"
     private const val MESSAGE_LOAD_PAGE_SIZE = 128
     private const val LEGACY_UNNAMED_TITLE = "新对话"
 }

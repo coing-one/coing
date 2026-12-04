@@ -1,6 +1,8 @@
 package one.coing.app.ui.state
 
 import android.os.SystemClock
+import one.coing.app.agent.media.MediaMessagePayload
+import one.coing.app.agent.model.catalog.AgentMediaToolCatalog
 import one.coing.app.agent.model.format.CitationFormatter
 import one.coing.app.agent.model.format.CitationSource
 import one.coing.app.agent.runtime.ipc.AgentEvent
@@ -9,6 +11,8 @@ import one.coing.app.agent.subagent.AgentSubagentToolCatalog
 import one.coing.app.agent.subagent.SubagentActivitySnapshot
 import one.coing.app.ui.model.AgentChatMessageUi
 import one.coing.app.ui.model.AgentMessageUi
+import one.coing.app.ui.model.MediaKind
+import one.coing.app.ui.model.MediaMessageUi
 import one.coing.app.ui.model.MessageSourceUi
 import one.coing.app.ui.model.SystemNoticeCode
 import one.coing.app.ui.model.SystemNoticeMessageUi
@@ -494,6 +498,26 @@ internal class AgentRunMessageProjector(
 
         return messages.mapIndexed { index, message ->
             if (index == targetIndex && message is ToolActivityMessageUi) {
+                // send_media 成功后把工具活动条目原位转换为独立媒体消息，不再显示工具卡。
+                if (message.toolName == AgentMediaToolCatalog.TOOL_NAME &&
+                    status == ToolActivityStatusUi.Success
+                ) {
+                    val payload = MediaMessagePayload.decode(event.command ?: message.command)
+                    if (payload != null) {
+                        return@mapIndexed MediaMessageUi(
+                            id = message.id,
+                            kind = if (payload.kind == MediaMessagePayload.KIND_VIDEO) {
+                                MediaKind.Video
+                            } else {
+                                MediaKind.Image
+                            },
+                            filePath = payload.filePath,
+                            mimeType = payload.mimeType,
+                            width = payload.width,
+                            height = payload.height,
+                        )
+                    }
+                }
                 val nextCommand = if (message.toolName == AgentSubagentToolCatalog.TOOL_NAME) {
                     val incoming = event.command
                     when {

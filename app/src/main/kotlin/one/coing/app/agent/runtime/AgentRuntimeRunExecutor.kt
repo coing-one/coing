@@ -14,6 +14,8 @@ import one.coing.app.agent.model.provider.AgentModelFailure
 import one.coing.app.agent.model.provider.AgentHttpClient
 import one.coing.app.agent.imagegen.ImageGenToolCatalog
 import one.coing.app.agent.imagegen.ImageGenToolExecutor
+import one.coing.app.agent.media.SendMediaToolExecutor
+import one.coing.app.agent.model.catalog.AgentMediaToolCatalog
 import one.coing.app.agent.memory.AgentMemoryContext
 import one.coing.app.agent.memory.AgentMemoryContextBuilder
 import one.coing.app.agent.memory.ConversationMemoryPins
@@ -350,6 +352,9 @@ internal class AgentRuntimeRunExecutor(
                 },
                 runController = runController,
             )
+            val sendMediaEnabled = Prefs.isToolEnabled(AgentMediaToolCatalog.TOOL_NAME) &&
+                request.operation == AgentRuntimeWire.OP_CHAT
+            val sendMediaToolExecutor = SendMediaToolExecutor(appContext)
             val runTools = buildRunTools(
                 mcpTools = mcpTools,
                 subagentAllowed = subagentAllowed(),
@@ -359,6 +364,7 @@ internal class AgentRuntimeRunExecutor(
                     supportsHistoryTool(request.operation),
                 includeScheduledSelfRunTools = scheduledRunContext != null,
                 includeImageGenTool = imageGenEnabled,
+                includeSendMediaTool = sendMediaEnabled,
             )
             val scheduledToolFilter: ((JSONArray) -> JSONArray)? =
                 if (scheduledRunContext != null && !scheduledRunContext.capabilities.guiTools) {
@@ -388,6 +394,18 @@ internal class AgentRuntimeRunExecutor(
                         )
                     } else {
                         imageGenToolExecutor.execute(call)
+                    }
+                } else if (call.name in AgentMediaToolCatalog.names) {
+                    if (!Prefs.isToolEnabled(call.name)) {
+                        AgentModelClient.ToolResult(
+                            JSONObject()
+                                .put("ok", false)
+                                .put("code", "TOOL_DISABLED")
+                                .put("message", "工具 ${call.name} 已在工具列表中关闭，本次未执行")
+                                .toString(),
+                        )
+                    } else {
+                        sendMediaToolExecutor.execute(call)
                     }
                 } else if (call.name in ScheduledTaskToolCatalog.manageNames) {
                     scheduledToolExecutor.executeManage(call)
@@ -642,12 +660,14 @@ internal class AgentRuntimeRunExecutor(
             includeScheduledManageTool: Boolean = false,
             includeScheduledSelfRunTools: Boolean = false,
             includeImageGenTool: Boolean = false,
+            includeSendMediaTool: Boolean = false,
         ): JSONArray = JSONArray(mcpTools.toString()).also { tools ->
             if (subagentAllowed) AgentSubagentToolCatalog.appendSchemas(tools)
             if (includeHistoryTool) tools.put(AgentConversationToolCatalog.schema())
             if (includeScheduledManageTool) ScheduledTaskToolCatalog.appendManageTool(tools)
             if (includeScheduledSelfRunTools) ScheduledTaskToolCatalog.appendSelfRunTools(tools)
             if (includeImageGenTool) ImageGenToolCatalog.appendTo(tools)
+            if (includeSendMediaTool) AgentMediaToolCatalog.appendTo(tools)
             if (includeCharacterMemoryTools) {
                 val temp = JSONArray().also(CharacterMemoryTools::appendSchemas)
                 for (index in 0 until temp.length()) {

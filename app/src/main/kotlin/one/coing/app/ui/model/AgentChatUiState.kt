@@ -198,6 +198,25 @@ enum class ToolActivityStatusUi {
     Unknown,
 }
 
+enum class MediaKind {
+    Image,
+    Video,
+}
+
+/**
+ * 独立媒体消息：由 `send_media` 工具落条，只保存 App 私有目录中的文件引用与元信息，
+ * 媒体本体不进模型历史。视频类型自阶段 5 起产生。
+ */
+@Immutable
+data class MediaMessageUi(
+    override val id: String,
+    val kind: MediaKind,
+    val filePath: String,
+    val mimeType: String = "",
+    val width: Int = 0,
+    val height: Int = 0,
+) : AgentChatMessageUi
+
 /**
  * 建议语 chip 行。
  */
