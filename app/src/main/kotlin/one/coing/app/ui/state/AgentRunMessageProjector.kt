@@ -5,6 +5,7 @@ import one.coing.app.agent.media.MediaMessagePayload
 import one.coing.app.agent.message.SendMessagePayload
 import one.coing.app.agent.model.catalog.AgentMediaToolCatalog
 import one.coing.app.agent.model.catalog.AgentSendMessageToolCatalog
+import one.coing.app.agent.videogen.VideoGenToolCatalog
 import one.coing.app.agent.model.format.CitationFormatter
 import one.coing.app.agent.model.format.CitationSource
 import one.coing.app.agent.runtime.ipc.AgentEvent
@@ -500,8 +501,10 @@ internal class AgentRunMessageProjector(
 
         return messages.mapIndexed { index, message ->
             if (index == targetIndex && message is ToolActivityMessageUi) {
-                // send_media 成功后把工具活动条目原位转换为独立媒体消息，不再显示工具卡。
-                if (message.toolName == AgentMediaToolCatalog.TOOL_NAME &&
+                // send_media / generate_video 成功后把工具活动条目原位转换为独立媒体消息，不再显示工具卡；
+                // 失败或被中断时保留工具卡显示错误，不落半条（转换只发生在 ToolFinished 且 success 时）。
+                if ((message.toolName == AgentMediaToolCatalog.TOOL_NAME ||
+                        message.toolName == VideoGenToolCatalog.TOOL_NAME) &&
                     status == ToolActivityStatusUi.Success
                 ) {
                     val payload = MediaMessagePayload.decode(event.command ?: message.command)

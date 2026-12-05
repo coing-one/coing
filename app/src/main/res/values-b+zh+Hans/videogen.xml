@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 视频生成（generate_video）文案移植/改编自 BLACK-BIRTHDAY/Eta（GPL-3.0），出处见 docs/THIRD_PARTY_NOTICES.md。 -->
+<resources>
+    <string name="tool_generate_video">AI 视频</string>
+    <string name="tool_generate_video_description">使用已配置的 Gemini 视频模型根据文字提示词生成、编辑或续写 AI 视频，结果以独立视频消息展示。</string>
+    <string name="tool_send_media">发送媒体</string>
+    <string name="tool_send_media_description">把设备上已有的图片或视频文件作为一条独立媒体消息发送到当前对话。</string>
+    <string name="tool_send_message">发送消息</string>
+    <string name="tool_send_message_description">把一段文本作为一条独立的助手消息发送到当前对话，可连续调用逐条发送多条消息。</string>
+
+    <string name="videogen_section_title">AI 视频</string>
+    <string name="videogen_enable_title">启用 AI 视频生成</string>
+    <string name="videogen_enable_summary">开启后 Agent 可用 generate_video 工具通过 Google Gemini（Veo / Omni）生成视频。</string>
+    <string name="videogen_default_duration">默认时长</string>
+    <string name="videogen_duration_option">%1$d 秒</string>
+    <string name="videogen_footer_note">视频生成走 Google Gemini 服务商（AI Studio 端点）。可关联上方已有的 Gemini 服务商，或选择独立填写 API Key；Vertex AI 服务商暂不支持视频生成。</string>
+</resources>

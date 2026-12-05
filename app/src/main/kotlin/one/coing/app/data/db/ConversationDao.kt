@@ -168,6 +168,12 @@ internal interface ConversationDao : ChunkedTextDao {
     @Query("SELECT content FROM conversation_messages WHERE conversation_id = :conversationId AND type = 'media'")
     suspend fun mediaMessageContents(conversationId: String): List<String>
 
+    @Query(
+        "SELECT content FROM conversation_messages WHERE conversation_id = :conversationId AND type = 'media' " +
+            "ORDER BY sort_index DESC",
+    )
+    suspend fun mediaMessageContentsDesc(conversationId: String): List<String>
+
     @Query("SELECT EXISTS(SELECT 1 FROM conversation_messages WHERE conversation_id = :conversationId AND id = :messageId)")
     suspend fun hasMessage(conversationId: String, messageId: String): Boolean
 

@@ -45,6 +45,72 @@ internal object ProviderUrls {
     fun geminiModelsUrl(baseUrl: String): String =
         appendPath(baseUrl, "models")
 
+    // ── Gemini 视频生成（Veo / Omni）端点，移植自 BLACK-BIRTHDAY/Eta ──────────
+
+    fun normalizeGeminiApiBase(baseUrl: String): String {
+        val normalized = normalizeBaseUrl(baseUrl)
+        return if (normalized.endsWith("/v1beta", ignoreCase = true) ||
+            normalized.endsWith("/v1", ignoreCase = true)
+        ) {
+            normalized
+        } else {
+            appendPath(normalized, "v1beta")
+        }
+    }
+
+    fun geminiGenerateContentUrl(baseUrl: String, model: String): String {
+        val cleanModel = model.trim().removePrefix("models/")
+        return appendPath(normalizeGeminiApiBase(baseUrl), "models/$cleanModel:generateContent")
+    }
+
+    fun geminiStreamGenerateContentUrl(baseUrl: String, model: String): String {
+        val cleanModel = model.trim().removePrefix("models/")
+        return appendPath(normalizeGeminiApiBase(baseUrl), "models/$cleanModel:streamGenerateContent?alt=sse")
+    }
+
+    fun geminiPredictLongRunningUrl(baseUrl: String, model: String): String {
+        val cleanModel = model.trim().removePrefix("models/")
+        return appendPath(normalizeGeminiApiBase(baseUrl), "models/$cleanModel:predictLongRunning")
+    }
+
+    fun geminiOperationUrl(baseUrl: String, operationName: String): String {
+        val clean = operationName.trim()
+            .removePrefix("/")
+            .removePrefix("v1beta/")
+            .removePrefix("v1/")
+        val relativePath = when {
+            clean.startsWith("models/") && clean.contains("/operations/") -> clean
+            clean.startsWith("operations/") -> clean
+            else -> "operations/$clean"
+        }
+        return appendPath(normalizeGeminiApiBase(baseUrl), relativePath)
+    }
+
+    fun geminiFileUploadUrl(baseUrl: String): String =
+        appendPath(stripGeminiVersionSuffix(baseUrl), "upload/v1beta/files")
+
+    fun stripGeminiVersionSuffix(baseUrl: String): String {
+        val normalized = normalizeBaseUrl(baseUrl)
+        return when {
+            normalized.endsWith("/v1beta", ignoreCase = true) -> normalized.dropLast(7).trimEnd('/')
+            normalized.endsWith("/v1", ignoreCase = true) -> normalized.dropLast(3).trimEnd('/')
+            else -> normalized
+        }
+    }
+
+    fun isOfficialGeminiHost(host: String): Boolean =
+        host.equals("generativelanguage.googleapis.com", ignoreCase = true)
+
+    fun geminiFileUrl(baseUrl: String, fileId: String): String {
+        val cleanId = fileId.trim().removePrefix("/").removePrefix("files/")
+        return appendPath(normalizeGeminiApiBase(baseUrl), "files/$cleanId")
+    }
+
+    fun geminiFileDownloadUrl(baseUrl: String, fileId: String): String {
+        val cleanId = fileId.trim().removePrefix("/").removePrefix("files/")
+        return appendPath(normalizeGeminiApiBase(baseUrl), "files/$cleanId:download?alt=media")
+    }
+
     fun vertexStreamGenerateContentUrl(
         baseUrl: String,
         model: String,

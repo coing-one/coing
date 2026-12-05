@@ -358,6 +358,8 @@ internal data class ImageGenCredentials(
     val doubaoApiKey: String = "",
     val qwenApiKey: String = "",
     val siliconFlowApiKey: String = "",
+    /** AI 视频（Gemini/Veo）独立配置模式下的 API Key，与生图凭据同库加密保存。 */
+    val geminiVideoApiKey: String = "",
 ) {
     override fun toString(): String = "ImageGenCredentials(redacted)"
 }

@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 视频生成（generate_video）文案移植/改编自 BLACK-BIRTHDAY/Eta（GPL-3.0），出处见 docs/THIRD_PARTY_NOTICES.md。 -->
+<resources>
+    <string name="tool_generate_video">AI Video</string>
+    <string name="tool_generate_video_description">Generate, edit or extend AI videos from a text prompt with the configured Gemini video model; results appear as standalone video messages.</string>
+    <string name="tool_send_media">Send Media</string>
+    <string name="tool_send_media_description">Send an existing image or video file on this device to the current conversation as a standalone media message.</string>
+    <string name="tool_send_message">Send Message</string>
+    <string name="tool_send_message_description">Send a text snippet to the current conversation as its own standalone assistant message; call repeatedly to send several messages in a row.</string>
+
+    <string name="videogen_section_title">AI Video</string>
+    <string name="videogen_enable_title">Enable AI video generation</string>
+    <string name="videogen_enable_summary">Adds the generate_video tool so the agent can create videos with Google Gemini (Veo / Omni).</string>
+    <string name="videogen_default_duration">Default duration</string>
+    <string name="videogen_duration_option">%1$d sec</string>
+    <string name="videogen_footer_note">Video generation uses a Google Gemini provider (AI Studio endpoint). Link a Gemini provider above or enter a standalone API key; Vertex AI providers are not supported for video yet.</string>
+</resources>

@@ -43,6 +43,9 @@ import one.coing.app.data.model.ImageGenBackend
 import one.coing.app.data.model.ImageGenModelPresets
 import one.coing.app.data.model.ImageGenSettings
 import one.coing.app.data.model.SpeechRegion
+import one.coing.app.data.model.VideoGenAspectRatio
+import one.coing.app.data.model.VideoGenModelPresets
+import one.coing.app.data.model.VideoGenResolution
 import one.coing.app.ui.components.LocalChatImagePreviewer
 import one.coing.app.ui.components.ScaffoldPage
 import one.coing.app.ui.components.SecureTextField
@@ -550,6 +553,10 @@ internal fun ImageGenSettingsScreen(
             }
         }
 
+        item(key = "videogen_section") {
+            VideoGenSettingsSection(store = store)
+        }
+
         item(key = "feedback_and_actions") {
             ImageGenFeedbackBlock(
                 store = store,
@@ -597,6 +604,179 @@ internal fun ImageGenSettingsScreen(
                 )
             }
         }
+    }
+}
+
+/**
+ * 「AI 视频」配置区：挂在生图设置页内（不新开页面），与生图共用保存按钮。
+ * 凭据来源与生图 Gemini 通道同构：关联已有 Gemini 服务商或独立填写 API Key。
+ */
+@Composable
+private fun VideoGenSettingsSection(store: ImageGenSettingsStore) {
+    val video = store.videoSettings
+    var videoApiKeyVisible by remember { mutableStateOf(false) }
+    val geminiOptions = store.linkedProviders[ImageGenBackend.GEMINI].orEmpty()
+    val standaloneKey = store.credentials.geminiVideoApiKey
+    val resolvedVideoLink = when {
+        standaloneKey.isNotBlank() -> null
+        video.gemini.linkedProviderId == ImageGenSettings.STANDALONE_LINK_ID -> null
+        video.gemini.linkedProviderId.isNotEmpty() ->
+            geminiOptions.firstOrNull { it.id == video.gemini.linkedProviderId }
+        else -> geminiOptions.firstOrNull { it.hasApiKey }
+    }
+    val usingLinkedProvider = resolvedVideoLink != null && resolvedVideoLink.hasApiKey && standaloneKey.isBlank()
+
+    val linkChoiceIds = remember(geminiOptions) {
+        buildList {
+            add("")
+            geminiOptions.forEach { add(it.id) }
+            add(ImageGenSettings.STANDALONE_LINK_ID)
+        }
+    }
+    val linkChoiceLabels = buildList {
+        add(stringResource(R.string.imagegen_link_auto_match))
+        geminiOptions.forEach { opt ->
+            add(
+                if (opt.hasApiKey) {
+                    opt.name
+                } else {
+                    stringResource(R.string.imagegen_link_provider_no_key, opt.name)
+                },
+            )
+        }
+        add(stringResource(R.string.imagegen_link_standalone))
+    }
+    val selectedLinkIndex = linkChoiceIds.indexOf(video.gemini.linkedProviderId).let { if (it >= 0) it else 0 }
+    val onSelectLink: (Int) -> Unit = { idx ->
+        val id = linkChoiceIds.getOrElse(idx) { ImageGenSettings.STANDALONE_LINK_ID }
+        if (id != ImageGenSettings.STANDALONE_LINK_ID && store.credentials.geminiVideoApiKey.isNotEmpty()) {
+            store.editCredentials(store.credentials.copy(geminiVideoApiKey = ""))
+        }
+        store.editVideo(video.copy(gemini = video.gemini.copy(linkedProviderId = id)))
+    }
+
+    val videoPresets = VideoGenModelPresets.GEMINI
+    val videoPresetLabels = videoPresets.map { preset -> "${preset.label} (${preset.id})" } +
+        stringResource(R.string.imagegen_preset_custom_model)
+    val selectedVideoPresetIndex = remember(videoPresets, video.gemini.model) {
+        videoPresets.indexOfFirst { it.id == video.gemini.model.trim() }
+            .let { if (it >= 0) it else videoPresets.size }
+    }
+
+    val videoModelField = rememberDraftTextFieldState(video.gemini.model) { value ->
+        store.editVideo(video.copy(gemini = video.gemini.copy(model = value)))
+    }
+    val videoApiKeyField = rememberDraftTextFieldState(standaloneKey) { value ->
+        store.editCredentials(store.credentials.copy(geminiVideoApiKey = value))
+    }
+
+    SmallTitle(text = stringResource(R.string.videogen_section_title))
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp)
+            .padding(bottom = 12.dp),
+    ) {
+        SwitchPreference(
+            title = stringResource(R.string.videogen_enable_title),
+            summary = stringResource(R.string.videogen_enable_summary),
+            checked = video.enabled,
+            onCheckedChange = { store.editVideo(video.copy(enabled = it)) },
+        )
+        if (video.enabled) {
+            GlassDropdownPreference(
+                title = stringResource(R.string.imagegen_credential_source),
+                items = linkChoiceLabels,
+                selectedIndex = selectedLinkIndex,
+                onSelectedIndexChange = onSelectLink,
+                backdrop = currentGlassOverlayBackdrop(),
+            )
+            GlassDropdownPreference(
+                title = stringResource(R.string.imagegen_model_presets),
+                items = videoPresetLabels,
+                selectedIndex = selectedVideoPresetIndex,
+                onSelectedIndexChange = { idx ->
+                    videoPresets.getOrNull(idx)?.let { preset ->
+                        store.editVideo(video.copy(gemini = video.gemini.copy(model = preset.id)))
+                    }
+                },
+                backdrop = currentGlassOverlayBackdrop(),
+            )
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                TextField(
+                    state = videoModelField,
+                    lineLimits = TextFieldLineLimits.SingleLine,
+                    label = stringResource(R.string.imagegen_field_model_id),
+                )
+                if (!usingLinkedProvider) {
+                    TextField(
+                        state = rememberDraftTextFieldState(video.gemini.baseUrl) { value ->
+                            store.editVideo(video.copy(gemini = video.gemini.copy(baseUrl = value)))
+                        },
+                        lineLimits = TextFieldLineLimits.SingleLine,
+                        label = stringResource(R.string.imagegen_field_base_url_optional),
+                    )
+                    SecureTextField(
+                        state = videoApiKeyField,
+                        label = stringResource(R.string.imagegen_field_api_key),
+                        visible = videoApiKeyVisible,
+                        trailingIcon = {
+                            IconButton(onClick = { videoApiKeyVisible = !videoApiKeyVisible }) {
+                                Icon(
+                                    imageVector = if (videoApiKeyVisible) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                                    contentDescription = stringResource(R.string.imagegen_toggle_api_key_visibility),
+                                )
+                            }
+                        },
+                    )
+                }
+            }
+            val ratioList = VideoGenAspectRatio.entries
+            GlassDropdownPreference(
+                title = stringResource(R.string.imagegen_default_aspect_ratio),
+                items = ratioList.map { it.wireValue },
+                selectedIndex = ratioList.indexOf(video.defaultAspectRatio).coerceAtLeast(0),
+                onSelectedIndexChange = { idx ->
+                    store.editVideo(video.copy(defaultAspectRatio = ratioList[idx]))
+                },
+                backdrop = currentGlassOverlayBackdrop(),
+            )
+            val durationOptions = listOf(3, 4, 5, 6, 8, 10, 12, 15)
+            GlassDropdownPreference(
+                title = stringResource(R.string.videogen_default_duration),
+                items = durationOptions.map { stringResource(R.string.videogen_duration_option, it) },
+                selectedIndex = durationOptions.indexOf(video.defaultDurationSec).let { if (it >= 0) it else 2 },
+                onSelectedIndexChange = { idx ->
+                    store.editVideo(video.copy(defaultDurationSec = durationOptions[idx]))
+                },
+                backdrop = currentGlassOverlayBackdrop(),
+            )
+            val resolutionList = VideoGenResolution.entries
+            GlassDropdownPreference(
+                title = stringResource(R.string.imagegen_default_resolution),
+                items = resolutionList.map { it.wireValue },
+                selectedIndex = resolutionList.indexOf(video.defaultResolution).coerceAtLeast(0),
+                onSelectedIndexChange = { idx ->
+                    store.editVideo(video.copy(defaultResolution = resolutionList[idx]))
+                },
+                backdrop = currentGlassOverlayBackdrop(),
+            )
+        }
+    }
+    if (video.enabled) {
+        Text(
+            text = stringResource(R.string.videogen_footer_note),
+            fontSize = 12.sp,
+            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            modifier = Modifier
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 12.dp),
+        )
     }
 }
 

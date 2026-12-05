@@ -20,6 +20,7 @@ import one.coing.app.data.model.ImageGenAspectRatio
 import one.coing.app.data.model.ImageGenBackend
 import one.coing.app.data.model.ImageGenCredentials
 import one.coing.app.data.model.ImageGenSettings
+import one.coing.app.data.model.VideoGenSettings
 import one.coing.app.data.repository.ImageGenCredentialsUnavailable
 import one.coing.app.data.repository.ImageGenSettingsRepository
 import one.coing.app.data.repository.LinkedImageProviderOption
@@ -36,6 +37,8 @@ internal class ImageGenSettingsStore(
     private val scope: CoroutineScope,
 ) {
     var settings by mutableStateOf(ImageGenSettings())
+        private set
+    var videoSettings by mutableStateOf(VideoGenSettings())
         private set
     var credentials by mutableStateOf(ImageGenCredentials())
         private set
@@ -71,6 +74,7 @@ internal class ImageGenSettingsStore(
             errorMessage = null
             try {
                 settings = ImageGenSettingsRepository.settings()
+                videoSettings = ImageGenSettingsRepository.loadVideoGenSettings()
                 credentials = try {
                     ImageGenSettingsRepository.credentials(context)
                 } catch (_: ImageGenCredentialsUnavailable) {
@@ -100,6 +104,12 @@ internal class ImageGenSettingsStore(
 
     fun edit(next: ImageGenSettings) {
         settings = next
+        statusMessage = null
+        errorMessage = null
+    }
+
+    fun editVideo(next: VideoGenSettings) {
+        videoSettings = next
         statusMessage = null
         errorMessage = null
     }
@@ -151,12 +161,32 @@ internal class ImageGenSettingsStore(
     fun save() {
         if (saving) return
         val draftSettings = settings
+        val draftVideoSettings = videoSettings
         val draftCredentials = credentials
         scope.launch {
             saving = true
             statusMessage = null
             errorMessage = null
             try {
+                if (draftVideoSettings.enabled) {
+                    val resolvedVideo = ImageGenSettingsRepository.resolveVideoGenRuntimeConfig(
+                        context = context,
+                        settingsOverride = draftVideoSettings,
+                        credentialsOverride = draftCredentials,
+                    )
+                    if (resolvedVideo.apiKey.isBlank()) {
+                        errorMessage = context.getString(R.string.imagegen_error_enable_requires_api_key)
+                        return@launch
+                    }
+                    if (resolvedVideo.model.isBlank()) {
+                        errorMessage = context.getString(R.string.imagegen_error_model_id_empty)
+                        return@launch
+                    }
+                    ImageGenSettingsRepository.validateEndpointUrl(resolvedVideo.endpointUrl)?.let { err ->
+                        errorMessage = err
+                        return@launch
+                    }
+                }
                 val resolved = ImageGenSettingsRepository.resolveRuntimeConfig(
                     context = context,
                     settingsOverride = draftSettings,
@@ -181,6 +211,7 @@ internal class ImageGenSettingsStore(
                 }
                 ImageGenSettingsRepository.saveCredentials(context, draftCredentials)
                 ImageGenSettingsRepository.save(normalizedSettings)
+                ImageGenSettingsRepository.saveVideoGenSettings(draftVideoSettings)
                 settings = normalizedSettings
                 statusMessage = context.getString(
                     if (normalizedSettings.enabled) {

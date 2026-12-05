@@ -79,6 +79,7 @@ import androidx.compose.ui.util.fastCoerceIn
 import one.coing.app.R
 import one.coing.app.agent.browser.BrowserSessionSnapshot
 import one.coing.app.agent.imagegen.ImageGenToolCatalog
+import one.coing.app.agent.videogen.VideoGenToolCatalog
 import one.coing.app.data.model.ReasoningEffort
 import one.coing.app.data.repository.ConversationBranchBoundary
 import one.coing.app.ui.state.AgentConversationRevisionReducer
@@ -1008,7 +1009,8 @@ private fun AgentTimelineEntry.contentType(): Any = when (this) {
 private fun AgentChatMessageUi.isWorkProcessMessage(): Boolean =
     this is ThinkingMessageUi ||
         this is ToolSummaryMessageUi ||
-        (this is ToolActivityMessageUi && toolName != ImageGenToolCatalog.TOOL_NAME)
+        (this is ToolActivityMessageUi && toolName != ImageGenToolCatalog.TOOL_NAME &&
+            toolName != VideoGenToolCatalog.TOOL_NAME)
 
 /**
  * 一轮对话（两条用户消息之间）里最后一条 Agent 正文视为最终结果，其余为中间步骤。

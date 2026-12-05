@@ -1,5 +1,9 @@
 # 第三方声明
 
+## 视频生成工具（移植自 Eta 的 fork）
+
+coing 的 `generate_video` 工具移植自 [BLACK-BIRTHDAY/Eta](https://github.com/BLACK-BIRTHDAY/Eta) 提交 `77362f3597`（feat(media,mcp): add video generation support）。移植文件清单：`agent/videogen/GeminiVideoClient.kt`（近原文移植，仅改包名）、`agent/videogen/GeminiVideoClientTest.kt`（单测，近原文移植）、`agent/videogen/VideoGenToolCatalog.kt`（取其 Gemini schema 分支）、`data/model/VideoGenSettings.kt`（取其 Gemini/Veo 模型预设与设置结构，GFLOW MCP 部分未移植）、`agent/videogen/VideoGenToolExecutor.kt`（以其 Gemini generate/edit/extend 路径为基础改写：落条改接本项目阶段 5 的 MediaMessageUi 通道、文件落 `filesDir/sent_media/`，未移植 GeneratedVideoStore 与 GflowMcpMediaClient）；`agent/model/provider/ProviderUrls.kt` 的 Gemini 视频端点助手函数亦源自该提交。该 fork 与 Eta 本体同为 GPL-3.0，移植代码继续适用 GPL-3.0，原作者版权保留（各文件头均有出处声明）。
+
 ## 本机用量统计（移植自 Eta 的 fork）
 
 coing 的本机用量统计（`agent/runtime/AgentUsageLedger.kt`、`ui/components/UsageStatsDialog.kt`、对应单元测试与 `usage_stats` 三语文案）移植自 [ByteJuno/Eta「Theta」](https://github.com/ByteJuno/Eta) 的同名实现，包名改为 `one.coing.app`，弹窗容器改用本项目现行组件。该 fork 与 Eta 本体同为 GPL-3.0，移植代码继续适用 GPL-3.0，原作者版权保留。

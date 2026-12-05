@@ -22,6 +22,8 @@ import one.coing.app.data.model.ProviderSetting
 import one.coing.app.data.model.ProviderSourceTypes
 import one.coing.app.data.model.QwenImageConfig
 import one.coing.app.data.model.SiliconFlowImageConfig
+import one.coing.app.data.model.VideoGenRuntimeConfig
+import one.coing.app.data.model.VideoGenSettings
 import one.coing.app.data.model.XaiImageConfig
 import one.coing.app.data.provider.BuiltinProviders
 import one.coing.app.data.provider.ProviderSourceRegistry
@@ -63,6 +65,71 @@ internal object ImageGenSettingsRepository {
     suspend fun settings(): ImageGenSettings = SettingsDataStore.imageGenSettings()
 
     suspend fun save(settings: ImageGenSettings) = SettingsDataStore.setImageGenSettings(settings)
+
+    // ── AI 视频（generate_video）设置与运行时配置 ─────────────────────────────
+
+    fun videoGenSettingsFlow(): Flow<VideoGenSettings> = SettingsDataStore.videoGenSettingsFlow()
+
+    suspend fun loadVideoGenSettings(): VideoGenSettings = SettingsDataStore.videoGenSettings()
+
+    suspend fun saveVideoGenSettings(settings: VideoGenSettings) =
+        SettingsDataStore.setVideoGenSettings(settings)
+
+    suspend fun resolveVideoGenRuntimeConfig(
+        context: Context,
+        settingsOverride: VideoGenSettings? = null,
+        credentialsOverride: ImageGenCredentials? = null,
+    ): VideoGenRuntimeConfig = withContext(Dispatchers.IO) {
+        val settings = settingsOverride ?: runCatching { loadVideoGenSettings() }.getOrDefault(VideoGenSettings())
+        val credentials = credentialsOverride
+            ?: runCatching { credentials(context) }.getOrDefault(ImageGenCredentials())
+        val allProviders = runCatching { ProviderRepository.allProviders() }.getOrDefault(emptyList())
+        resolveVideoGenRuntimeConfigPure(settings, credentials, allProviders)
+    }
+
+    /**
+     * 视频配置与生图 Gemini 通道同源：关联模式完全使用所选 Gemini 服务商的
+     * API Key、Base URL 与 CustomHeaders；独立模式使用视频专属的独立 Key 与地址。
+     * 视频客户端只支持 AI Studio 风格端点，Vertex 模式服务商会被跳过并回退默认地址。
+     */
+    internal fun resolveVideoGenRuntimeConfigPure(
+        settings: VideoGenSettings,
+        credentials: ImageGenCredentials,
+        allProviders: List<ProviderSetting>,
+    ): VideoGenRuntimeConfig {
+        val cfg = settings.gemini
+        val standaloneKey = credentials.geminiVideoApiKey.trim()
+        val useStandalone = cfg.linkedProviderId.trim() == ImageGenSettings.STANDALONE_LINK_ID ||
+            standaloneKey.isNotEmpty()
+        val linked = if (useStandalone) null else {
+            findLinkedProvider(cfg.linkedProviderId, allProviders) { providers ->
+                providers.filterIsInstance<GeminiProviderSetting>().firstOrNull {
+                    it.id == BuiltinProviders.GEMINI_ID && it.apiKey.isNotBlank() &&
+                        GeminiEndpointMode.normalize(it.endpointMode) != GeminiEndpointMode.VERTEX_AI
+                } ?: providers.filterIsInstance<GeminiProviderSetting>().firstOrNull {
+                    it.apiKey.isNotBlank() &&
+                        GeminiEndpointMode.normalize(it.endpointMode) != GeminiEndpointMode.VERTEX_AI
+                }
+            } as? GeminiProviderSetting
+        }
+        val endpointUrl = if (linked != null) {
+            linked.baseUrl.trim().ifEmpty { GeminiProviderSetting.DEFAULT_BASE_URL }
+        } else {
+            cfg.baseUrl.trim().ifEmpty { GeminiProviderSetting.DEFAULT_BASE_URL }
+        }
+        return VideoGenRuntimeConfig(
+            enabled = settings.enabled,
+            model = cfg.model.trim().ifEmpty { one.coing.app.data.model.GeminiVideoConfig.DEFAULT_MODEL },
+            endpointUrl = endpointUrl,
+            apiKey = if (linked != null) linked.apiKey.trim() else standaloneKey,
+            customHeaders = linked?.customHeaders.orEmpty(),
+            defaultAspectRatio = settings.defaultAspectRatio,
+            defaultDurationSec = settings.defaultDurationSec,
+            defaultResolution = settings.defaultResolution,
+            linkedProviderId = linked?.id,
+            linkedProviderName = linked?.name,
+        )
+    }
 
     suspend fun credentials(context: Context): ImageGenCredentials = withContext(Dispatchers.IO) {
         val encoded = context.applicationContext
