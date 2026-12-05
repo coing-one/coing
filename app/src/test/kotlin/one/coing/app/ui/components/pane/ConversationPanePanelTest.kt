@@ -168,6 +168,10 @@ class ConversationPanePanelTest {
                     "Expected conversation title for $theme",
                     allTexts.any { it == "你好，你是谁呀" },
                 )
+                assertFalse(
+                    "Tools entry should stay hidden in the workbench for $theme",
+                    allTexts.any { it == activity.getString(R.string.route_tools) },
+                )
             }
 
             // 切回浅色验证工作台、底栏与新建按钮交互
@@ -177,7 +181,6 @@ class ConversationPanePanelTest {
             clickByLabel(activity, activity.getString(R.string.action_new_conversation))
             clickByLabel(activity, activity.getString(R.string.conversation_dock_models))
             clickByLabel(activity, activity.getString(R.string.conversation_dock_characters))
-            clickByLabel(activity, activity.getString(R.string.route_tools))
             clickByLabel(activity, activity.getString(R.string.route_skills))
             clickByLabel(activity, activity.getString(R.string.route_settings))
             clickByLabel(activity, "置顶系统调试")
@@ -185,7 +188,8 @@ class ConversationPanePanelTest {
             assertEquals(1, newChatCount)
             assertEquals(1, modelsClicks)
             assertEquals(1, charactersClicks)
-            assertEquals(1, toolsClicks)
+            // 「工具与服务」入口已整项隐藏（v4.0.4），不应被点到
+            assertEquals(0, toolsClicks)
             assertEquals(1, skillsClicks)
             assertEquals(1, settingsClicks)
             assertEquals("conv-pinned", selectedConversation)
@@ -218,13 +222,12 @@ class ConversationPanePanelTest {
             clickByLabel(activity, activity.getString(R.string.action_new_conversation))
             clickByLabel(activity, activity.getString(R.string.conversation_dock_models))
             clickByLabel(activity, activity.getString(R.string.conversation_dock_characters))
-            clickByLabel(activity, activity.getString(R.string.route_tools))
             clickByLabel(activity, activity.getString(R.string.route_skills))
             clickByLabel(activity, activity.getString(R.string.route_settings))
             assertEquals(2, newChatCount)
             assertEquals(2, modelsClicks)
             assertEquals(2, charactersClicks)
-            assertEquals(2, toolsClicks)
+            assertEquals(0, toolsClicks)
             assertEquals(2, skillsClicks)
             assertEquals(2, settingsClicks)
         } finally {

@@ -129,7 +129,7 @@ internal object ConversationPanelMetrics {
 }
 
 /**
- * 侧栏与外层推移容器共用的背景色。
+ * 侧栏面板的背景色（覆盖式布局下由侧栏本体绘制）。
  *
  * 浅色下保持与设置页一致的温和浅底（surface），使卡片层次分明；
  * 深色下使用抬升表面色（surface 与 surfaceContainer 插值），

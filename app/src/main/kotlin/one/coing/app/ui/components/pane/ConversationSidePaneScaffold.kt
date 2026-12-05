@@ -29,11 +29,11 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
@@ -70,8 +70,8 @@ private object ConversationPaneMetrics {
     val PaneMaxWidth = 340.dp
     // 默认展开宽度取屏幕宽度的 0.618；PaneMaxWidth 只在超宽屏（平板/折叠屏）兜底。
     val PaneWidthFraction = 0.618f
-    // 聊天舞台靠侧栏一侧的两角圆角，与 Miuix Card 默认连续圆角同值（22.dp）；
-    // 实际半径随展开进度缩放，收起时归零，不改变舞台布局尺寸、不引入阴影。
+    // 侧栏面板自身右缘（右上、右下）圆角，与 Miuix Card 默认连续圆角同值（22.dp）；
+    // 圆角长在侧栏本体上，主会话舞台不裁角、不引入阴影。
     val PaneCornerRadius = 22.dp
     const val ChatScrimAlpha = 0.16f
     const val SettleDampingRatio = 1f
@@ -234,7 +234,8 @@ fun ConversationSidePaneScaffold(
                 ),
             contentAlignment = AbsoluteAlignment.TopLeft,
         ) {
-            // 两个槽位并排测量和放置，由同一位移推移；不在聊天内容下面叠放侧栏。
+            // 两个槽位分别测量：主会话舞台固定铺满不动，侧栏按覆盖宽度测量后
+            // 叠放在舞台之上滑入滑出（放置顺序见下方 layout 块）。
             // 侧栏保留组合，避免每次起手重新创建列表和搜索框。
             Layout(
                 modifier = Modifier.fillMaxSize(),
@@ -259,6 +260,14 @@ fun ConversationSidePaneScaffold(
                         onOpenScheduledTasks = onOpenScheduledTasks,
                         onOpenCharacters = onOpenCharacters,
                         modifier = Modifier
+                            // 圆角是侧栏自己的右上、右下两角：把面板连同其背景
+                            // 一起裁出圆角，缺口处透出下方被压暗的主会话。
+                            .clip(
+                                RoundedCornerShape(
+                                    topEnd = ConversationPaneMetrics.PaneCornerRadius,
+                                    bottomEnd = ConversationPaneMetrics.PaneCornerRadius,
+                                ),
+                            )
                             .focusProperties { onEnter = { if (!isRevealed) cancelFocusChange() } }
                             .focusGroup()
                             .then(if (!isRevealed) Modifier.clearAndSetSemantics {} else Modifier),
@@ -266,14 +275,8 @@ fun ConversationSidePaneScaffold(
                     CompositionLocalProvider(LocalConversationPaneProgress provides paneProgressProvider) {
                     Box(
                         modifier = Modifier.fillMaxSize()
-                            // 靠侧栏一侧的两角随展开进度呈圆角：半径在绘制阶段按进度缩放，
-                            // 收起时为零；圆角缺口处露出外层容器的侧栏底色，即侧栏的圆角边缘。
-                            .graphicsLayer {
-                                val progress = conversationPaneMotion(paneDragState.offset, paneWidthPx).progress
-                                val radiusPx = ConversationPaneMetrics.PaneCornerRadius.toPx() * progress
-                                shape = RoundedCornerShape(topStart = radiusPx, bottomStart = radiusPx)
-                                clip = progress > 0f
-                            }
+                            // 主会话不裁角、不位移：只在绘制阶段按展开进度叠加暗色遮罩，
+                            // 侧栏覆盖其上时主会话原地变暗。
                             .drawWithContent {
                                 drawContent()
                                 val progress = conversationPaneMotion(paneDragState.offset, paneWidthPx).progress
@@ -312,11 +315,13 @@ fun ConversationSidePaneScaffold(
                     Constraints.fixed(constraints.maxWidth, constraints.maxHeight),
                 )
                 layout(constraints.maxWidth, constraints.maxHeight) {
+                    // 覆盖式：主会话舞台恒定放在原点、尺寸与位置不随拖拽改变；
+                    // 侧栏后放置（层级在上），只按自身位移从左缘外滑入覆盖舞台，
+                    // 覆盖宽度即锚点宽度（屏幕 0.618，超宽屏由 PaneMaxWidth 兜底）。
                     // 物理左侧是会话区；不随 RTL 改变两个槽位的关系。
                     val motion = conversationPaneMotion(paneDragState.offset, paneWidthPx)
-                    val offset = motion.foregroundOffset.fastRoundToInt()
-                    panel.placeWithLayer(offset - panel.width, 0)
-                    page.placeWithLayer(offset, 0)
+                    page.placeWithLayer(0, 0)
+                    panel.placeWithLayer(motion.panelOffset.fastRoundToInt(), 0)
                 }
             }
         }

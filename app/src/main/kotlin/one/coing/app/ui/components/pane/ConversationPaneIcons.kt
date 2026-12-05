@@ -12,7 +12,8 @@ import androidx.compose.ui.unit.dp
 internal object ConversationPaneIcons {
     /**
      * coing 双 C 帆船品牌标识：与启动器图标同一份源图（coing_sail_arc.svg），
-     * 按 24dp 视口等比缩放的填充路径。配合实色圆形印章作为反白核心图形。
+     * 按 24dp 视口等比缩放后图形再绕中心缩到 80%，填充 Miuix 主题主蓝
+     * （0xFF3482FF，与启动器图标一致）；各使用处仍可按场景以 tint 覆盖呈色。
      */
     val BrandSail: ImageVector by lazy {
         ImageVector.Builder(
@@ -22,17 +23,17 @@ internal object ConversationPaneIcons {
             viewportWidth = 24f,
             viewportHeight = 24f,
         ).apply {
-            path(fill = SolidColor(Color.Black)) {
-                moveTo(18.95f, 1.52f)
-                arcTo(7.39f, 7.39f, 0f, false, false, 18.44f, 15.07f)
-                arcTo(31.44f, 31.44f, 0f, false, false, 3.88f, 18.41f)
-                arcTo(14.82f, 14.82f, 0f, false, true, 18.95f, 1.52f)
+            path(fill = SolidColor(Color(0xFF3482FF))) {
+                moveTo(17.56f, 3.62f)
+                arcTo(5.91f, 5.91f, 0f, false, false, 17.15f, 14.46f)
+                arcTo(25.15f, 25.15f, 0f, false, false, 5.50f, 17.13f)
+                arcTo(11.86f, 11.86f, 0f, false, true, 17.56f, 3.62f)
                 close()
             }
-            path(fill = SolidColor(Color.Black)) {
-                moveTo(21.1f, 22.46f)
-                arcTo(19.4f, 19.4f, 0f, false, false, 2.89f, 22.56f)
-                arcTo(10.73f, 10.73f, 0f, false, true, 21.1f, 22.46f)
+            path(fill = SolidColor(Color(0xFF3482FF))) {
+                moveTo(19.28f, 20.37f)
+                arcTo(15.52f, 15.52f, 0f, false, false, 4.71f, 20.45f)
+                arcTo(8.58f, 8.58f, 0f, false, true, 19.28f, 20.37f)
                 close()
             }
         }.build()

@@ -303,11 +303,14 @@ private fun PaneWorkbenchSection(
             title = stringResource(R.string.conversation_dock_characters),
             onClick = onOpenCharacters,
         ),
-        WorkbenchEntry(
-            icon = MiuixIcons.Glass.GridView,
-            title = stringResource(R.string.route_tools),
-            onClick = onOpenTools,
-        ),
+        // 「工具与服务」（route_tools）入口按用户要求整项隐藏（v4.0.4）：只停渲染，
+        // onOpenTools 参数链与 AppRoute.Tools 页面/路由保留不删，恢复时把下面这条
+        // WorkbenchEntry 加回 entries 即可：
+        // WorkbenchEntry(
+        //     icon = MiuixIcons.Glass.GridView,
+        //     title = stringResource(R.string.route_tools),
+        //     onClick = onOpenTools,
+        // ),
         WorkbenchEntry(
             icon = MiuixIcons.Glass.BookOutline,
             title = stringResource(R.string.route_skills),
