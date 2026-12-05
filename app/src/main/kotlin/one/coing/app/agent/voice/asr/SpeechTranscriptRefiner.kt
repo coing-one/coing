@@ -6,11 +6,14 @@ import one.coing.app.agent.model.provider.AgentModelClient
 import one.coing.app.agent.model.provider.AgentProviderClient
 import one.coing.app.agent.model.provider.AssistantBlockKind
 import one.coing.app.agent.model.provider.AssistantStopReason
+import one.coing.app.agent.model.provider.EndpointKind
 import one.coing.app.agent.model.provider.ProviderClientFactory
 import one.coing.app.agent.model.provider.ProviderEvent
 import one.coing.app.agent.model.provider.ProviderRequest
 import one.coing.app.agent.model.provider.ProviderRequestPurpose
 import one.coing.app.agent.runtime.AgentRunController
+import one.coing.app.agent.runtime.AgentTokenUsage
+import one.coing.app.agent.runtime.AgentUsageLedger
 import one.coing.app.core.AppStrings
 import one.coing.app.data.model.ReasoningEffort
 import one.coing.app.data.repository.RuntimeConfigRepository
@@ -51,10 +54,13 @@ internal class SpeechTranscriptRefiner(
             .put(AgentConversationCodec.userTextMessage(input))
         // Provider 调用阻塞在 HTTP 上，不响应协程取消；等待方被取消或超时时由这里取消底层调用。
         val work = async(Dispatchers.IO) {
-            val response = providerFor(config).complete(
+            val provider = providerFor(config)
+            var usage: AgentTokenUsage? = null
+            val response = provider.complete(
                 ProviderRequest(config, messages, JSONArray(), purpose = ProviderRequestPurpose.TRANSCRIPT_REFINE),
                 controller,
             ) { event ->
+                if (event is ProviderEvent.Usage) usage = event.usage
                 if (event is ProviderEvent.HostedToolStarted ||
                     event is ProviderEvent.BlockStart && event.kind == AssistantBlockKind.TOOL_CALL) {
                     throw SpeechFailure(
@@ -62,6 +68,13 @@ internal class SpeechTranscriptRefiner(
                         AppStrings.get(R.string.voice_i18n_refiner_returned_tool_call, "纠错模型返回了工具调用"),
                     )
                 }
+            }
+            usage?.let {
+                AgentUsageLedger.record(
+                    model = config.model,
+                    usage = it,
+                    cacheExcludedFromInput = provider.capabilities.endpoint == EndpointKind.ANTHROPIC_MESSAGES,
+                )
             }
             if (response.stopReason != AssistantStopReason.END_TURN) {
                 throw SpeechFailure(

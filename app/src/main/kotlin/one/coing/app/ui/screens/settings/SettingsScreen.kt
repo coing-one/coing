@@ -76,6 +76,7 @@ import one.coing.app.data.update.AppLatestRelease
 import one.coing.app.data.update.AppUpdateChecker
 import one.coing.app.ui.state.EnhancementSettingsHistory
 import one.coing.app.ui.components.DialogActions
+import one.coing.app.ui.components.UsageStatsDialog
 import one.coing.app.ui.components.LanguagePreference
 import one.coing.app.ui.components.ScaffoldPage
 import one.coing.app.ui.components.currentGlassOverlayBackdrop
@@ -175,6 +176,7 @@ private fun SettingsPageContent(
     val openUrl: (String) -> Unit = { url ->
         context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
     }
+    var showUsageStats by remember { mutableStateOf(false) }
     var checkingUpdate by remember { mutableStateOf(false) }
     var availableUpdate by remember { mutableStateOf<AppLatestRelease?>(null) }
     var retainedUpdate by remember { mutableStateOf<AppLatestRelease?>(null) }
@@ -460,6 +462,9 @@ private fun SettingsPageContent(
                     },
                 )
             }
+            if (showUsageStats) {
+                UsageStatsDialog(onDismiss = { showUsageStats = false })
+            }
         },
     ) {
         item(key = "section_agent_title") {
@@ -472,6 +477,12 @@ private fun SettingsPageContent(
                     summary = providerSummary,
                     startAction = { SettingsIcon(Icons.Rounded.Cloud) },
                     onClick = { onNavigate(AppRoute.ModelProviders) },
+                )
+                ArrowPreference(
+                    title = stringResource(R.string.usage_stats_title),
+                    summary = stringResource(R.string.usage_stats_summary),
+                    startAction = { SettingsIcon(Icons.Rounded.Dashboard) },
+                    onClick = { showUsageStats = true },
                 )
                 SwitchPref(
                     context = context,

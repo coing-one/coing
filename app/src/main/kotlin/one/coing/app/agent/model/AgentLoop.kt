@@ -4,6 +4,7 @@ import one.coing.app.R
 import one.coing.app.agent.runtime.ipc.AgentEvent
 import one.coing.app.agent.runtime.AgentRunController
 import one.coing.app.agent.runtime.AgentTokenUsage
+import one.coing.app.agent.runtime.AgentUsageLedger
 import one.coing.app.agent.roleplay.RoleplayRunContext
 import one.coing.app.agent.subagent.AgentSubagentToolCatalog
 import one.coing.app.core.AppStrings
@@ -23,6 +24,7 @@ import one.coing.app.agent.model.provider.AgentModelRetry
 import one.coing.app.agent.model.provider.AgentProviderClient
 import one.coing.app.agent.model.provider.AssistantBlockKind
 import one.coing.app.agent.model.provider.AssistantStopReason
+import one.coing.app.agent.model.provider.EndpointKind
 import one.coing.app.agent.model.provider.ProviderEvent
 import one.coing.app.agent.model.provider.ProviderRequest
 import one.coing.app.agent.model.provider.ProviderRequestPurpose
@@ -313,6 +315,14 @@ internal class AgentLoop(
             )
             if (!accumulatedUsage.isEmpty) {
                 onEvent(AgentEvent.UsageReceived(round = round, usage = accumulatedUsage))
+            }
+            // 本机用量账本：每轮记最终成功尝试的用量，与上面的界面展示口径同源（roundUsage）。
+            roundUsage?.let { usage ->
+                AgentUsageLedger.record(
+                    model = config.model,
+                    usage = usage,
+                    cacheExcludedFromInput = provider.capabilities.endpoint == EndpointKind.ANTHROPIC_MESSAGES,
+                )
             }
 
             if (toolCalls.isNotEmpty()) {

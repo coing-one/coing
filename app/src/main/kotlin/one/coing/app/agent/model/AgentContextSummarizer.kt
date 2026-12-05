@@ -3,6 +3,7 @@ package one.coing.app.agent.model
 import one.coing.app.R
 import one.coing.app.agent.runtime.AgentRunController
 import one.coing.app.agent.runtime.AgentTokenUsage
+import one.coing.app.agent.runtime.AgentUsageLedger
 import one.coing.app.core.AppStrings
 import org.json.JSONArray
 import org.json.JSONObject
@@ -11,6 +12,7 @@ import one.coing.app.agent.model.provider.AgentModelFailure
 import one.coing.app.agent.model.provider.AgentProviderClient
 import one.coing.app.agent.model.provider.AssistantBlockKind
 import one.coing.app.agent.model.provider.AssistantStopReason
+import one.coing.app.agent.model.provider.EndpointKind
 import one.coing.app.agent.model.provider.ProviderEvent
 import one.coing.app.agent.model.provider.ProviderRequest
 import one.coing.app.agent.model.provider.ProviderRequestPurpose
@@ -118,6 +120,14 @@ internal class AgentContextSummarizer(
                 }
                 else -> Unit
             }
+        }
+        // 请求已产生计费，先记账再校验摘要（校验失败不抹掉真实用量）。
+        latestUsage?.let { usage ->
+            AgentUsageLedger.record(
+                model = config.model,
+                usage = usage,
+                cacheExcludedFromInput = provider.capabilities.endpoint == EndpointKind.ANTHROPIC_MESSAGES,
+            )
         }
         controller.throwIfCancelled()
         val elapsedMs = ((System.nanoTime() / 1_000_000L) - startedAtMs).coerceAtLeast(0L)

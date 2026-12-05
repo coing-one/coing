@@ -7,6 +7,7 @@ import android.os.Looper
 import io.github.libxposed.service.XposedService
 import io.github.libxposed.service.XposedServiceHelper
 import one.coing.app.agent.browser.BrowserSessionRegistry
+import one.coing.app.agent.runtime.AgentUsageLedger
 import one.coing.app.config.Prefs
 import one.coing.app.core.AppStrings
 import java.util.concurrent.CopyOnWriteArraySet
@@ -31,6 +32,7 @@ class EtaApp : Application(), XposedServiceHelper.OnServiceListener {
         super.onCreate()
         AppStrings.init(this)
         Prefs.initLocal(this)
+        AgentUsageLedger.init(this)
         if (!AppProcessPolicy.shouldInitializeFullRuntime(Application.getProcessName(), packageName)) {
             return
         }

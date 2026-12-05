@@ -1,5 +1,9 @@
 # 第三方声明
 
+## 本机用量统计（移植自 Eta 的 fork）
+
+coing 的本机用量统计（`agent/runtime/AgentUsageLedger.kt`、`ui/components/UsageStatsDialog.kt`、对应单元测试与 `usage_stats` 三语文案）移植自 [ByteJuno/Eta「Theta」](https://github.com/ByteJuno/Eta) 的同名实现，包名改为 `one.coing.app`，弹窗容器改用本项目现行组件。该 fork 与 Eta 本体同为 GPL-3.0，移植代码继续适用 GPL-3.0，原作者版权保留。
+
 ## 终端原生组件
 
 Eta 的免 Root Linux 后端以独立进程运行 [PRoot](https://github.com/termux/proot)，并静态链接 [talloc](https://talloc.samba.org/) 与 [libandroid-shmem](https://github.com/termux/libandroid-shmem)。PRoot 源码采用 GPL-2.0-or-later；talloc 采用 LGPL-3.0-or-later；libandroid-shmem 采用 BSD-3-Clause。附带的组合 PRoot 可执行程序按 GPL-3.0-or-later 分发，各组件版权与许可证保留。

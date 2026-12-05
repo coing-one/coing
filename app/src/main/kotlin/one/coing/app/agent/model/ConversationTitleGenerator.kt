@@ -1,6 +1,8 @@
 package one.coing.app.agent.model
 
 import one.coing.app.agent.runtime.AgentRunController
+import one.coing.app.agent.runtime.AgentTokenUsage
+import one.coing.app.agent.runtime.AgentUsageLedger
 import one.coing.app.data.repository.RuntimeConfigRepository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -13,6 +15,7 @@ import one.coing.app.agent.model.provider.AgentModelClient
 import one.coing.app.agent.model.provider.AgentProviderClient
 import one.coing.app.agent.model.provider.AssistantBlockKind
 import one.coing.app.agent.model.provider.AssistantStopReason
+import one.coing.app.agent.model.provider.EndpointKind
 import one.coing.app.agent.model.provider.ProviderClientFactory
 import one.coing.app.agent.model.provider.ProviderEvent
 import one.coing.app.agent.model.provider.ProviderRequest
@@ -52,7 +55,9 @@ internal class ConversationTitleGenerator(
             .put(AgentConversationCodec.userTextMessage(snippet))
         // Provider 请求阻塞在 HTTP 流读取上，超时或上层取消时通过 controller 中止底层连接。
         val work = async(Dispatchers.IO) {
-            val response = providerFor(config).complete(
+            val provider = providerFor(config)
+            var usage: AgentTokenUsage? = null
+            val response = provider.complete(
                 ProviderRequest(
                     config = config,
                     messages = messages,
@@ -61,11 +66,19 @@ internal class ConversationTitleGenerator(
                 ),
                 controller,
             ) { event ->
+                if (event is ProviderEvent.Usage) usage = event.usage
                 if (event is ProviderEvent.HostedToolStarted ||
                     (event is ProviderEvent.BlockStart && event.kind == AssistantBlockKind.TOOL_CALL)
                 ) {
                     throw IllegalStateException("title_generator_tool_call_rejected")
                 }
+            }
+            usage?.let {
+                AgentUsageLedger.record(
+                    model = config.model,
+                    usage = it,
+                    cacheExcludedFromInput = provider.capabilities.endpoint == EndpointKind.ANTHROPIC_MESSAGES,
+                )
             }
             if (response.stopReason != AssistantStopReason.END_TURN) return@async null
             response.assistantMessage.optString("content")
