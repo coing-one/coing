@@ -26,6 +26,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
@@ -39,6 +40,7 @@ import one.coing.app.ui.components.AdaptiveTopAppBar
 import one.coing.app.ui.components.AgentTopBarChatHeader
 import one.coing.app.ui.components.ChatImagePreviewHost
 import one.coing.app.ui.components.pane.ConversationSidePaneScaffold
+import one.coing.app.ui.components.pane.LocalConversationPaneProgress
 import one.coing.app.ui.components.LocalChatImagePreviewer
 import one.coing.app.ui.components.RoleplayChatUi
 import one.coing.app.ui.components.TopBarBackButton
@@ -311,9 +313,17 @@ private fun HomeTopBar(
                 .padding(horizontal = GlassTopAppBarDefaults.HorizontalPadding),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            // 展开侧栏的按钮随侧栏展开进度淡出：完全展开时不可见，收起时恢复。
+            // 进度只在绘制阶段读取，不触发重组；展开态下舞台已有点击收起层与语义隔离兜底。
+            val paneProgress = LocalConversationPaneProgress.current
             GlassIconButton(
                 onClick = onOpenConversationPane,
                 backdrop = buttonBackdrop,
+                modifier = if (paneProgress != null) {
+                    Modifier.graphicsLayer { alpha = 1f - paneProgress() }
+                } else {
+                    Modifier
+                },
             ) {
                 Icon(
                     imageVector = MiuixIcons.Glass.Sidebar,

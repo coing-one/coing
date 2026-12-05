@@ -234,7 +234,7 @@ internal fun ConversationPanePanel(
                     ConversationPaneTopBar(
                         containerColor = containerColor,
                         backdrop = paneBackdrop,
-                        onNewConversation = onNewConversation,
+                        onOpenSettings = onOpenSettings,
                     )
                     ConversationPaneBottomDock(
                         query = state.searchQuery,
@@ -242,7 +242,7 @@ internal fun ConversationPanePanel(
                         containerColor = containerColor,
                         backdrop = paneBackdrop,
                         onSearchChange = onSearchChange,
-                        onOpenSettings = onOpenSettings,
+                        onNewConversation = onNewConversation,
                     )
                 },
             ) { measurables, constraints ->
@@ -724,15 +724,6 @@ private fun EmptyConversations(isSearching: Boolean) {
             fontWeight = FontWeight.Medium,
             textAlign = TextAlign.Center,
         )
-        if (!isSearching) {
-            Spacer(Modifier.height(4.dp))
-            Text(
-                text = stringResource(R.string.conversation_empty_hint),
-                color = primaryTextColor.copy(alpha = 0.75f),
-                style = MiuixTheme.textStyles.footnote1.copy(fontSize = 12.sp),
-                textAlign = TextAlign.Center,
-            )
-        }
     }
 }
 

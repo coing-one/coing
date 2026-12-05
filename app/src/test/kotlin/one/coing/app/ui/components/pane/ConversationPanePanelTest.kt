@@ -298,10 +298,8 @@ class ConversationPanePanelTest {
                 "Empty state title should be shown: $emptyTexts",
                 emptyTexts.any { it == activity.getString(R.string.conversation_empty) },
             )
-            assertTrue(
-                "Empty state hint should be shown: $emptyTexts",
-                emptyTexts.any { it == activity.getString(R.string.conversation_empty_hint) },
-            )
+            // 提示行（conversation_empty_hint）已按产品口径删除，空状态只保留主文案，
+            // 故此处只断言主文案在场，不再断言任何第二行文案。
         } finally {
             recomposer.cancel()
             recomposeScope.cancel()
@@ -425,7 +423,7 @@ class ConversationPanePanelTest {
             ),
         )
         var paneDismissCount = 0
-        var settingsClicks = 0
+        var newChatClicks = 0
 
         try {
             mountWithDeterministicRecomposer(activity, recomposeScope, recomposer) {
@@ -437,13 +435,13 @@ class ConversationPanePanelTest {
                         onOpen = {},
                         onDismiss = { paneDismissCount++ },
                         onSearchChange = { query -> paneState = paneState.copy(searchQuery = query) },
-                        onNewConversation = {},
+                        onNewConversation = { newChatClicks++ },
                         onConversationSelected = {},
                         onConversationTogglePin = {},
                         onConversationRename = {},
                         onConversationExport = {},
                         onConversationDelete = {},
-                        onOpenSettings = { settingsClicks++ },
+                        onOpenSettings = {},
                         onOpenModelProviders = {},
                         onOpenTools = {},
                         onOpenSkills = {},
@@ -456,17 +454,18 @@ class ConversationPanePanelTest {
             }
             controller.windowFocusChanged(true)
 
-            val settingsLabel = activity.getString(R.string.route_settings)
+            // 底栏右侧按钮已与顶栏互换为新建会话，搜索协调的对象随之变为新建会话按钮。
+            val dockButtonLabel = activity.getString(R.string.action_new_conversation)
             val cancelLabel = activity.getString(R.string.action_cancel)
 
             repeat(8) { pumpFrames(activity, frameClock) }
 
-            // 收起态：设置按钮可见可点，取消按钮不展示
+            // 收起态：底栏新建会话按钮可见可点，取消按钮不展示
             val collapsedTexts = collectAllTexts(activity)
-            assertTrue("Expected settings button collapsed", collapsedTexts.any { it == settingsLabel })
+            assertTrue("Expected dock new-chat button collapsed", collapsedTexts.any { it == dockButtonLabel })
             assertFalse("Cancel button should stay hidden when collapsed", collapsedTexts.any { it == cancelLabel })
 
-            // 点击搜索输入框展开搜索：取消按钮出现，设置按钮退出语义与交互范围
+            // 点击搜索输入框展开搜索：取消按钮出现，底栏新建会话按钮退出语义与交互范围
             val searchInput = collectSemanticsNodes(activity.window.decorView).first { node ->
                 node.config.contains(SemanticsActions.SetText)
             }
@@ -475,9 +474,9 @@ class ConversationPanePanelTest {
 
             val expandedTexts = collectAllTexts(activity)
             assertTrue("Expected cancel button when search expanded: $expandedTexts", expandedTexts.any { it == cancelLabel })
-            assertFalse("Settings button should hide when search expanded", expandedTexts.any { it == settingsLabel })
+            assertFalse("Dock new-chat button should hide when search expanded", expandedTexts.any { it == dockButtonLabel })
 
-            // 输入查询后点击取消：清空查询并恢复设置按钮
+            // 输入查询后点击取消：清空查询并恢复底栏新建会话按钮
             paneState = paneState.copy(searchQuery = "周末")
             pumpFrames(activity, frameClock)
             clickByLabel(activity, cancelLabel)
@@ -485,7 +484,7 @@ class ConversationPanePanelTest {
 
             assertEquals("Query should clear on cancel", "", paneState.searchQuery)
             val restoredTexts = collectAllTexts(activity)
-            assertTrue("Settings button should return after cancel", restoredTexts.any { it == settingsLabel })
+            assertTrue("Dock new-chat button should return after cancel", restoredTexts.any { it == dockButtonLabel })
 
             // 再次展开并用系统返回收起：返回优先关闭搜索，不关闭侧栏
             val searchInputAgain = collectSemanticsNodes(activity.window.decorView).first { node ->
@@ -499,9 +498,9 @@ class ConversationPanePanelTest {
 
             assertEquals("Back while searching should not dismiss side pane", previousDismiss, paneDismissCount)
             val afterBackTexts = collectAllTexts(activity)
-            assertTrue("Settings button should return after back", afterBackTexts.any { it == settingsLabel })
+            assertTrue("Dock new-chat button should return after back", afterBackTexts.any { it == dockButtonLabel })
 
-            assertEquals(0, settingsClicks)
+            assertEquals(0, newChatClicks)
         } finally {
             recomposer.cancel()
             recomposeScope.cancel()

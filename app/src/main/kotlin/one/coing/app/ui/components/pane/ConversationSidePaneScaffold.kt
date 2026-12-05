@@ -16,8 +16,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
@@ -31,6 +33,7 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
@@ -56,10 +59,20 @@ import one.coing.app.ui.components.TopLayerHost
 import one.coing.app.ui.components.TopLayerState
 import androidx.compose.runtime.getValue
 
+/**
+ * 侧栏展开进度（0=收起、1=完全展开），由 Scaffold 按绘制阶段读取拖拽位移计算，
+ * 供聊天舞台内的元素（如顶栏展开按钮）随进度淡出/淡入，无需重组。
+ * 不在 Scaffold 内时为 null，消费方按进度 0 处理。
+ */
+internal val LocalConversationPaneProgress = staticCompositionLocalOf<(() -> Float)?> { null }
+
 private object ConversationPaneMetrics {
     val PaneMaxWidth = 340.dp
     // 默认展开宽度取屏幕宽度的 0.618；PaneMaxWidth 只在超宽屏（平板/折叠屏）兜底。
     val PaneWidthFraction = 0.618f
+    // 聊天舞台靠侧栏一侧的两角圆角，与 Miuix Card 默认连续圆角同值（22.dp）；
+    // 实际半径随展开进度缩放，收起时归零，不改变舞台布局尺寸、不引入阴影。
+    val PaneCornerRadius = 22.dp
     const val ChatScrimAlpha = 0.16f
     const val SettleDampingRatio = 1f
     // 展开/收起为临界阻尼弹簧，无名义时长参数：stiffness 146 时等效时长约 0.8s
@@ -143,6 +156,10 @@ fun ConversationSidePaneScaffold(
             }
         }
         val panelListState = rememberLazyListState()
+        // 展开进度只在消费方的绘制阶段调用，避免拖拽期间逐帧重组。
+        val paneProgressProvider = remember(paneDragState, paneWidthPx) {
+            { conversationPaneMotion(paneDragState.offset, paneWidthPx).progress }
+        }
         val scope = rememberCoroutineScope()
         val focusManager = LocalFocusManager.current
         val keyboard = LocalSoftwareKeyboardController.current
@@ -246,8 +263,17 @@ fun ConversationSidePaneScaffold(
                             .focusGroup()
                             .then(if (!isRevealed) Modifier.clearAndSetSemantics {} else Modifier),
                     )
+                    CompositionLocalProvider(LocalConversationPaneProgress provides paneProgressProvider) {
                     Box(
                         modifier = Modifier.fillMaxSize()
+                            // 靠侧栏一侧的两角随展开进度呈圆角：半径在绘制阶段按进度缩放，
+                            // 收起时为零；圆角缺口处露出外层容器的侧栏底色，即侧栏的圆角边缘。
+                            .graphicsLayer {
+                                val progress = conversationPaneMotion(paneDragState.offset, paneWidthPx).progress
+                                val radiusPx = ConversationPaneMetrics.PaneCornerRadius.toPx() * progress
+                                shape = RoundedCornerShape(topStart = radiusPx, bottomStart = radiusPx)
+                                clip = progress > 0f
+                            }
                             .drawWithContent {
                                 drawContent()
                                 val progress = conversationPaneMotion(paneDragState.offset, paneWidthPx).progress
@@ -275,6 +301,7 @@ fun ConversationSidePaneScaffold(
                                 ),
                             )
                         }
+                    }
                     }
                 },
             ) { measurables, constraints ->

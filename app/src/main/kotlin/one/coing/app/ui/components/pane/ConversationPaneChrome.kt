@@ -156,7 +156,7 @@ internal fun conversationPaneEdgeBorderColor(): Color =
 internal fun ConversationPaneTopBar(
     containerColor: Color,
     backdrop: LayerBackdrop?,
-    onNewConversation: () -> Unit,
+    onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val fallbackBandBrush = remember(containerColor) {
@@ -183,9 +183,9 @@ internal fun ConversationPaneTopBar(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             PaneBrandHeader(modifier = Modifier.weight(1f))
-            PaneNewChatButton(
+            PaneSettingsButton(
                 backdrop = backdrop,
-                onClick = onNewConversation,
+                onClick = onOpenSettings,
             )
         }
     }
@@ -235,11 +235,12 @@ private fun PaneBrandHeader(modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun PaneNewChatButton(
+private fun PaneSettingsButton(
     backdrop: Backdrop?,
     onClick: () -> Unit,
 ) {
-    val description = stringResource(R.string.action_new_conversation)
+    // 设置入口在顶栏右侧（原新建会话位置）；新建会话已与之互换到底栏右侧。
+    val description = stringResource(R.string.route_settings)
     val colors = MiuixTheme.colorScheme
     GlassIconButton(
         onClick = onClick,
@@ -247,7 +248,7 @@ private fun PaneNewChatButton(
         size = GlassTopAppBarDefaults.ButtonSize,
     ) {
         Icon(
-            imageVector = MiuixIcons.Glass.NewMessage,
+            imageVector = MiuixIcons.Glass.SettingsFill,
             contentDescription = description,
             modifier = Modifier.size(28.dp),
             tint = colors.onSurface,
@@ -262,7 +263,7 @@ internal fun ConversationPaneBottomDock(
     containerColor: Color,
     backdrop: LayerBackdrop?,
     onSearchChange: (String) -> Unit,
-    onOpenSettings: () -> Unit,
+    onNewConversation: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     // 仅在侧边栏实际展开且当前窗口持有焦点时避让 IME，防止弹窗或主聊天页键盘触发侧栏重排。
@@ -328,7 +329,7 @@ internal fun ConversationPaneBottomDock(
         }
     }
 
-    val settingsDesc = stringResource(R.string.route_settings)
+    val newChatDesc = stringResource(R.string.action_new_conversation)
     val cancelText = stringResource(R.string.action_cancel)
     val placeholder = stringResource(R.string.conversation_search_hint)
     val clearDescription = stringResource(R.string.page_clear_84fcd7)
@@ -459,9 +460,9 @@ internal fun ConversationPaneBottomDock(
                 trailingButtons = {
                     PaneDockActionButtons(
                         enabled = !searchExpanded,
-                        settingsDesc = settingsDesc,
+                        newChatDesc = newChatDesc,
                         backdrop = activeBackdrop,
-                        onOpenSettings = onOpenSettings,
+                        onNewConversation = onNewConversation,
                     )
                 },
             )
@@ -470,8 +471,8 @@ internal fun ConversationPaneBottomDock(
 }
 
 /**
- * 协调原生 SearchBar 与右侧权限/设置双按钮的同步过渡：
- * 展开时双按钮立即禁用点击、焦点和语义，并随弹簧同步缩放滑出，搜索栏平滑扩展至全宽；
+ * 协调原生 SearchBar 与右侧新建会话按钮的同步过渡：
+ * 展开时按钮立即禁用点击、焦点和语义，并随弹簧同步缩放滑出，搜索栏平滑扩展至全宽；
  * 收起时按反向弹簧回归，避免与取消按钮争抢位置或点击范围。
  */
 @Composable
@@ -543,19 +544,19 @@ private fun CoordinatedDockSearchLayout(
 @Composable
 private fun PaneDockActionButtons(
     enabled: Boolean,
-    settingsDesc: String,
+    newChatDesc: String,
     backdrop: Backdrop?,
-    onOpenSettings: () -> Unit,
+    onNewConversation: () -> Unit,
 ) {
-    // 原权限（盾牌）入口已按产品口径移除：设置页内有同等权限入口，
-    // 底栏只保留设置按钮，搜索框自动顶到腾出的宽度。
+    // 底栏右侧只保留新建会话按钮（与顶栏右侧的设置按钮互换位置）；
+    // 搜索框自动顶到其左侧的腾出宽度。
     Row(verticalAlignment = Alignment.CenterVertically) {
         PaneDockCircleButton(
-            icon = MiuixIcons.Glass.SettingsFill,
-            contentDescription = settingsDesc,
+            icon = MiuixIcons.Glass.NewMessage,
+            contentDescription = newChatDesc,
             enabled = enabled,
             backdrop = backdrop,
-            onClick = onOpenSettings,
+            onClick = onNewConversation,
         )
     }
 }
