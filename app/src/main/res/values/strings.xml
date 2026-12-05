@@ -200,6 +200,7 @@
   <string name="conversation_load_turn_start">Scroll up to the user message that started this turn before continuing</string>
   <string name="conversation_search_hint">Search conversations</string>
   <string name="conversation_empty">No conversations yet</string>
+  <string name="conversation_title_new">New conversation</string>
   <string name="conversation_no_results">No matching conversations</string>
   <string name="conversation_rename_title">Rename conversation</string>
   <string name="conversation_rename_hint">Conversation name</string>

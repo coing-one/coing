@@ -80,14 +80,12 @@ import top.yukonga.miuix.kmp.icon.basic.SearchCleanup
 import top.yukonga.miuix.kmp.icon.glass.Close
 import top.yukonga.miuix.kmp.icon.glass.NewMessage
 import top.yukonga.miuix.kmp.icon.glass.Search
-import top.yukonga.miuix.kmp.icon.glass.SecurityStatus
 import top.yukonga.miuix.kmp.icon.glass.SettingsFill
 import top.yukonga.miuix.kmp.material.GlassDefaults
 import top.yukonga.miuix.kmp.material.GlassShadows
 import top.yukonga.miuix.kmp.material.GlassShape
 import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-import one.coing.app.ui.components.StatusWarning
 import one.coing.app.ui.components.TopBarBackdrop
 import one.coing.app.ui.components.color
 import one.coing.app.ui.components.label
@@ -218,7 +216,7 @@ private fun PaneBrandHeader(modifier: Modifier = Modifier) {
             contentAlignment = Alignment.Center,
         ) {
             Icon(
-                imageVector = ConversationPaneIcons.BrandEta,
+                imageVector = ConversationPaneIcons.BrandSail,
                 contentDescription = null,
                 modifier = Modifier.size(ConversationPanelMetrics.BrandIconSize),
                 tint = Color.White,
@@ -261,11 +259,9 @@ private fun PaneNewChatButton(
 internal fun ConversationPaneBottomDock(
     query: String,
     isRevealed: Boolean,
-    hasPermissionAttention: Boolean,
     containerColor: Color,
     backdrop: LayerBackdrop?,
     onSearchChange: (String) -> Unit,
-    onOpenPermissions: () -> Unit,
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -332,11 +328,6 @@ internal fun ConversationPaneBottomDock(
         }
     }
 
-    val permissionsDesc = if (hasPermissionAttention) {
-        stringResource(R.string.conversation_permission_attention)
-    } else {
-        stringResource(R.string.route_permissions)
-    }
     val settingsDesc = stringResource(R.string.route_settings)
     val cancelText = stringResource(R.string.action_cancel)
     val placeholder = stringResource(R.string.conversation_search_hint)
@@ -468,11 +459,8 @@ internal fun ConversationPaneBottomDock(
                 trailingButtons = {
                     PaneDockActionButtons(
                         enabled = !searchExpanded,
-                        hasPermissionAttention = hasPermissionAttention,
-                        permissionsDesc = permissionsDesc,
                         settingsDesc = settingsDesc,
                         backdrop = activeBackdrop,
-                        onOpenPermissions = onOpenPermissions,
                         onOpenSettings = onOpenSettings,
                     )
                 },
@@ -555,27 +543,16 @@ private fun CoordinatedDockSearchLayout(
 @Composable
 private fun PaneDockActionButtons(
     enabled: Boolean,
-    hasPermissionAttention: Boolean,
-    permissionsDesc: String,
     settingsDesc: String,
     backdrop: Backdrop?,
-    onOpenPermissions: () -> Unit,
     onOpenSettings: () -> Unit,
 ) {
+    // 原权限（盾牌）入口已按产品口径移除：设置页内有同等权限入口，
+    // 底栏只保留设置按钮，搜索框自动顶到腾出的宽度。
     Row(verticalAlignment = Alignment.CenterVertically) {
-        PaneDockCircleButton(
-            icon = MiuixIcons.Glass.SecurityStatus,
-            contentDescription = permissionsDesc,
-            showBadge = hasPermissionAttention,
-            enabled = enabled,
-            backdrop = backdrop,
-            onClick = onOpenPermissions,
-        )
-        Spacer(Modifier.width(ConversationPanelMetrics.BottomDockGap))
         PaneDockCircleButton(
             icon = MiuixIcons.Glass.SettingsFill,
             contentDescription = settingsDesc,
-            showBadge = false,
             enabled = enabled,
             backdrop = backdrop,
             onClick = onOpenSettings,
@@ -587,14 +564,12 @@ private fun PaneDockActionButtons(
 private fun PaneDockCircleButton(
     icon: ImageVector,
     contentDescription: String,
-    showBadge: Boolean,
     enabled: Boolean,
     backdrop: Backdrop? = null,
     onClick: () -> Unit,
 ) {
     val colors = MiuixTheme.colorScheme
     val iconTint = colors.onSurface
-    val badgeBorderColor = GlassTopAppBarDefaults.buttonFill()
 
     Box(modifier = Modifier.size(ConversationPanelMetrics.DockButtonSize)) {
         GlassIconButton(
@@ -608,20 +583,6 @@ private fun PaneDockCircleButton(
                 contentDescription = contentDescription,
                 modifier = Modifier.size(28.dp),
                 tint = iconTint,
-            )
-        }
-
-        if (showBadge) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(top = 7.dp, end = 7.dp)
-                    .size(9.dp)
-                    .clip(CircleShape)
-                    .background(badgeBorderColor)
-                    .padding(1.5.dp)
-                    .clip(CircleShape)
-                    .background(StatusWarning),
             )
         }
     }

@@ -2,8 +2,6 @@ package one.coing.app.ui.components.pane
 
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.unit.dp
@@ -13,30 +11,29 @@ import androidx.compose.ui.unit.dp
  */
 internal object ConversationPaneIcons {
     /**
-     * coing（η）专属品牌几何标识：左上起笔带轻盈弧挑，拱肩顺滑延展为修长右笔。
-     * 配合实色圆形印章作为反白核心图形，避免与通用星芒图标撞脸。
+     * coing 双 C 帆船品牌标识：与启动器图标同一份源图（coing_sail_arc.svg），
+     * 按 24dp 视口等比缩放的填充路径。配合实色圆形印章作为反白核心图形。
      */
-    val BrandEta: ImageVector by lazy {
+    val BrandSail: ImageVector by lazy {
         ImageVector.Builder(
-            name = "PaneBrandEta",
+            name = "PaneBrandSail",
             defaultWidth = 24.dp,
             defaultHeight = 24.dp,
             viewportWidth = 24f,
             viewportHeight = 24f,
         ).apply {
-            path(
-                stroke = SolidColor(Color.Black),
-                strokeLineWidth = 2.3f,
-                strokeLineCap = StrokeCap.Round,
-                strokeLineJoin = StrokeJoin.Round,
-            ) {
-                moveTo(6.1f, 7.6f)
-                quadTo(7.4f, 5.8f, 8.0f, 7.4f)
-                lineTo(8.0f, 15.6f)
-                moveTo(8.0f, 10.4f)
-                curveTo(8.4f, 6.7f, 11.3f, 5.6f, 13.8f, 6.4f)
-                curveTo(15.7f, 7.0f, 16.4f, 8.6f, 16.4f, 11.2f)
-                lineTo(16.4f, 18.5f)
+            path(fill = SolidColor(Color.Black)) {
+                moveTo(18.95f, 1.52f)
+                arcTo(7.39f, 7.39f, 0f, false, false, 18.44f, 15.07f)
+                arcTo(31.44f, 31.44f, 0f, false, false, 3.88f, 18.41f)
+                arcTo(14.82f, 14.82f, 0f, false, true, 18.95f, 1.52f)
+                close()
+            }
+            path(fill = SolidColor(Color.Black)) {
+                moveTo(21.1f, 22.46f)
+                arcTo(19.4f, 19.4f, 0f, false, false, 2.89f, 22.56f)
+                arcTo(10.73f, 10.73f, 0f, false, true, 21.1f, 22.46f)
+                close()
             }
         }.build()
     }

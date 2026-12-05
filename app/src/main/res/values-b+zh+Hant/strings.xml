@@ -200,6 +200,7 @@
   <string name="conversation_load_turn_start">請向上捲動到這一輪的使用者提問後再操作</string>
   <string name="conversation_search_hint">搜尋對話</string>
   <string name="conversation_empty">尚無對話</string>
+  <string name="conversation_title_new">新對話</string>
   <string name="conversation_no_results">找不到相符的對話</string>
   <string name="conversation_rename_title">重新命名對話</string>
   <string name="conversation_rename_hint">對話名稱</string>

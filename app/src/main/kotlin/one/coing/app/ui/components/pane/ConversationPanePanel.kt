@@ -115,7 +115,6 @@ internal fun ConversationPanePanel(
     listState: LazyListState,
     isRevealed: Boolean,
     activeModelLabel: String?,
-    hasPermissionAttention: Boolean,
     onSearchChange: (String) -> Unit,
     onNewConversation: () -> Unit,
     onConversationSelected: (String) -> Unit,
@@ -129,7 +128,6 @@ internal fun ConversationPanePanel(
     onOpenSkills: () -> Unit,
     onOpenScheduledTasks: () -> Unit = {},
     onOpenCharacters: () -> Unit,
-    onOpenPermissions: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     // state.conversations 已由 AgentAppState 按标题、预览与消息内容过滤。
@@ -241,11 +239,9 @@ internal fun ConversationPanePanel(
                     ConversationPaneBottomDock(
                         query = state.searchQuery,
                         isRevealed = isRevealed,
-                        hasPermissionAttention = hasPermissionAttention,
                         containerColor = containerColor,
                         backdrop = paneBackdrop,
                         onSearchChange = onSearchChange,
-                        onOpenPermissions = onOpenPermissions,
                         onOpenSettings = onOpenSettings,
                     )
                 },
@@ -712,7 +708,7 @@ private fun EmptyConversations(isSearching: Boolean) {
             contentAlignment = Alignment.Center,
         ) {
             Icon(
-                imageVector = if (isSearching) MiuixIcons.Glass.Search else ConversationPaneIcons.BrandEta,
+                imageVector = if (isSearching) MiuixIcons.Glass.Search else ConversationPaneIcons.BrandSail,
                 contentDescription = null,
                 modifier = Modifier.size(if (isSearching) 24.dp else 20.dp),
                 tint = primaryTextColor.copy(alpha = 0.72f),

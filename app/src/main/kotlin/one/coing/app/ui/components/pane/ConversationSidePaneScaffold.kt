@@ -58,10 +58,13 @@ import androidx.compose.runtime.getValue
 
 private object ConversationPaneMetrics {
     val PaneMaxWidth = 340.dp
-    val PaneWidthFraction = 0.84f
+    // 默认展开宽度取屏幕宽度的 0.618；PaneMaxWidth 只在超宽屏（平板/折叠屏）兜底。
+    val PaneWidthFraction = 0.618f
     const val ChatScrimAlpha = 0.16f
     const val SettleDampingRatio = 1f
-    const val SettleStiffness = 146f
+    // 展开/收起为临界阻尼弹簧，无名义时长参数：stiffness 146 时等效时长约 0.8s
+    // （0.5px 可见阈值估算），1050 时约 0.3s，即按用户要求缩短约 0.5s。
+    const val SettleStiffness = 1050f
     const val SettleVisibilityThresholdPx = 0.5f
     const val SettlePositionThresholdFraction = 0.5f
 }
@@ -86,10 +89,8 @@ fun ConversationSidePaneScaffold(
     onOpenSkills: () -> Unit,
     onOpenScheduledTasks: () -> Unit = {},
     onOpenCharacters: () -> Unit,
-    onOpenPermissions: () -> Unit,
     modifier: Modifier = Modifier,
     activeModelLabel: String? = null,
-    hasPermissionAttention: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     // 直接观察当前场景生命周期状态本身，需在进入 CREATED/STOPPED 时仍能收到变更，故不使用 collectAsStateWithLifecycle。
@@ -227,7 +228,6 @@ fun ConversationSidePaneScaffold(
                         listState = panelListState,
                         isRevealed = isRevealed,
                         activeModelLabel = activeModelLabel,
-                        hasPermissionAttention = hasPermissionAttention,
                         onSearchChange = onSearchChange,
                         onNewConversation = onNewConversation,
                         onConversationSelected = onConversationSelected,
@@ -241,7 +241,6 @@ fun ConversationSidePaneScaffold(
                         onOpenSkills = onOpenSkills,
                         onOpenScheduledTasks = onOpenScheduledTasks,
                         onOpenCharacters = onOpenCharacters,
-                        onOpenPermissions = onOpenPermissions,
                         modifier = Modifier
                             .focusProperties { onEnter = { if (!isRevealed) cancelFocusChange() } }
                             .focusGroup()

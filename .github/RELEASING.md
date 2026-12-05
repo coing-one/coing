@@ -25,9 +25,10 @@ gh secret set ETA_RELEASE_KEY_ALIAS
 gh secret set ETA_RELEASE_KEY_PASSWORD
 ```
 
-未配置上述 Secrets 时，构建不会失败：工作流会生成一次性 CI 临时密钥为 Release APK
-签名，产物可直接安装；但临时密钥每次构建都会变化，此模式下不同构建的 Release APK
-不能互相覆盖升级。正式分发前应配置固定发布证书。
+固定发布证书是唯一签名路径：未配置上述 Secrets（缺任一）时构建会直接失败并报明
+原因，不再回落 CI 临时密钥。证书原件与密码只保存在维护者本地，不进仓库；自
+v4.0.2 起 Release 包统一由此证书签名，可互相覆盖升级（v4.0.1 及更早的 CI 临时
+密钥签名包需先卸载一次）。
 
 ## PR 检查
 

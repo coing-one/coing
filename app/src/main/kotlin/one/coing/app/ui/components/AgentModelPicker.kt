@@ -5,6 +5,7 @@ import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -102,8 +103,9 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /**
  * 聊天首页顶栏的复合标题与模型切换入口：
- * - 新对话：居中呈现轻盈的模型胶囊 `[ ✦ 模型名 ▾ ]`
- * - 对话进行中：上行会话标题，下行紧凑模型副标题，整块可点切换模型
+ * - 新对话：居中呈现轻盈的标题胶囊 `[ ✦ 会话标题 ▾ ]`（尚无标题时显示「新对话」），
+ *   胶囊保留模型品牌标记与下拉箭头，整块可点切换模型；标题过长时在胶囊内滚动显示
+ * - 对话进行中：上行会话标题（过长滚动显示），下行紧凑模型副标题，整块可点切换模型
  * - 角色对话：左侧头像直达角色详情，右侧双行展示会话标题（无标题时回落角色名）与当前模型
  */
 @Composable
@@ -130,6 +132,10 @@ internal fun AgentTopBarChatHeader(
     }
 
     val currentModel = selected?.displayName ?: stringResource(R.string.model_not_selected)
+    // 顶栏胶囊主展示改为会话标题；标题在首轮回复后才自动生成，
+    // 新对话尚无标题时回落「新对话」。模型切换仍走点击胶囊弹层。
+    val capsuleTitle = conversationTitle?.takeIf { it.isNotBlank() }
+        ?: stringResource(R.string.conversation_title_new)
     val switchModelDescription = stringResource(R.string.model_switch_current, currentModel)
     val popupAnchor = rememberGlassPopupAnchor()
     val isDark = MiuixTheme.colorScheme.surface.luminance() < 0.5f
@@ -212,7 +218,9 @@ internal fun AgentTopBarChatHeader(
                             ),
                             color = MiuixTheme.colorScheme.onSurface,
                             maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier
+                                .widthIn(max = 220.dp)
+                                .basicMarquee(initialDelayMillis = 1000),
                         )
                         ModelSubtitleRow(
                             selected = selected,
@@ -254,7 +262,9 @@ internal fun AgentTopBarChatHeader(
                         ),
                         color = MiuixTheme.colorScheme.onSurface,
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .widthIn(max = 240.dp)
+                            .basicMarquee(initialDelayMillis = 1000),
                     )
                     ModelSubtitleRow(
                         selected = selected,
@@ -313,7 +323,7 @@ internal fun AgentTopBarChatHeader(
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
-                        text = currentModel,
+                        text = capsuleTitle,
                         style = MiuixTheme.textStyles.body2.copy(
                             fontSize = 14.sp,
                             lineHeight = 18.sp,
@@ -321,8 +331,9 @@ internal fun AgentTopBarChatHeader(
                         ),
                         color = MiuixTheme.colorScheme.onSurface,
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.widthIn(max = 180.dp),
+                        modifier = Modifier
+                            .widthIn(max = 180.dp)
+                            .basicMarquee(initialDelayMillis = 1000),
                     )
                     if (enabled) {
                         Spacer(modifier = Modifier.width(2.dp))
@@ -371,7 +382,9 @@ internal fun AgentTopBarChatHeader(
                                     ),
                                     color = MiuixTheme.colorScheme.onSurface,
                                     maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier
+                                        .widthIn(max = 220.dp)
+                                        .basicMarquee(initialDelayMillis = 1000),
                                 )
                                 ModelSubtitleRow(
                                     selected = selected,
@@ -396,7 +409,9 @@ internal fun AgentTopBarChatHeader(
                                     ),
                                     color = MiuixTheme.colorScheme.onSurface,
                                     maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier
+                                        .widthIn(max = 240.dp)
+                                        .basicMarquee(initialDelayMillis = 1000),
                                 )
                                 ModelSubtitleRow(
                                     selected = selected,
@@ -421,7 +436,7 @@ internal fun AgentTopBarChatHeader(
                                 )
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text(
-                                    text = currentModel,
+                                    text = capsuleTitle,
                                     style = MiuixTheme.textStyles.body2.copy(
                                         fontSize = 14.sp,
                                         lineHeight = 18.sp,
@@ -429,8 +444,9 @@ internal fun AgentTopBarChatHeader(
                                     ),
                                     color = MiuixTheme.colorScheme.onSurface,
                                     maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.widthIn(max = 180.dp),
+                                    modifier = Modifier
+                                        .widthIn(max = 180.dp)
+                                        .basicMarquee(initialDelayMillis = 1000),
                                 )
                                 if (enabled) {
                                     Spacer(modifier = Modifier.width(2.dp))
