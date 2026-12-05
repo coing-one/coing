@@ -28,6 +28,30 @@ class MediaMessagePayloadTest {
     }
 
     @Test
+    fun videoPayloadRoundTripKeepsCoverAndDuration() {
+        val payload = MediaMessagePayload(
+            kind = MediaMessagePayload.KIND_VIDEO,
+            filePath = "/data/user/0/one.coing.app/files/sent_media/v.mp4",
+            mimeType = "video/mp4",
+            width = 1080,
+            height = 1920,
+            byteSize = 9_876_543L,
+            coverPath = "/data/user/0/one.coing.app/files/sent_media/v.mp4.cover.jpg",
+            durationMs = 65_000L,
+        )
+        assertEquals(payload, MediaMessagePayload.decode(payload.encode()))
+    }
+
+    @Test
+    fun decodeLegacyPayloadWithoutVideoFieldsUsesDefaults() {
+        val decoded = MediaMessagePayload.decode(
+            """{"version":1,"kind":"image","filePath":"/tmp/a.png","mimeType":"image/png"}""",
+        )
+        assertEquals("", decoded?.coverPath)
+        assertEquals(0L, decoded?.durationMs)
+    }
+
+    @Test
     fun decodeToleratesUnknownFields() {
         val decoded = MediaMessagePayload.decode(
             """{"version":1,"kind":"video","filePath":"/tmp/a.mp4","mimeType":"video/mp4","future":true}""",

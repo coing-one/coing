@@ -1,6 +1,8 @@
 package one.coing.app.ui.components.chat
 
+import android.net.Uri
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -11,17 +13,28 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.BrokenImage
 import androidx.compose.material.icons.rounded.PlayCircleOutline
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.media3.common.MediaItem
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.ui.PlayerView
 import one.coing.app.R
 import one.coing.app.ui.components.LocalChatImagePreviewer
 import one.coing.app.ui.model.MediaKind
@@ -61,28 +74,12 @@ internal fun MediaMessageCard(
                 borderColor = borderColor,
             )
 
-            MediaKind.Video -> Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-                modifier = Modifier
-                    .widthIn(max = maxCardWidth)
-                    .fillMaxWidth()
-                    .squircleSurface(color = surfaceBg, cornerRadius = 18.dp)
-                    .squircleBorder(0.75.dp, borderColor, 18.dp)
-                    .padding(vertical = 28.dp),
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.PlayCircleOutline,
-                    contentDescription = null,
-                    tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                    modifier = Modifier.size(30.dp),
-                )
-                Text(
-                    text = stringResource(R.string.media_message_video_placeholder),
-                    fontSize = 12.sp,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                )
-            }
+            MediaKind.Video -> VideoMediaBubble(
+                message = message,
+                maxCardWidth = maxCardWidth,
+                surfaceBg = surfaceBg,
+                borderColor = borderColor,
+            )
         }
     }
 }
@@ -148,4 +145,139 @@ private fun MediaImageBubble(
             }
         }
     }
+}
+
+/**
+ * 视频气泡：封面帧 + 时长角标，点击后在原位创建 ExoPlayer 内嵌播放（Media3 PlayerView 自带控制条）。
+ * 播放器随条目销毁释放；视频只做展示播放，不进模型输入。
+ */
+@Composable
+private fun VideoMediaBubble(
+    message: MediaMessageUi,
+    maxCardWidth: androidx.compose.ui.unit.Dp,
+    surfaceBg: androidx.compose.ui.graphics.Color,
+    borderColor: androidx.compose.ui.graphics.Color,
+) {
+    val context = LocalContext.current
+    var player by remember(message.id) { mutableStateOf<ExoPlayer?>(null) }
+    DisposableEffect(message.id) {
+        onDispose {
+            player?.release()
+            player = null
+        }
+    }
+    val coverBitmap = rememberChatImageBitmap(source = message.coverPath, maxDimensionPx = 1200)
+    val fileMissing = remember(message.filePath) {
+        !File(message.filePath.removePrefix("file://")).isFile
+    }
+    val aspectRatio = remember(message.width, message.height) {
+        if (message.width > 0 && message.height > 0) {
+            (message.width.toFloat() / message.height.toFloat()).coerceIn(0.5f, 2f)
+        } else {
+            16f / 9f
+        }
+    }
+
+    Box(
+        modifier = Modifier
+            .widthIn(max = maxCardWidth)
+            .fillMaxWidth()
+            .aspectRatio(aspectRatio)
+            .squircleSurface(color = surfaceBg, cornerRadius = 18.dp)
+            .squircleBorder(0.75.dp, borderColor, 18.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        val activePlayer = player
+        when {
+            fileMissing -> Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+                modifier = Modifier.padding(12.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.BrokenImage,
+                    contentDescription = null,
+                    tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    modifier = Modifier.size(22.dp),
+                )
+                Text(
+                    text = stringResource(R.string.imagegen_card_image_missing),
+                    fontSize = 11.sp,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                )
+            }
+
+            activePlayer != null -> AndroidView(
+                factory = { viewContext ->
+                    PlayerView(viewContext).apply {
+                        this.player = activePlayer
+                        useController = true
+                    }
+                },
+                modifier = Modifier.fillMaxSize(),
+            )
+
+            else -> {
+                if (coverBitmap != null) {
+                    Image(
+                        bitmap = coverBitmap,
+                        contentDescription = stringResource(R.string.media_message_video_placeholder),
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .clickable(enabled = !fileMissing) {
+                            player = ExoPlayer.Builder(context).build().apply {
+                                setMediaItem(
+                                    MediaItem.fromUri(
+                                        Uri.fromFile(File(message.filePath.removePrefix("file://"))),
+                                    ),
+                                )
+                                prepare()
+                                playWhenReady = true
+                            }
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.PlayCircleOutline,
+                        contentDescription = stringResource(R.string.media_message_video_placeholder),
+                        tint = androidx.compose.ui.graphics.Color.White,
+                        modifier = Modifier
+                            .size(52.dp)
+                            .background(
+                                androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.45f),
+                                androidx.compose.foundation.shape.CircleShape,
+                            )
+                            .padding(6.dp),
+                    )
+                }
+                if (message.durationMs > 0L) {
+                    Text(
+                        text = formatMediaDuration(message.durationMs),
+                        fontSize = 11.sp,
+                        color = androidx.compose.ui.graphics.Color.White,
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(8.dp)
+                            .background(
+                                androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.55f),
+                                androidx.compose.foundation.shape.RoundedCornerShape(6.dp),
+                            )
+                            .padding(horizontal = 6.dp, vertical = 2.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
+private fun formatMediaDuration(durationMs: Long): String {
+    val totalSeconds = (durationMs / 1000L).coerceAtLeast(0L)
+    val minutes = totalSeconds / 60L
+    val seconds = totalSeconds % 60L
+    return "%d:%02d".format(minutes, seconds)
 }

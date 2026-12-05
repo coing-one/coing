@@ -15,7 +15,7 @@ import java.util.UUID
  *
  * 给模型的结果只有精简元信息；给 UI 的展示负载走 `ToolResult.command`
  * （[MediaMessagePayload]），媒体本体不进模型历史。
- * 阶段 3 仅支持图片；视频在阶段 5 接入同一工具。
+ * 图片与视频共用本工具：视频在落盘时由 [VideoMediaProbe] 生成封面帧与时长。
  */
 internal class SendMediaToolExecutor(context: Context) {
     private val appContext = context.applicationContext
@@ -40,15 +40,17 @@ internal class SendMediaToolExecutor(context: Context) {
             return failure("FILE_NOT_FOUND", "文件不存在：$rawPath")
         }
         val mimeType = resolveMimeType(rawPath, sourceFile, isContentUri)
-        if (mimeType == null || !mimeType.startsWith("image/", ignoreCase = true)) {
+        val isImage = mimeType?.startsWith("image/", ignoreCase = true) == true
+        val isVideo = mimeType?.startsWith("video/", ignoreCase = true) == true
+        if (!isImage && !isVideo) {
             return failure(
                 "UNSUPPORTED_TYPE",
-                "send_media 当前仅支持图片文件，收到类型：${mimeType ?: "未知"}",
+                "send_media 仅支持图片或视频文件，收到类型：${mimeType ?: "未知"}",
             )
         }
         val extension = MimeTypeMap.getSingleton().getExtensionFromMimeType(mimeType)
             ?: sourceFile?.extension?.takeIf { it.isNotBlank() }
-            ?: "img"
+            ?: if (isVideo) "mp4" else "img"
         val targetDir = File(appContext.filesDir, SENT_MEDIA_DIR).apply { mkdirs() }
         val target = File(targetDir, "${UUID.randomUUID()}.$extension")
         if (isContentUri) {
@@ -58,22 +60,44 @@ internal class SendMediaToolExecutor(context: Context) {
         } else {
             sourceFile!!.copyTo(target, overwrite = true)
         }
-        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        runCatching { BitmapFactory.decodeFile(target.absolutePath, bounds) }
-        val payload = MediaMessagePayload(
-            kind = MediaMessagePayload.KIND_IMAGE,
-            filePath = target.absolutePath,
-            mimeType = mimeType,
-            width = bounds.outWidth.coerceAtLeast(0),
-            height = bounds.outHeight.coerceAtLeast(0),
-            byteSize = target.length(),
-        )
+        val payload = if (isVideo) {
+            val info = VideoMediaProbe.probe(target)
+                ?: return failure("INVALID_VIDEO", "无法读取视频信息：$rawPath")
+            MediaMessagePayload(
+                kind = MediaMessagePayload.KIND_VIDEO,
+                filePath = target.absolutePath,
+                mimeType = mimeType!!,
+                width = info.width,
+                height = info.height,
+                byteSize = target.length(),
+                coverPath = info.coverPath,
+                durationMs = info.durationMs,
+            )
+        } else {
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            runCatching { BitmapFactory.decodeFile(target.absolutePath, bounds) }
+            MediaMessagePayload(
+                kind = MediaMessagePayload.KIND_IMAGE,
+                filePath = target.absolutePath,
+                mimeType = mimeType!!,
+                width = bounds.outWidth.coerceAtLeast(0),
+                height = bounds.outHeight.coerceAtLeast(0),
+                byteSize = target.length(),
+            )
+        }
         val content = JSONObject()
             .put("ok", true)
             .put("kind", payload.kind)
             .put("width", payload.width)
             .put("height", payload.height)
-            .put("note", "图片已作为一条独立的图片消息发送到当前对话并展示给用户，无需在回复中再次描述或附链接。")
+            .put(
+                "note",
+                if (isVideo) {
+                    "视频已作为一条独立的视频消息发送到当前对话并展示给用户（仅供展示，你无法查看视频内容），无需在回复中再次描述或附链接。"
+                } else {
+                    "图片已作为一条独立的图片消息发送到当前对话并展示给用户，无需在回复中再次描述或附链接。"
+                },
+            )
             .toString()
         return AgentModelClient.ToolResult(content = content, command = payload.encode())
     }

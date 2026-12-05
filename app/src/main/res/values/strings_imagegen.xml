@@ -233,4 +233,5 @@
     <string name="imagegen_deprecation_gpt_image_1">OpenAI has retired gpt-image-1. Switch to gpt-image-2.6-flare, gpt-image-2.5-flare, or gpt-image-1.5 instead.</string>
     <string name="media_message_image_desc">Image message</string>
     <string name="media_message_video_placeholder">Video message</string>
+    <string name="media_message_video_read_failed">Couldn\'t read this video</string>
 </resources>

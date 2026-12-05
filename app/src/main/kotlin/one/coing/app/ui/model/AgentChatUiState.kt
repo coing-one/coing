@@ -215,6 +215,10 @@ data class MediaMessageUi(
     val mimeType: String = "",
     val width: Int = 0,
     val height: Int = 0,
+    /** 视频封面帧图片路径；图片消息为空。 */
+    val coverPath: String = "",
+    /** 视频时长（毫秒）；图片消息为 0。 */
+    val durationMs: Long = 0L,
 ) : AgentChatMessageUi
 
 /**

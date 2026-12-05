@@ -21,6 +21,10 @@ internal data class MediaMessagePayload(
     val width: Int = 0,
     val height: Int = 0,
     val byteSize: Long = 0L,
+    /** 视频封面帧图片路径（落盘时生成）；图片消息为空。 */
+    val coverPath: String = "",
+    /** 视频时长（毫秒）；图片消息为 0。 */
+    val durationMs: Long = 0L,
 ) {
     fun encode(): String = json.encodeToString(this)
 

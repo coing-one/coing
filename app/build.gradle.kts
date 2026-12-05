@@ -153,6 +153,8 @@ androidComponents {
 
 dependencies {
     coreLibraryDesugaring(libs.desugar.jdk.libs.nio)
+    implementation(libs.media3.exoplayer)
+    implementation(libs.media3.ui)
     implementation(libs.jsoup)
     implementation(libs.commons.compress)
     implementation(libs.xz)

@@ -7,6 +7,7 @@ libxposedApi = "102.0.0"
 libxposedService = "102.0.0"
 dexkit = "2.3.0"
 miuix = "0.9.5-rc01"
+media3 = "1.8.0"
 materialIcons = "1.7.8"
 androidx-compose-window-size = "1.5.0"
 androidx-core = "1.19.1"
@@ -31,6 +32,8 @@ commonsCompress = "1.28.0"
 xz = "1.12"
 
 [libraries]
+media3-exoplayer = { group = "androidx.media3", name = "media3-exoplayer", version.ref = "media3" }
+media3-ui = { group = "androidx.media3", name = "media3-ui", version.ref = "media3" }
 kotlin-gradle-plugin = { group = "org.jetbrains.kotlin", name = "kotlin-gradle-plugin", version.ref = "kotlin" }
 commons-compress = { group = "org.apache.commons", name = "commons-compress", version.ref = "commonsCompress" }
 xz = { group = "org.tukaani", name = "xz", version.ref = "xz" }

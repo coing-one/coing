@@ -229,4 +229,5 @@
     <string name="imagegen_deprecation_gpt_image_1">OpenAI 官方已下线 gpt-image-1，请改用 gpt-image-2.6-flare / gpt-image-2.5-flare 或 gpt-image-1.5</string>
     <string name="media_message_image_desc">图片消息</string>
     <string name="media_message_video_placeholder">视频消息</string>
+    <string name="media_message_video_read_failed">无法读取这个视频</string>
 </resources>

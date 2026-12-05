@@ -187,6 +187,7 @@ internal fun AgentAttachmentPickerButton(
     glassBackdrop: Backdrop?,
     inputContainerTopPx: Float,
     onAttachImage: (String) -> Unit,
+    onAttachVideo: (String) -> Unit,
     onAttachFiles: (List<String>) -> Unit,
     onAttachFolder: (String) -> Unit,
     onAttachFilePath: (String) -> Unit,
@@ -210,7 +211,12 @@ internal fun AgentAttachmentPickerButton(
                     Intent.FLAG_GRANT_READ_URI_PERMISSION,
                 )
             }
-            onAttachImage(uri.toString())
+            val mimeType = runCatching { context.contentResolver.getType(uri) }.getOrNull()
+            if (mimeType?.startsWith("video/", ignoreCase = true) == true) {
+                onAttachVideo(uri.toString())
+            } else {
+                onAttachImage(uri.toString())
+            }
         }
     }
     val filePicker = rememberLauncherForActivityResult(
@@ -225,7 +231,7 @@ internal fun AgentAttachmentPickerButton(
     }
 
     val options = listOf(
-        stringResource(R.string.attachment_image),
+        stringResource(R.string.attachment_image_video),
         stringResource(R.string.attachment_file),
         stringResource(R.string.attachment_folder),
         stringResource(R.string.attachment_enter_path),
@@ -233,7 +239,7 @@ internal fun AgentAttachmentPickerButton(
     val onSelectOption: (Int) -> Unit = { index ->
         when (index) {
             0 -> photoPicker.launch(
-                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo),
             )
             1 -> filePicker.launch(arrayOf("*/*"))
             2 -> folderPicker.launch(null)

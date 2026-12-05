@@ -83,6 +83,7 @@ internal fun AgentHomeScreen(
                     onRemoveQueuedMessage = { id -> onAction(AgentHomeAction.RemoveQueuedMessage(id)) },
                     onStop = { onAction(AgentHomeAction.StopRun) },
                     onAttachImage = { uri -> onAction(AgentHomeAction.ImageAttached(uri)) },
+                    onAttachVideo = { uri -> onAction(AgentHomeAction.VideoAttached(uri)) },
                     onRemoveImage = { id -> onAction(AgentHomeAction.RemoveImage(id)) },
                     onAttachFiles = { uris -> onAction(AgentHomeAction.FilesAttached(uris)) },
                     onAttachFolder = { uri -> onAction(AgentHomeAction.FolderAttached(uri)) },

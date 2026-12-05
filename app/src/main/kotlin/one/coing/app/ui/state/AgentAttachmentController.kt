@@ -7,7 +7,9 @@ import android.net.Uri
 import android.widget.Toast
 import one.coing.app.R
 import one.coing.app.agent.device.AgentFileReferenceGateway
+import android.webkit.MimeTypeMap
 import one.coing.app.agent.media.AgentImageCodec
+import one.coing.app.agent.media.VideoMediaProbe
 import one.coing.app.agent.model.AgentFileReference
 import one.coing.app.agent.model.AgentFileReferenceKind
 import one.coing.app.agent.model.AgentFileReferencePolicy
@@ -15,6 +17,8 @@ import one.coing.app.agent.runtime.AgentConversationIdentity
 import one.coing.app.core.AndroidAgentLogger
 import one.coing.app.ui.IncomingShareRequest
 import one.coing.app.ui.model.AgentChatHomeUiState
+import one.coing.app.ui.model.MediaKind
+import one.coing.app.ui.model.MediaMessageUi
 import one.coing.app.ui.model.PendingFileReferenceUi
 import one.coing.app.ui.model.PendingImageUi
 import java.io.File
@@ -35,6 +39,7 @@ internal class AgentAttachmentController(
     private val selectedConversationId: () -> String?,
     private val createConversation: () -> Unit,
     private val updateCurrentConversation: (state: AgentChatHomeUiState, updateTimestamp: Boolean) -> Unit,
+    private val persistConversations: () -> Unit = {},
 ) {
 
     private var ownerVersion = 0L
@@ -98,6 +103,87 @@ internal class AgentAttachmentController(
                 withContext(Dispatchers.Main) {
                     val home = currentHomeState()
                     updateCurrentConversation(home.copy(pendingImages = home.pendingImages + pending), true)
+                }
+            } finally {
+                val selectedUri = Uri.parse(uri)
+                if (selectedUri.scheme == ContentResolver.SCHEME_CONTENT) {
+                    runCatching {
+                        appContext.contentResolver.releasePersistableUriPermission(
+                            selectedUri,
+                            Intent.FLAG_GRANT_READ_URI_PERMISSION,
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    /**
+     * 用户侧视频附件：复制进 App 私有媒体目录（filesDir/sent_media）并生成封面帧后，
+     * 直接作为一条独立的视频媒体消息落入当前会话。视频只做展示播放，不进模型输入，
+     * 也不走待发送图片队列。
+     */
+    fun attachVideo(uri: String) {
+        val capturedVersion = ownerVersion
+        scope.launch(Dispatchers.IO) {
+            var target: File? = null
+            var coverPath = ""
+            try {
+                val parsed = Uri.parse(uri)
+                val mimeType = runCatching { appContext.contentResolver.getType(parsed) }.getOrNull()
+                    ?: "video/mp4"
+                val extension = MimeTypeMap.getSingleton().getExtensionFromMimeType(mimeType) ?: "mp4"
+                val targetDir = File(appContext.filesDir, SENT_MEDIA_DIR).apply { mkdirs() }
+                val copied = File(targetDir, "${UUID.randomUUID()}.$extension")
+                target = copied
+                val input = appContext.contentResolver.openInputStream(parsed)
+                    ?: throw IllegalStateException("无法打开视频来源")
+                input.use { stream -> copied.outputStream().use { stream.copyTo(it) } }
+                val info = VideoMediaProbe.probe(copied)
+                if (info == null) {
+                    copied.delete()
+                    withContext(Dispatchers.Main) {
+                        Toast.makeText(
+                            appContext,
+                            appContext.getString(R.string.media_message_video_read_failed),
+                            Toast.LENGTH_SHORT,
+                        ).show()
+                    }
+                    return@launch
+                }
+                coverPath = info.coverPath
+                val media = MediaMessageUi(
+                    id = "media-${UUID.randomUUID()}",
+                    kind = MediaKind.Video,
+                    filePath = copied.absolutePath,
+                    mimeType = mimeType,
+                    width = info.width,
+                    height = info.height,
+                    coverPath = info.coverPath,
+                    durationMs = info.durationMs,
+                )
+                withContext(Dispatchers.Main) {
+                    if (capturedVersion != ownerVersion) {
+                        copied.delete()
+                        if (coverPath.isNotBlank()) File(coverPath).delete()
+                        return@withContext
+                    }
+                    if (selectedConversationId() == null || !currentHomeState().isConversationLoaded) {
+                        createConversation()
+                    }
+                    val home = currentHomeState()
+                    updateCurrentConversation(home.copy(messages = home.messages + media), true)
+                    persistConversations()
+                }
+            } catch (error: Exception) {
+                target?.delete()
+                if (coverPath.isNotBlank()) File(coverPath).delete()
+                withContext(Dispatchers.Main) {
+                    Toast.makeText(
+                        appContext,
+                        appContext.getString(R.string.media_message_video_read_failed),
+                        Toast.LENGTH_SHORT,
+                    ).show()
                 }
             } finally {
                 val selectedUri = Uri.parse(uri)
@@ -406,6 +492,8 @@ internal class AgentAttachmentController(
         }
 
     private companion object {
+        const val SENT_MEDIA_DIR = "sent_media"
+
         val SHARED_IMAGE_EXTENSIONS = setOf(
             "jpg", "jpeg", "png", "webp", "gif", "bmp", "heic", "heif",
         )

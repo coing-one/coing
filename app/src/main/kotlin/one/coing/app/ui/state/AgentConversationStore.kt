@@ -99,7 +99,20 @@ internal object AgentConversationStore {
                     database.withTransaction {
                         val stored = dao.conversationIdentities().associateBy { it.id }
                         phase = "delete_conversations"
-                        (stored.keys - current.keys).forEach { dao.deleteConversation(it) }
+                        (stored.keys - current.keys).forEach { deletedId ->
+                            // 会话删除时同步清理其媒体消息在 App 私有目录中的文件与封面帧。
+                            runCatching {
+                                dao.mediaMessageContents(deletedId).forEach { content ->
+                                    val payload = MediaMessagePayload.decode(content)
+                                        ?: return@forEach
+                                    java.io.File(payload.filePath).delete()
+                                    if (payload.coverPath.isNotBlank()) {
+                                        java.io.File(payload.coverPath).delete()
+                                    }
+                                }
+                            }
+                            dao.deleteConversation(deletedId)
+                        }
                         for ((id, state) in current) {
                             if (!state.isConversationLoaded) {
                                 val row = stored[id] ?: continue
@@ -554,6 +567,8 @@ internal object AgentConversationStore {
                     mimeType = mimeType,
                     width = width,
                     height = height,
+                    coverPath = coverPath,
+                    durationMs = durationMs,
                 ).encode(),
             )
 
@@ -659,6 +674,8 @@ internal object AgentConversationStore {
                     mimeType = payload.mimeType,
                     width = payload.width,
                     height = payload.height,
+                    coverPath = payload.coverPath,
+                    durationMs = payload.durationMs,
                 )
             }
 

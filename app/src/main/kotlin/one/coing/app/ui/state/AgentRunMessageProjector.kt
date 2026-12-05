@@ -517,6 +517,8 @@ internal class AgentRunMessageProjector(
                             mimeType = payload.mimeType,
                             width = payload.width,
                             height = payload.height,
+                            coverPath = payload.coverPath,
+                            durationMs = payload.durationMs,
                         )
                     }
                 }

@@ -119,6 +119,7 @@ internal class AgentAppState(
         updateCurrentConversation = { next, updateTimestamp ->
             updateCurrentConversation(next, updateTimestamp = updateTimestamp)
         },
+        persistConversations = { persistConversations() },
     )
     private val summaryProjector = ConversationSummaryProjector(
         appContext = appContext,
@@ -2290,6 +2291,8 @@ internal class AgentAppState(
     }
 
     fun attachImage(uri: String) = attachmentController.attachImage(uri)
+
+    fun attachVideo(uri: String) = attachmentController.attachVideo(uri)
 
     fun removePendingImage(id: String) = attachmentController.removePendingImage(id)
 
