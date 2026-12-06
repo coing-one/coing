@@ -120,6 +120,12 @@ android {
         checkReleaseBuilds = false
         // versionCode 采用日期编码，已发布值只能递增；上限 2100000000 足够覆盖到 2099 年。
         disable += "HighAppVersionCode"
+        // 临时（盲迭代定位用，定位后删除）：只跑未排除的 error 类集合做二分定位。
+        checkOnly += setOf(
+            "NewApi", "InlinedApi", "MissingPermission", "WrongConstant", "ResourceType",
+            "CheckResult", "WrongThread", "RestrictedApi", "VisibleForTests",
+            "MissingSuperCall", "MissingRegistered", "InvalidFragment",
+        )
     }
 
     testOptions {
