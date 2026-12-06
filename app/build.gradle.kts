@@ -120,12 +120,14 @@ android {
         checkReleaseBuilds = false
         // versionCode 采用日期编码，已发布值只能递增；上限 2100000000 足够覆盖到 2099 年。
         disable += "HighAppVersionCode"
-        // 临时（盲迭代定位用，定位后删除）：第 5 轮——第二批的 A 半（资源/字符串/图标 14 个）。
+        // 临时（盲迭代定位用，定位后删除）：第 6 轮——B 半的「代码分析子集」22 个。
         checkOnly += setOf(
-            "MissingTranslation", "ExtraTranslation", "StringFormatCount", "StringFormatMatches",
-            "StringFormatInvalid", "MissingDefaultResource", "DuplicateStrings", "InconsistentArrays",
-            "StringArrayLength", "MissingQuantity", "ResourceCycle",
-            "UnusedResources", "IconDuplicates", "MissingApplicationIcon",
+            "Assert", "BidiSpoofing", "InvalidPackage", "PrivateApi", "WrongFolder", "MissingClass",
+            "HardwareIds", "ECB", "ImproperRsaPadding", "InsecureTLSVersion",
+            "TrustAllX509TrustManager", "CustomX509TrustManager", "BrokenTrustManager",
+            "AllowAllHostnameVerifier", "BadHostnameVerifier", "SSLCertificateSocketFactoryGetInsecure",
+            "PackagedPrivateKey", "Wakelock", "WakelockTimeout",
+            "SetWorldWritable", "WorldReadableFiles", "WorldWriteableFiles",
         )
     }
 
