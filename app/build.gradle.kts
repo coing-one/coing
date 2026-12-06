@@ -124,7 +124,7 @@ android {
         checkOnly += setOf(
             "MissingTranslation", "ExtraTranslation", "StringFormatCount", "StringFormatMatches",
             "StringFormatInvalid", "MissingDefaultResource", "DuplicateStrings", "InconsistentArrays",
-            "StringArrayLength", "MissingQuantity", "ResourceCycle", "MissingResource",
+            "StringArrayLength", "MissingQuantity", "ResourceCycle",
             "UnusedResources", "IconDuplicates", "MissingApplicationIcon",
             "TrustAllX509TrustManager", "CustomX509TrustManager", "SSLCertificateSocketFactoryGetInsecure",
             "AllowAllHostnameVerifier", "BadHostnameVerifier", "BrokenTrustManager", "ImproperRsaPadding",
