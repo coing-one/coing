@@ -120,22 +120,12 @@ android {
         checkReleaseBuilds = false
         // versionCode 采用日期编码，已发布值只能递增；上限 2100000000 足够覆盖到 2099 年。
         disable += "HighAppVersionCode"
-        // 临时（盲迭代定位用，定位后删除）：第 3 轮——第二批类别（资源/字符串/安全/清单/冷门代码类）。
+        // 临时（盲迭代定位用，定位后删除）：第 5 轮——第二批的 A 半（资源/字符串/图标 14 个）。
         checkOnly += setOf(
             "MissingTranslation", "ExtraTranslation", "StringFormatCount", "StringFormatMatches",
             "StringFormatInvalid", "MissingDefaultResource", "DuplicateStrings", "InconsistentArrays",
             "StringArrayLength", "MissingQuantity", "ResourceCycle",
             "UnusedResources", "IconDuplicates", "MissingApplicationIcon",
-            "TrustAllX509TrustManager", "CustomX509TrustManager", "SSLCertificateSocketFactoryGetInsecure",
-            "AllowAllHostnameVerifier", "BadHostnameVerifier", "BrokenTrustManager", "ImproperRsaPadding",
-            "ECB", "PackagedPrivateKey", "RiskyLibrary", "HardwareIds", "SetWorldWritable",
-            "WorldReadableFiles", "WorldWriteableFiles", "UnprotectedNativeCode", "UnsafeNativeCodeLocation",
-            "Wakelock", "WakelockTimeout", "InsecureTLSVersion",
-            "Assert", "BidiSpoofing", "InvalidPackage", "PrivateApi", "WrongFolder", "MissingClass",
-            "UnspecifiedRegisterReceiver", "UnspecifiedImmutableFlag", "ScheduleExactAlarm",
-            "ForegroundServiceType", "ExportedReceiver", "ExportedService", "ExportedContentProvider",
-            "UniquePermission", "DuplicateActivity", "DuplicateProvider", "WrongManifestParent",
-            "MultipleUsesSdk", "ExpiredTargetSdkVersion",
         )
     }
 
