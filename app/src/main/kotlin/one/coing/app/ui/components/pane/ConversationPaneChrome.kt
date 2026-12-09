@@ -193,17 +193,6 @@ internal fun ConversationPaneTopBar(
 
 @Composable
 private fun PaneBrandHeader(modifier: Modifier = Modifier) {
-    val dark = MiuixTheme.colorScheme.surface.luminance() < 0.5f
-    val accent = MiuixTheme.colorScheme.primary
-    val badgeBrush = remember(accent, dark) {
-        Brush.linearGradient(
-            colors = listOf(
-                accent,
-                lerp(accent, if (dark) Color.White else Color.Black, 0.12f),
-            ),
-        )
-    }
-
     Row(
         modifier = modifier,
         verticalAlignment = Alignment.CenterVertically,
@@ -212,14 +201,17 @@ private fun PaneBrandHeader(modifier: Modifier = Modifier) {
             modifier = Modifier
                 .size(ConversationPanelMetrics.BrandBadgeSize)
                 .clip(CircleShape)
-                .background(badgeBrush, CircleShape),
+                .background(Color.Black, CircleShape),
             contentAlignment = Alignment.Center,
         ) {
+            // 定版像素 Logo 原色呈现：黑底 + 6 档蓝阶像素帆。
+            // 此前用蓝渐变徽章底 + tint=Color.White 把蓝阶整体压平成白色剪影，
+            // 视觉上等于没换（v4.0.7 装机反馈），v4.0.8 改为原色显示。
             Icon(
                 imageVector = ConversationPaneIcons.BrandSail,
                 contentDescription = null,
                 modifier = Modifier.size(ConversationPanelMetrics.BrandIconSize),
-                tint = Color.White,
+                tint = Color.Unspecified,
             )
         }
         Spacer(Modifier.width(10.dp))

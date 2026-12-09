@@ -707,14 +707,17 @@ private fun EmptyConversations(isSearching: Boolean) {
         Box(
             modifier = Modifier
                 .size(44.dp)
-                .squircleSurface(color = badgeBg, cornerRadius = 14.dp),
+                .squircleSurface(color = if (isSearching) badgeBg else Color.Black, cornerRadius = 14.dp),
             contentAlignment = Alignment.Center,
         ) {
+            // 非搜索态是品牌呈现：定版像素 Logo 原色显示（黑底 + 6 档蓝阶），
+            // 不再用单色 tint 把蓝阶压成灰（与 PaneBrandHeader 同口径，v4.0.8）。
+            // 搜索态的 Search 图标维持原单色呈现。
             Icon(
                 imageVector = if (isSearching) MiuixIcons.Glass.Search else ConversationPaneIcons.BrandSail,
                 contentDescription = null,
                 modifier = Modifier.size(if (isSearching) 24.dp else 20.dp),
-                tint = primaryTextColor.copy(alpha = 0.72f),
+                tint = if (isSearching) primaryTextColor.copy(alpha = 0.72f) else Color.Unspecified,
             )
         }
         Spacer(Modifier.height(12.dp))
