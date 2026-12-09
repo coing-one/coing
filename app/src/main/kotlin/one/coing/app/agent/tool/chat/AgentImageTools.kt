@@ -18,7 +18,7 @@ internal class AgentImageTools(
     private val context: Context,
     private val root: BoundedRootCommandExecutor,
     private val rootAvailable: () -> Boolean = { RootAccess.isGranted },
-    private val imageBudgetProvider: () -> ModelImageBudget = { ModelImageBudget.DEFAULT },
+    private val imageBudgetProvider: () -> ModelImageBudget = { ModelImageBudget.TOOL_VISION },
 ) {
     fun readImage(args: JSONObject): AgentModelClient.ToolResult {
         val source = args.getString("path").removePrefix("file://")

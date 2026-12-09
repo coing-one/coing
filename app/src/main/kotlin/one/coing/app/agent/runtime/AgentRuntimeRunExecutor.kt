@@ -254,7 +254,7 @@ internal class AgentRuntimeRunExecutor(
                 browserSession = BrowserSessionRegistry.get(browserKey),
                 guiControl = guiRun,
                 imageBudgetProvider = {
-                    one.coing.app.agent.media.ModelImageBudget.forProviderType(request.config.providerType)
+                    one.coing.app.agent.media.ModelImageBudget.forToolVision(request.config.providerType)
                 },
                 browserToolsEnabled = {
                     request.config.browserTools && currentPermissions().browserTools

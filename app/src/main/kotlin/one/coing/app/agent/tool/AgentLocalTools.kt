@@ -103,7 +103,7 @@ internal class AgentLocalTools(
     },
     private val lsposedAvailable: () -> Boolean = { EtaApp.serviceInstance != null },
     private val guiControl: GuiControlCoordinator.RunControl? = null,
-    private val imageBudgetProvider: () -> ModelImageBudget = { ModelImageBudget.DEFAULT },
+    private val imageBudgetProvider: () -> ModelImageBudget = { ModelImageBudget.TOOL_VISION },
     browserSession: AgentBrowserSession? = null,
 ) : AgentModelClient.ToolExecutor, AutoCloseable {
 

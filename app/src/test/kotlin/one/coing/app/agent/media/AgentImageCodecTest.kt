@@ -355,6 +355,17 @@ class AgentImageCodecTest {
     }
 
     @Test
+    fun toolVisionBudgetKeepsProtocolGeometry() {
+        // read_image 单图读图保分辨率：几何回到协议级，字节 cap 2 MiB。
+        val tool = ModelImageBudget.forToolVision(ProviderTypes.OPENAI_COMPATIBLE)
+        assertEquals(ModelImageBudget.DEFAULT_MAX_PIXELS, tool.maxPixels)
+        assertEquals(ModelImageBudget.DEFAULT_MAX_EDGE_PX, tool.maxEdgePx)
+        assertEquals(2 * 1024 * 1024, tool.maxEncodedBytes)
+        val anthropicTool = ModelImageBudget.forToolVision(ProviderTypes.ANTHROPIC)
+        assertEquals(ModelImageBudget.ANTHROPIC, anthropicTool)
+    }
+
+    @Test
     fun largeNoisyImageConvergesWithinChatBudget() {
         val bitmap = noisyBitmap(width = 2_400, height = 1_800)
         val rawPng = ByteArrayOutputStream().use { output ->

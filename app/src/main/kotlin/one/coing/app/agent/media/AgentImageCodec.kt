@@ -105,11 +105,11 @@ internal object AgentImageCodec {
         image: AgentModelClient.ModelImage,
     ): AgentModelClient.ModelImage? = AgentModelImageEncoder.preview(context, image)
 
-    /** 文件工具图片在发送模型前流式采样并压缩，不拒绝高像素大原图。 */
+    /** 文件工具图片在发送模型前流式采样并压缩，不拒绝高像素大原图；走工具读图预算（保几何）。 */
     fun fromToolFile(
         file: File,
         source: String,
-        budget: ModelImageBudget = ModelImageBudget.DEFAULT,
+        budget: ModelImageBudget = ModelImageBudget.TOOL_VISION,
     ): AgentModelClient.ModelImage? =
         AgentModelImageEncoder.toolVision(file, source, budget = budget)
 

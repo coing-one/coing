@@ -60,6 +60,19 @@ internal data class ModelImageBudget(
         const val STANDARD_JPEG_QUALITY = 88
 
         val ANTHROPIC = ModelImageBudget(maxEncodedBytes = ANTHROPIC_MAX_BYTES)
+
+        /**
+         * 工具读图（read_image）专用：用户显式指定、单张临时看图，分辨率直接影响
+         * 读字/细节识别，故保留协议级几何（8M px / 7680 边 / q95），字节 cap 放宽到
+         * 2 MiB——单图 Base64 约 2.8 MB，在网关 32 MiB 上限内仍有充足余量。
+         * 与聊天附件的多图合计场景分开定预算，避免为多图防线误伤单图读图。
+         */
+        val TOOL_VISION = ModelImageBudget(
+            maxEncodedBytes = 2 * 1024 * 1024,
+            maxPixels = DEFAULT_MAX_PIXELS,
+            maxEdgePx = DEFAULT_MAX_EDGE_PX,
+            initialQuality = DEFAULT_JPEG_QUALITY,
+        )
         val STANDARD = ModelImageBudget(
             maxEncodedBytes = STANDARD_MAX_BYTES,
             maxPixels = STANDARD_MAX_PIXELS,
@@ -70,6 +83,9 @@ internal data class ModelImageBudget(
 
         fun forProviderType(providerType: String?): ModelImageBudget =
             if (providerType == ProviderTypes.ANTHROPIC) ANTHROPIC else STANDARD
+
+        fun forToolVision(providerType: String?): ModelImageBudget =
+            if (providerType == ProviderTypes.ANTHROPIC) ANTHROPIC else TOOL_VISION
     }
 }
 
