@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<lint>
+    <!-- jsoup 1.24.1 的 org.jsoup.helper.HttpClientExecutor 引用桌面 JVM 的
+         java.net.http：该传输实现只在桌面 JVM 上经 ServiceLoader 加载，
+         Android 运行时 jsoup 走 UrlConnection 实现，此引用不会被执行。
+         lint InvalidPackage 对该 jar 属误报，按 jar 文件精确豁免，
+         其余 InvalidPackage 检查保持开启。 -->
+    <issue id="InvalidPackage">
+        <ignore path="**/jsoup-1.24.1.jar" />
+    </issue>
+</lint>
