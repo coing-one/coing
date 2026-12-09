@@ -388,6 +388,9 @@ private fun TopBarOverflowMenu(
     GlassIconButton(
         onClick = { showMenu = true },
         backdrop = backdrop,
+        // 关阴影：默认 GlassShadows.Regular 的大半径软阴影会在圆钮底部积成阴影块
+        // （用户 2026-12-10 圈注），只留玻璃材质与描边；弹窗锚点行为不受影响。
+        shadow = null,
         modifier = Modifier.glassPopupAnchor(
             anchor = moreAnchor,
             cornerRadius = GlassTopAppBarDefaults.ButtonSize / 2,

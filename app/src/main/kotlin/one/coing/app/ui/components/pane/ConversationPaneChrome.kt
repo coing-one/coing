@@ -82,7 +82,6 @@ import top.yukonga.miuix.kmp.icon.glass.NewMessage
 import top.yukonga.miuix.kmp.icon.glass.Search
 import top.yukonga.miuix.kmp.icon.glass.SettingsFill
 import top.yukonga.miuix.kmp.material.GlassDefaults
-import top.yukonga.miuix.kmp.material.GlassShadows
 import top.yukonga.miuix.kmp.material.GlassShape
 import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -238,6 +237,9 @@ private fun PaneSettingsButton(
         onClick = onClick,
         backdrop = backdrop,
         size = GlassTopAppBarDefaults.ButtonSize,
+        // 关阴影：默认 GlassShadows.Regular 的大半径软阴影会在圆钮底部积成阴影块
+        // （用户 2026-12-10 圈注），只留玻璃材质与描边。
+        shadow = null,
     ) {
         Icon(
             imageVector = MiuixIcons.Glass.SettingsFill,
@@ -382,7 +384,8 @@ internal fun ConversationPaneBottomDock(
                                         style = GlassDefaults.style(isDark),
                                         material = GlassTopAppBarDefaults.buttonMaterial(),
                                         stroke = GlassTopAppBarDefaults.buttonStroke(),
-                                        shadow = GlassShadows.Regular,
+                                        // 同顶栏胶囊：关掉大半径软阴影，避免搜索框底部积阴影块。
+                                        shadow = null,
                                         shading = false,
                                         fallback = Modifier
                                             .clip(CircleShape)
@@ -436,6 +439,7 @@ internal fun ConversationPaneBottomDock(
                                     onClick = { setSearchExpanded(false) },
                                     backdrop = activeBackdrop,
                                     size = ConversationPanelMetrics.DockButtonSize,
+                                    shadow = null,
                                 ) {
                                     Icon(
                                         imageVector = MiuixIcons.Glass.Close,
@@ -570,6 +574,7 @@ private fun PaneDockCircleButton(
             backdrop = backdrop,
             size = ConversationPanelMetrics.DockButtonSize,
             modifier = Modifier.fillMaxSize(),
+            shadow = null,
         ) {
             Icon(
                 imageVector = icon,

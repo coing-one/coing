@@ -96,7 +96,6 @@ import top.yukonga.miuix.kmp.icon.glass.Ok
 import top.yukonga.miuix.kmp.material.GlassDefaults
 import top.yukonga.miuix.kmp.material.GlassEdgeStrokes
 import top.yukonga.miuix.kmp.material.GlassMaterials
-import top.yukonga.miuix.kmp.material.GlassShadows
 import top.yukonga.miuix.kmp.material.GlassShape
 import top.yukonga.miuix.kmp.squircle.squircleSurface
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -291,7 +290,10 @@ internal fun AgentTopBarChatHeader(
                             light = GlassEdgeStrokes.SmallLight,
                             dark = GlassEdgeStrokes.SmallDark,
                         ),
-                        shadow = GlassShadows.Float,
+                        // 关阴影：GlassShadows 的大半径软阴影（radius 64/Float 24）会在小控件
+                        // 底部积成一块与轮廓不一致的阴影块（用户 2026-12-10 圈注），关掉只留
+                        // 玻璃材质与描边，视觉更干净；按压/弹窗锚点行为不受影响。
+                        shadow = null,
                         shading = false,
                         fallback = Modifier
                             .clip(CircleShape)
