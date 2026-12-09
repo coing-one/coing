@@ -1,5 +1,9 @@
 # 第三方声明
 
+## 斜杠命令体系（参考 Eta 的 fork）
+
+coing 的斜杠命令体系（`ui/model/AgentCommand.kt` 的命令模型/解析/过滤、`ui/components/chat/AgentCommandPalette.kt` 命令面板、技能直调的本轮强制注入）参考 [Oo0520/Eta-por](https://github.com/Oo0520/Eta-por) 的命令面板规格与 `agent/model/AgentSkillCommandPrompt.kt`、`ui/model/AgentCommand.kt` 的设计思路自研实现，未直接移植其代码：技能正文不内联进用户消息，改走本项目既有的 skillContext 索引注入 + extraSystemContext 正文预加载通道，临时启用不写技能注册表。该 fork 与 Eta 本体同为 GPL-3.0。
+
 ## 会话内交互卡片（参考 Eta 的 fork）
 
 coing 的会话内审批卡与提问卡（`ask_user` / `request_approval` 工具、`agent/interaction/` 负载与应答注册表、`ui/components/chat/UserInteractionCard.kt`）参考 [Oo0520/Eta-por](https://github.com/Oo0520/Eta-por) 的会话内审批卡与提问卡系统（`ui/components/AgentApprovalCard.kt`、`agent/model/AgentAskToolCatalog.kt`）的设计思路自研实现，未直接移植其代码：落条改接本项目 UI 轨 + Projector 通道（ToolStarted 负载建卡、ToolFinished 终态更新），应答等待与 AgentRunController 取消/超时语义对齐，无人值守运行按默认拒绝/未答复处理。该 fork 与 Eta 本体同为 GPL-3.0。

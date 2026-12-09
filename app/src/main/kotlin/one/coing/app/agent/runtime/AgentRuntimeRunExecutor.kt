@@ -129,14 +129,49 @@ internal class AgentRuntimeRunExecutor(
                 cacheRoot = appContext.cacheDir,
                 baseClient = AgentHttpClient.client,
             )
-            val skillContext = SkillContext(
-                installedSkills = skillIndexService.listInstalledSkills()
-                    .filter { SkillCompatibilityChecker.evaluate(it).available },
-            )
             val memoryEnabled = runBlocking { AgentMemoryRepository.isEnabled() }
             val uiPayload = request.handoff
                 ?.takeIf { it.source == AgentRuntimeWire.AGENT_UI_HANDOFF_SOURCE }
                 ?.let { AgentUiHandoffPayload.from(it.payload) }
+            // 斜杠技能直调：本轮强制技能（可未启用）合并进技能上下文——索引注入、
+            // runAvailableSkillIds 与子代理技能上下文都从同一份列表派生；
+            // 不写注册表持久开关，运行结束即失效。
+            val forcedSkillEntry = uiPayload?.forcedSkillId
+                ?.takeIf { it.isNotBlank() }
+                ?.let { forcedId ->
+                    skillIndexService.listSkillsForManagement()
+                        .firstOrNull { it.id == forcedId && it.installed }
+                        ?.takeIf { SkillCompatibilityChecker.evaluate(it).available }
+                }
+            val skillContext = SkillContext(
+                installedSkills = (
+                    skillIndexService.listInstalledSkills()
+                        .filter { SkillCompatibilityChecker.evaluate(it).available } +
+                        listOfNotNull(forcedSkillEntry)
+                    ).distinctBy { it.id },
+            )
+            // 强制技能正文预加载进 extraSystemContext，保证模型首轮即拿到正文，
+            // 不依赖它主动 skills_read；超长截断并留路径（模型可再按需读全文）。
+            val forcedSkillContextText = forcedSkillEntry?.let { entry ->
+                runCatching {
+                    skillLoader.load(entry, "slash_command")
+                }.getOrNull()?.let { resolved ->
+                    buildString {
+                        append("用户通过斜杠命令指定本轮使用技能「")
+                        append(entry.name)
+                        append("」（id=").append(entry.id).append("），以下是该技能正文")
+                        if (!entry.enabled) append("；该技能未启用，仅本轮临时生效")
+                        append("：\n")
+                        val body = resolved.bodyMarkdown
+                        if (body.length > FORCED_SKILL_BODY_MAX_CHARS) {
+                            append(body.take(FORCED_SKILL_BODY_MAX_CHARS))
+                            append("\n（正文已截断，完整内容见 ").append(entry.skillFilePath).append("）")
+                        } else {
+                            append(body)
+                        }
+                    }
+                }
+            }
             val scheduledRunContext = request.handoff
                 ?.takeIf { it.source == AgentRuntimeWire.SCHEDULED_TASK_HANDOFF_SOURCE }
                 ?.let { AgentExternalArchivePayload.from(it.payload)?.adapterPayload }
@@ -555,7 +590,10 @@ internal class AgentRuntimeRunExecutor(
                 capabilitiesProvider = { AgentToolCapabilities.capture(appContext) },
                 prompt = request.prompt,
                 assistantScreenContext = request.assistantScreenContext,
-                extraSystemContext = scheduledRunContext?.buildSystemGuidance().orEmpty(),
+                extraSystemContext = listOfNotNull(
+                    scheduledRunContext?.buildSystemGuidance()?.takeIf { it.isNotBlank() },
+                    forcedSkillContextText,
+                ).joinToString("\n\n"),
                 toolFilter = scheduledToolFilter,
                 toolExecutor = runToolExecutor,
                 images = request.images,
@@ -722,6 +760,9 @@ internal class AgentRuntimeRunExecutor(
     }
 
     companion object {
+        /** 斜杠直调时预加载进系统上下文的技能正文上限（与 Eta-por 同口径）。 */
+        internal const val FORCED_SKILL_BODY_MAX_CHARS = 6_000
+
         internal fun supportsHistoryTool(operation: String): Boolean =
             operation == AgentRuntimeWire.OP_CHAT || operation == AgentRuntimeWire.OP_COMPACT
 

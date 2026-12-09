@@ -413,6 +413,12 @@ fun AgentAppRoot(
                             AgentHomeScreen(
                                 state = agentState.homeState,
                                 modelPickerState = agentState.modelPickerState,
+                                commands = one.coing.app.ui.model.AgentCommands.build(
+                                    skills = skills.skillsState.skills,
+                                    modelSummary = stringResource(
+                                        one.coing.app.R.string.command_model_summary,
+                                    ),
+                                ),
                                 isBranching = agentState.isBranchingCurrentConversation,
                                 conversationKey = agentState.conversationPaneState.selectedConversationId,
                                 topInset = shellPadding.calculateTopPadding(),

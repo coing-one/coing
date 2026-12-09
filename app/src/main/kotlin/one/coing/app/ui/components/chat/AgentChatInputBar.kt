@@ -88,7 +88,10 @@ import one.coing.app.R
 import one.coing.app.data.model.ReasoningEffort
 import one.coing.app.data.repository.SpeechSettingsRepository
 import one.coing.app.ui.markdown.EditorialLineHeightStyle
+import one.coing.app.ui.model.AgentCommand
+import one.coing.app.ui.model.AgentCommands
 import one.coing.app.ui.model.AgentContextUsageUi
+import one.coing.app.ui.model.AgentModelProviderGroupUi
 import one.coing.app.ui.model.PendingFileReferenceUi
 import one.coing.app.ui.model.PendingImageUi
 import one.coing.app.ui.model.QueuedMessageUi
@@ -147,6 +150,9 @@ internal fun AgentChatInputBar(
     pendingImages: List<PendingImageUi>,
     pendingFileReferences: List<PendingFileReferenceUi>,
     queuedMessages: List<QueuedMessageUi> = emptyList(),
+    commands: List<AgentCommand> = emptyList(),
+    modelGroups: List<AgentModelProviderGroupUi> = emptyList(),
+    onModelSelected: (String) -> Unit = {},
     inputSyncVersion: Int = 0,
     focusInputOnSync: Boolean = true,
     isEditingMessage: Boolean,
@@ -239,6 +245,51 @@ internal fun AgentChatInputBar(
             .fillMaxWidth(),
     ) {
         if (recognitionEnabled) SpeechInputFeedback(dictation, holdCancelling = holdCancelling)
+        // 斜杠命令面板：文本以 / 开头（非 // 转义）时贴在输入栏上方展开；
+        // 选 /model 后原地切换为模型列表，选技能则把命令词留在输入框等待补任务。
+        var showCommandModels by remember { mutableStateOf(false) }
+        val commandDraft = textFieldState.text.toString()
+        val commandQuery = commandDraft.removePrefix("/")
+        val filteredCommands = if (
+            !isEditingMessage && commandDraft.startsWith("/") && !commandDraft.startsWith("//")
+        ) {
+            AgentCommands.filter(commandQuery, commands)
+        } else {
+            emptyList()
+        }
+        val effectiveShowCommandModels = showCommandModels && commandDraft.startsWith("/")
+        AnimatedVisibility(
+            visible = !isEditingMessage && commandDraft.startsWith("/") && !commandDraft.startsWith("//") &&
+                (effectiveShowCommandModels || filteredCommands.isNotEmpty()),
+            enter = fadeIn(tween(160)) + expandVertically(
+                animationSpec = spring(
+                    dampingRatio = Spring.DampingRatioNoBouncy,
+                    stiffness = Spring.StiffnessMediumLow,
+                ),
+                expandFrom = Alignment.Bottom,
+            ),
+            exit = fadeOut(tween(100)) + shrinkVertically(tween(150)),
+        ) {
+            AgentCommandPalette(
+                commands = filteredCommands,
+                modelGroups = modelGroups,
+                showModels = effectiveShowCommandModels,
+                onCommandSelected = { command ->
+                    if (command.kind == AgentCommand.Kind.BuiltIn) {
+                        showCommandModels = true
+                    } else {
+                        showCommandModels = false
+                        textFieldState.setTextAndPlaceCursorAtEnd("/${command.name} ")
+                    }
+                },
+                onModelSelected = { modelId ->
+                    onModelSelected(modelId)
+                    showCommandModels = false
+                    textFieldState.setTextAndPlaceCursorAtEnd("")
+                },
+                modifier = Modifier.padding(bottom = 8.dp),
+            )
+        }
         AnimatedVisibility(
             visible = queuedMessages.isNotEmpty(),
             enter = fadeIn(tween(160)) + expandVertically(

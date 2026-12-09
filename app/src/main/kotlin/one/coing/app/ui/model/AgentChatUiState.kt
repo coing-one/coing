@@ -280,6 +280,8 @@ internal data class QueuedMessageUi(
     val pendingImages: List<PendingImageUi> = emptyList(),
     val pendingFileReferences: List<PendingFileReferenceUi> = emptyList(),
     val immediateInterrupt: Boolean = false,
+    /** 斜杠技能直调的本轮强制技能 id；出队分发时随运行带下去，steer 插话不带。 */
+    val forcedSkillId: String? = null,
 )
 
 @Immutable

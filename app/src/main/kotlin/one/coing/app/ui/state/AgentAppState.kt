@@ -52,6 +52,9 @@ import one.coing.app.data.repository.RuntimeConfigRepository
 import one.coing.app.ui.IncomingShareRequest
 import one.coing.app.ui.model.AgentChatHomeUiState
 import one.coing.app.ui.model.AgentChatMessageUi
+import one.coing.app.ui.model.AgentCommandInput
+import one.coing.app.ui.model.AgentCommands
+import one.coing.app.ui.model.SkillItemUi
 import one.coing.app.ui.model.AgentMessageUi
 import one.coing.app.ui.model.AgentModelPickerProjector
 import one.coing.app.ui.model.AgentModelPickerUiState
@@ -96,6 +99,9 @@ internal class AgentAppState(
     private val appContext = context.applicationContext
     private val runMessageProjector = AgentRunMessageProjector()
     private val runStore = AgentRunStore(scope) { runId, event -> applyRunEvent(runId, event) }
+
+    /** 斜杠命令的技能清单来源（由 ViewModel 接到 AgentSkillsStore，含未启用技能）。 */
+    var commandSkillsProvider: () -> List<SkillItemUi> = { emptyList() }
     private val pendingConversationDeletes = mutableSetOf<String>()
     private val persistenceLock = Any()
     private var persistenceJob: Job? = null
@@ -1659,13 +1665,46 @@ internal class AgentAppState(
             return
         }
 
+        // 斜杠命令解析：命中技能命令时剥离命令词、余下文本作 prompt，并记录本轮
+        // 强制技能；/model 带参数命中模型时只切模型不发送；未命中按普通文本发送。
+        var effectivePrompt = prompt
+        var forcedSkillId: String? = null
+        if (homeState.messageEdit == null) {
+            val commands = AgentCommands.build(
+                skills = commandSkillsProvider(),
+                modelSummary = appContext.getString(R.string.command_model_summary),
+            )
+            when (val parsed = AgentCommands.parse(prompt, commands)) {
+                is AgentCommandInput.SkillRun -> {
+                    effectivePrompt = parsed.task
+                    forcedSkillId = parsed.skillId
+                }
+                is AgentCommandInput.ModelSwitch -> {
+                    val query = parsed.query.trim()
+                    val option = modelPickerState.providerGroups
+                        .flatMap { it.models }
+                        .firstOrNull { model ->
+                            model.id == query || model.modelId == query ||
+                                model.displayName.equals(query, ignoreCase = true) ||
+                                model.displayName.contains(query, ignoreCase = true)
+                        }
+                    if (option != null) {
+                        selectModel(option.id)
+                        return
+                    }
+                }
+                is AgentCommandInput.Text -> Unit
+            }
+        }
+
         if (homeState.isStreaming) {
             val queued = QueuedMessageUi(
                 id = "queue-${UUID.randomUUID()}",
-                content = prompt,
+                content = effectivePrompt,
                 pendingImages = pendingImages,
                 pendingFileReferences = pendingFileReferences,
                 immediateInterrupt = immediateInterrupt && pendingImages.isEmpty(),
+                forcedSkillId = forcedSkillId,
             )
             if (immediateInterrupt && pendingImages.isNotEmpty()) {
                 updateCurrentConversation(
@@ -1708,10 +1747,11 @@ internal class AgentAppState(
         dispatchMessageToConversation(
             conversationId = conversationId,
             state = homeState,
-            prompt = prompt,
+            prompt = effectivePrompt,
             pendingImages = pendingImages,
             pendingFileReferences = pendingFileReferences,
             editBoundary = editBoundary,
+            forcedSkillId = forcedSkillId,
         )
     }
 
@@ -1795,6 +1835,7 @@ internal class AgentAppState(
             pendingFileReferences = item.pendingFileReferences,
             editBoundary = null,
             preserveCurrentDraft = true,
+            forcedSkillId = item.forcedSkillId,
         )
     }
 
@@ -1806,6 +1847,7 @@ internal class AgentAppState(
         pendingFileReferences: List<PendingFileReferenceUi>,
         editBoundary: AgentConversationRevisionReducer.Boundary?,
         preserveCurrentDraft: Boolean = false,
+        forcedSkillId: String? = null,
     ) {
         val fileReferences = pendingFileReferences.map { it.reference }
         val runtimePrompt = AgentFileReferencePromptCodec.format(prompt, fileReferences)
@@ -1895,6 +1937,7 @@ internal class AgentAppState(
                 )
             },
             reasoningEffort = state.reasoningEffort,
+            forcedSkillId = forcedSkillId,
         )
     }
 
@@ -2096,6 +2139,7 @@ internal class AgentAppState(
         reasoningEffort: ReasoningEffort,
         operation: String = AgentRuntimeWire.OP_CHAT,
         rewriteTargetMessageId: String? = null,
+        forcedSkillId: String? = null,
     ) {
         if (conversationId in pendingConversationDeletes || !runStore.register(runId, conversationId)) return
         // 发送即绑定：会话记住本轮实际使用的模型，回落到默认模型时也随之更新。
@@ -2217,7 +2261,14 @@ internal class AgentAppState(
                         handoff = AgentRuntimeWire.EntryHandoff(
                             id = runId,
                             source = AgentRuntimeWire.AGENT_UI_HANDOFF_SOURCE,
-                            payload = conversationId,
+                            payload = if (forcedSkillId.isNullOrBlank()) {
+                                conversationId
+                            } else {
+                                AgentUiHandoffPayload(
+                                    conversationId = conversationId,
+                                    forcedSkillId = forcedSkillId,
+                                ).toJson()
+                            },
                         ),
                     ),
                     onEvent = { event -> enqueueRunEvent(runId, event) },

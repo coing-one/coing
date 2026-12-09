@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 斜杠命令体系文案。命令模型与解析参考 Oo0520/Eta-por（GPL-3.0），出处见 docs/THIRD_PARTY_NOTICES.md。 -->
+<resources>
+    <string name="command_palette_title">命令</string>
+    <string name="command_palette_models_title">切换模型</string>
+    <string name="command_palette_empty">没有匹配的命令</string>
+    <string name="command_skill_not_enabled">未启用</string>
+    <string name="command_model_summary">切换当前会话使用的模型</string>
+</resources>

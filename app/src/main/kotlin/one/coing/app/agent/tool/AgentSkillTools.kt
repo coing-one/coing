@@ -99,6 +99,7 @@ internal class AgentSkillTools(
         if (skillId.isBlank()) return errorResult("MISSING_PARAM", "缺少 skillId")
         val maxChars = args.optInt("maxChars", 16_000).coerceIn(512, 64_000)
         val entry = indexService.findInstalledSkill(skillId)
+            ?: findRunForcedSkill(indexService, skillId)
             ?: return errorResult("NOT_FOUND", "未找到 skill：$skillId")
         if (!isVisibleInCurrentRun(entry.id)) return nextTurnRequired(entry.id)
         val compat = SkillCompatibilityChecker.evaluate(entry)
@@ -139,6 +140,7 @@ internal class AgentSkillTools(
         val relativePath = args.getString("relativePath").trim()
         val maxChars = args.optInt("maxChars", 16_000).coerceIn(512, 64_000)
         val entry = indexService.findInstalledSkill(skillId)
+            ?: findRunForcedSkill(indexService, skillId)
             ?: return errorResult("NOT_FOUND", "未找到已启用 Skill：$skillId")
         if (!isVisibleInCurrentRun(entry.id)) return nextTurnRequired(entry.id)
         val compatibility = SkillCompatibilityChecker.evaluate(entry)
@@ -387,6 +389,25 @@ internal class AgentSkillTools(
             )
         }
         return null
+    }
+
+    /**
+     * 本轮强制技能（斜杠直调、可能未启用）的查找回落：仅当该技能已在本轮
+     * 可见集合内时，才从管理清单（含未启用）里按 id/name 归一化匹配；
+     * 不改变 findInstalledSkill 的已启用语义。
+     */
+    private fun findRunForcedSkill(
+        indexService: SkillIndexService,
+        skillId: String,
+    ): one.coing.app.agent.skill.SkillIndexEntry? {
+        if (!isVisibleInCurrentRun(skillId)) return null
+        val normalized = SkillParser.normalizeSkillLookup(skillId)
+        return indexService.listSkillsForManagement().firstOrNull { entry ->
+            entry.installed && (
+                SkillParser.normalizeSkillLookup(entry.id) == normalized ||
+                    SkillParser.normalizeSkillLookup(entry.name) == normalized
+                )
+        }
     }
 
     private fun isVisibleInCurrentRun(skillId: String): Boolean {
