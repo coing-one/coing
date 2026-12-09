@@ -688,6 +688,9 @@
     <string name="model_err_http_404">模型接口或模型不存在（HTTP 404），请检查接口地址与模型名称。</string>
     <string name="model_err_http_429">模型接口暂时限流（HTTP 429）。</string>
     <string name="model_err_http_other">模型接口返回 HTTP %1$d</string>
+    <string name="model_err_http_no_body">；服务端未返回正文</string>
+    <string name="model_err_http_gateway_body">；网关返回：%1$s</string>
+    <string name="model_err_http_opaque_body">；服务端返回了无法解析的正文（%1$d 字节）</string>
     <string name="model_err_timeout">模型请求等待超时（连接或写入超时，或读取响应等待超过 %1$d 分钟）。</string>
     <string name="model_err_connection_failed">模型连接中断或暂时无法建立，请检查网络与服务商状态。</string>
     <string name="model_err_auth_failed">模型接口认证失败，请检查 API Key。</string>

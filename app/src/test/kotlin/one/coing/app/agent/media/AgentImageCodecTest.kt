@@ -340,11 +340,42 @@ class AgentImageCodecTest {
     @Test
     fun providerBudgetsRespectAnthropicBase64Ceiling() {
         val anthropic = ModelImageBudget.forProviderType(ProviderTypes.ANTHROPIC)
-        val openAi = ModelImageBudget.forProviderType(ProviderTypes.OPENAI_COMPATIBLE)
-        assertTrue(anthropic.maxEncodedBytes < openAi.maxEncodedBytes)
         // Base64 膨胀约 4/3，确保仍在 Anthropic / Bedrock 5 MB 硬上限以内
         val estimatedBase64Bytes = (anthropic.maxEncodedBytes.toLong() * 4L) / 3L + 4L
         assertTrue(estimatedBase64Bytes < 5L * 1024L * 1024L)
+    }
+
+    @Test
+    fun compatibleBudgetCapsSingleImageAtChatLimit() {
+        // 兼容端点多经自建网关中转：单图硬顶 700 KiB（Base64 后约 933 KB），
+        // 避免多图合计撞网关请求体上限（HTTP 413 的客户端侧防线）。
+        val openAi = ModelImageBudget.forProviderType(ProviderTypes.OPENAI_COMPATIBLE)
+        assertEquals(ModelImageBudget.CHAT_MAX_BYTES, openAi.maxEncodedBytes)
+        assertTrue(openAi.maxEncodedBytes <= 700 * 1024)
+    }
+
+    @Test
+    fun largeNoisyImageConvergesWithinChatBudget() {
+        val bitmap = noisyBitmap(width = 2_400, height = 1_800)
+        val rawPng = ByteArrayOutputStream().use { output ->
+            bitmap.compress(Bitmap.CompressFormat.PNG, 100, output)
+            output.toByteArray()
+        }
+        bitmap.recycle()
+        assertTrue("前置条件：原图应为 MB 级，实际=${rawPng.size}", rawPng.size > 1024 * 1024)
+
+        val budget = ModelImageBudget.forProviderType(ProviderTypes.OPENAI_COMPATIBLE)
+        val image = AgentImageCodec.fromAttachmentBytes(
+            bytes = rawPng,
+            source = "user_attach",
+            mimeHint = "image/png",
+            budget = budget,
+        )
+        assertEquals("image/jpeg", image.mimeType)
+        assertTrue(
+            "单图应收敛到聊天预算以内，实际=${image.bytes}",
+            image.bytes <= ModelImageBudget.CHAT_MAX_BYTES,
+        )
     }
 
     @Test

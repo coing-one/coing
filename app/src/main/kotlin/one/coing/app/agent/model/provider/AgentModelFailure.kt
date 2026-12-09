@@ -29,8 +29,11 @@ internal class AgentModelFailure(
         private val invalidApiKeyReasons = setOf("API_KEY_INVALID", "API_KEY_EXPIRED")
 
         fun http(status: Int, body: String, includeParameterDetails: Boolean = false): AgentModelFailure {
+            var isJsonBody = false
             val error = try {
-                JSONObject(body).optJSONObject("error")
+                val parsed = JSONObject(body)
+                isJsonBody = true
+                parsed.optJSONObject("error")
             } catch (_: org.json.JSONException) {
                 null
             }
@@ -54,24 +57,58 @@ internal class AgentModelFailure(
                     )
                 }
             }
+            val baseMessage = if (permanent) {
+                AppStrings.get(
+                    R.string.model_err_http_quota,
+                    "模型接口额度或计费受限（HTTP %1\$d），请检查服务商账户。",
+                    status,
+                )
+            } else when (status) {
+                400 -> AppStrings.get(R.string.model_err_http_400, "模型请求参数无效（HTTP 400），请检查模型配置。")
+                401 -> AppStrings.get(R.string.model_err_http_401, "模型接口认证失败（HTTP 401），请检查 API Key。")
+                403 -> AppStrings.get(R.string.model_err_http_403, "模型接口拒绝访问（HTTP 403），请检查账户与模型权限。")
+                404 -> AppStrings.get(R.string.model_err_http_404, "模型接口或模型不存在（HTTP 404），请检查接口地址与模型名称。")
+                429 -> AppStrings.get(R.string.model_err_http_429, "模型接口暂时限流（HTTP 429）。")
+                else -> AppStrings.get(R.string.model_err_http_other, "模型接口返回 HTTP %1\$d", status)
+            }
             return AgentModelFailure(
                 code = "HTTP_$status",
                 retryable = status in transientStatus && !permanent,
-                message = if (permanent) {
-                    AppStrings.get(
-                        R.string.model_err_http_quota,
-                        "模型接口额度或计费受限（HTTP %1\$d），请检查服务商账户。",
-                        status,
-                    )
-                } else when (status) {
-                    400 -> AppStrings.get(R.string.model_err_http_400, "模型请求参数无效（HTTP 400），请检查模型配置。")
-                    401 -> AppStrings.get(R.string.model_err_http_401, "模型接口认证失败（HTTP 401），请检查 API Key。")
-                    403 -> AppStrings.get(R.string.model_err_http_403, "模型接口拒绝访问（HTTP 403），请检查账户与模型权限。")
-                    404 -> AppStrings.get(R.string.model_err_http_404, "模型接口或模型不存在（HTTP 404），请检查接口地址与模型名称。")
-                    429 -> AppStrings.get(R.string.model_err_http_429, "模型接口暂时限流（HTTP 429）。")
-                    else -> AppStrings.get(R.string.model_err_http_other, "模型接口返回 HTTP %1\$d", status)
-                },
+                message = baseMessage + responseBodySuffix(body, isJsonBody),
             )
+        }
+
+        /**
+         * 把响应体以不泄漏原文的方式留进错误信息（响应体可能回显请求内容，原文永不进消息，
+         * 既有隐私合同）：空白体明确标注未返回正文；网关 HTML 错误页（典型如 nginx 413）
+         * 只摘静态页标题；JSON 体已由结构化字段处理、不追加；其余不可解析体只报字节数。
+         */
+        private fun responseBodySuffix(body: String, isStructuredJson: Boolean): String {
+            if (body.isBlank()) {
+                return AppStrings.get(R.string.model_err_http_no_body, "；服务端未返回正文")
+            }
+            if (isStructuredJson) return ""
+            val trimmed = body.trim()
+            if (trimmed.startsWith("<")) {
+                gatewayPageTitle(trimmed)?.let { title ->
+                    return AppStrings.get(R.string.model_err_http_gateway_body, "；网关返回：%1\$s", title)
+                }
+            }
+            return AppStrings.get(
+                R.string.model_err_http_opaque_body,
+                "；服务端返回了无法解析的正文（%1\$d 字节）",
+                body.toByteArray(Charsets.UTF_8).size,
+            )
+        }
+
+        private fun gatewayPageTitle(html: String): String? {
+            val title = Regex("(?is)<title[^>]*>(.*?)</title>").find(html)
+                ?.groupValues?.getOrNull(1)
+                ?.replace(Regex("<[^>]+>"), " ")
+                ?.replace(Regex("\\s+"), " ")
+                ?.trim()
+                .orEmpty()
+            return title.takeIf { it.isNotBlank() }?.take(120)
         }
 
         fun stream(error: JSONObject, message: String): AgentModelFailure {

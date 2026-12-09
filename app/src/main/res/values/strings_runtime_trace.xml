@@ -747,6 +747,9 @@
     <string name="model_err_http_404">Model API endpoint or model not found (HTTP 404). Check the API URL and model name.</string>
     <string name="model_err_http_429">Model API is temporarily rate-limited (HTTP 429).</string>
     <string name="model_err_http_other">Model API returned HTTP %1$d</string>
+    <string name="model_err_http_no_body">; the server returned no response body</string>
+    <string name="model_err_http_gateway_body">; gateway response: %1$s</string>
+    <string name="model_err_http_opaque_body">; the server returned an unparseable response body (%1$d bytes)</string>
     <string name="model_err_timeout">Model request timed out (connection/write timeout, or response wait exceeded %1$d min).</string>
     <string name="model_err_connection_failed">Model connection was interrupted or could not be established. Check your network and provider status.</string>
     <string name="model_err_auth_failed">Model API authentication failed. Check your API key.</string>

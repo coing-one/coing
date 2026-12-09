@@ -688,6 +688,9 @@
     <string name="model_err_http_404">模型介面或模型不存在（HTTP 404），請檢查介面位址與模型名稱。</string>
     <string name="model_err_http_429">模型介面暫時限流（HTTP 429）。</string>
     <string name="model_err_http_other">模型介面回傳 HTTP %1$d</string>
+    <string name="model_err_http_no_body">；伺服器未回傳正文</string>
+    <string name="model_err_http_gateway_body">；閘道回應：%1$s</string>
+    <string name="model_err_http_opaque_body">；伺服器回傳了無法解析的正文（%1$d 位元組）</string>
     <string name="model_err_timeout">模型請求等待逾時（連線或寫入逾時，或讀取回應等待超過 %1$d 分鐘）。</string>
     <string name="model_err_connection_failed">模型連線中斷或暫時無法建立，請檢查網路與供應商狀態。</string>
     <string name="model_err_auth_failed">模型介面驗證失敗，請檢查 API Key。</string>

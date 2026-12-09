@@ -27,8 +27,12 @@ internal const val CHAT_PREVIEW_MAX_LONG_EDGE = 1_920
  * 模型发送前的图片预算约束：将「用户原图大小」与「模型协议上限」解耦。
  *
  * - 使用总像素预算 + 单边硬顶，避免普通照片无谓降采样，也避免手机长截图被压成细条。
- * - 按渠道区分字节预算：Anthropic / Bedrock / Vertex Claude 要求 Base64 <= 5 MB（raw 约 3.75 MB），
- *   取 3.5 MiB 留足协议余量；OpenAI / Gemini 兼容端点取 8 MiB。
+ * - 按渠道区分字节预算：Anthropic / Bedrock / Vertex Claude 直连要求 Base64 <= 5 MB（raw 约 3.75 MB），
+ *   取 3.5 MiB 留足协议余量；OpenAI / Gemini 兼容端点多经自建网关中转，网关请求体上限
+ *   远小于协议上限（2026-12-10 实测 Magpie 网关 nginx 曾以默认 1 MiB 拒收 1.64 MB 的
+ *   双图请求、返回 HTTP 413），故单图字节预算收紧到 700 KiB、总像素 4 M、长边 3072：
+ *   8 图上限内合计 Base64 约 7.5 MB，仍在网关 32 MiB 上限内留足余量，
+ *   且主流视觉模型内部也会把图片缩到 2 K 长边量级，识图质量无实质损失。
  */
 internal data class ModelImageBudget(
     val maxEncodedBytes: Int,
@@ -48,10 +52,20 @@ internal data class ModelImageBudget(
         const val DEFAULT_MAX_EDGE_PX = 7_680
         const val DEFAULT_JPEG_QUALITY = 95
         const val ANTHROPIC_MAX_BYTES = 3_670_016
-        const val STANDARD_MAX_BYTES = 8 * 1024 * 1024
+        /** 兼容端点（多经网关中转）的单图字节硬顶：Base64 后约 933 KB。 */
+        const val CHAT_MAX_BYTES = 700 * 1024
+        const val STANDARD_MAX_BYTES = CHAT_MAX_BYTES
+        const val STANDARD_MAX_PIXELS = 4_000_000L
+        const val STANDARD_MAX_EDGE_PX = 3_072
+        const val STANDARD_JPEG_QUALITY = 88
 
         val ANTHROPIC = ModelImageBudget(maxEncodedBytes = ANTHROPIC_MAX_BYTES)
-        val STANDARD = ModelImageBudget(maxEncodedBytes = STANDARD_MAX_BYTES)
+        val STANDARD = ModelImageBudget(
+            maxEncodedBytes = STANDARD_MAX_BYTES,
+            maxPixels = STANDARD_MAX_PIXELS,
+            maxEdgePx = STANDARD_MAX_EDGE_PX,
+            initialQuality = STANDARD_JPEG_QUALITY,
+        )
         val DEFAULT = STANDARD
 
         fun forProviderType(providerType: String?): ModelImageBudget =
