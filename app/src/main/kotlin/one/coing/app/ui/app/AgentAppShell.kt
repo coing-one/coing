@@ -26,6 +26,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
@@ -315,12 +316,20 @@ private fun HomeTopBar(
         ) {
             // 展开侧栏的按钮随侧栏展开进度淡出：完全展开时不可见，收起时恢复。
             // 进度只在绘制阶段读取，不触发重组；展开态下舞台已有点击收起层与语义隔离兜底。
+            // 淡出图层必须声明圆形形状并裁剪：graphicsLayer 默认是矩形图层，玻璃按钮
+            // 自带的阴影/背板会按图层的矩形边界显形，在按钮底部留下一块正方形残影；
+            // 改为 CircleShape + clip 后，阴影被裁进按钮的圆形轮廓、随 alpha 同步淡出，
+            // 不再有矩形残影（按钮本体即圆形玻璃按钮，圆形与之同形）。
             val paneProgress = LocalConversationPaneProgress.current
             GlassIconButton(
                 onClick = onOpenConversationPane,
                 backdrop = buttonBackdrop,
                 modifier = if (paneProgress != null) {
-                    Modifier.graphicsLayer { alpha = 1f - paneProgress() }
+                    Modifier.graphicsLayer {
+                        alpha = 1f - paneProgress()
+                        shape = CircleShape
+                        clip = true
+                    }
                 } else {
                     Modifier
                 },
