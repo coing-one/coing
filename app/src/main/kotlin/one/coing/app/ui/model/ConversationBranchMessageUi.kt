@@ -14,6 +14,7 @@ internal fun List<AgentChatMessageUi>.branchMessageOutline(): List<ConversationB
             is ToolActivityMessageUi -> "tool"
             is ToolSummaryMessageUi -> "tool_summary"
             is MediaMessageUi -> "media"
+            is InteractionMessageUi -> "interaction"
             else -> ""
         },
         hasContent = message is AgentMessageUi && message.content.isNotBlank() && !message.isStreaming,

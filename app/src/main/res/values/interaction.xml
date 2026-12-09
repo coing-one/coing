@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 会话内交互卡片（ask_user / request_approval）文案。 -->
+<resources>
+    <string name="tool_ask_user">Ask User</string>
+    <string name="tool_ask_user_description">Show a question card in the current conversation and wait for the user to answer by tapping an option or typing a reply.</string>
+    <string name="tool_request_approval">Request Approval</string>
+    <string name="tool_request_approval_description">Show an approval card in the current conversation before a sensitive action and wait for the user to approve or reject it.</string>
+
+    <string name="interaction_question_title">Question for you</string>
+    <string name="interaction_approval_title">Approval requested</string>
+    <string name="interaction_waiting">Waiting for your answer…</string>
+    <string name="interaction_approve">Approve</string>
+    <string name="interaction_reject">Reject</string>
+    <string name="interaction_approved">Approved</string>
+    <string name="interaction_rejected">Rejected</string>
+    <string name="interaction_answered">Answered</string>
+    <string name="interaction_unanswered">No answer — timed out or the run ended</string>
+    <string name="interaction_text_hint">Type your answer</string>
+    <string name="interaction_submit">Submit</string>
+
+    <string name="trace_arg_ask_user">Ask the user</string>
+    <string name="trace_arg_request_approval">Request approval</string>
+</resources>

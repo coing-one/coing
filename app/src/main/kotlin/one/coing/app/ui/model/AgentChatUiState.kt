@@ -221,6 +221,35 @@ data class MediaMessageUi(
     val durationMs: Long = 0L,
 ) : AgentChatMessageUi
 
+enum class InteractionKind {
+    Question,
+    Approval,
+}
+
+enum class InteractionStatus {
+    Pending,
+    Answered,
+    Unanswered,
+}
+
+/**
+ * 会话内交互卡片：由 `ask_user` / `request_approval` 工具落条，
+ * 用户在卡片上点选或输入后答复回给模型继续运行；只保存问答的结构化记录，
+ * 答复文本同时进入模型侧工具结果。
+ */
+@Immutable
+data class InteractionMessageUi(
+    override val id: String,
+    val requestId: String,
+    val kind: InteractionKind,
+    val prompt: String,
+    val details: String = "",
+    val options: List<String> = emptyList(),
+    val allowText: Boolean = true,
+    val status: InteractionStatus = InteractionStatus.Pending,
+    val answer: String = "",
+) : AgentChatMessageUi
+
 /**
  * 建议语 chip 行。
  */

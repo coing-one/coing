@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 會話內互動卡片（ask_user / request_approval）文案。 -->
+<resources>
+    <string name="tool_ask_user">向使用者提問</string>
+    <string name="tool_ask_user_description">在目前對話裡彈出一張提問卡，等待使用者點選選項或輸入文字答覆。</string>
+    <string name="tool_request_approval">請求審批</string>
+    <string name="tool_request_approval_description">在執行敏感操作前在目前對話裡彈出一張審批卡，等待使用者批准或拒絕。</string>
+
+    <string name="interaction_question_title">向你提問</string>
+    <string name="interaction_approval_title">請求審批</string>
+    <string name="interaction_waiting">等待你的答覆…</string>
+    <string name="interaction_approve">批准</string>
+    <string name="interaction_reject">拒絕</string>
+    <string name="interaction_approved">已批准</string>
+    <string name="interaction_rejected">已拒絕</string>
+    <string name="interaction_answered">已答覆</string>
+    <string name="interaction_unanswered">未答覆——等待逾時或運行已結束</string>
+    <string name="interaction_text_hint">輸入你的答覆</string>
+    <string name="interaction_submit">提交答覆</string>
+
+    <string name="trace_arg_ask_user">向使用者提問</string>
+    <string name="trace_arg_request_approval">請求審批</string>
+</resources>

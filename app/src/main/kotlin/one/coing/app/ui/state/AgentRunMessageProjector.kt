@@ -1,8 +1,10 @@
 package one.coing.app.ui.state
 
 import android.os.SystemClock
+import one.coing.app.agent.interaction.UserInteractionPayload
 import one.coing.app.agent.media.MediaMessagePayload
 import one.coing.app.agent.message.SendMessagePayload
+import one.coing.app.agent.model.catalog.AgentAskUserToolCatalog
 import one.coing.app.agent.model.catalog.AgentMediaToolCatalog
 import one.coing.app.agent.model.catalog.AgentSendMessageToolCatalog
 import one.coing.app.agent.videogen.VideoGenToolCatalog
@@ -14,6 +16,9 @@ import one.coing.app.agent.subagent.AgentSubagentToolCatalog
 import one.coing.app.agent.subagent.SubagentActivitySnapshot
 import one.coing.app.ui.model.AgentChatMessageUi
 import one.coing.app.ui.model.AgentMessageUi
+import one.coing.app.ui.model.InteractionKind
+import one.coing.app.ui.model.InteractionMessageUi
+import one.coing.app.ui.model.InteractionStatus
 import one.coing.app.ui.model.MediaKind
 import one.coing.app.ui.model.MediaMessageUi
 import one.coing.app.ui.model.MessageSourceUi
@@ -467,6 +472,29 @@ internal class AgentRunMessageProjector(
         event: AgentEvent.ToolStarted,
         messages: List<AgentChatMessageUi>,
     ): List<AgentChatMessageUi> {
+        // ask_user / request_approval 在开始时就落成交互卡片（等待用户应答），
+        // 不走工具活动条目；负载来自 ToolStarted.command（TraceFormatter 生成）。
+        if (event.name in AgentAskUserToolCatalog.names) {
+            val payload = UserInteractionPayload.decode(event.command)
+            if (payload != null) {
+                val card = InteractionMessageUi(
+                    id = toolActivityMessageId(runId, event.round, event.toolCallId),
+                    requestId = event.toolCallId,
+                    kind = if (payload.kind == UserInteractionPayload.KIND_APPROVAL) {
+                        InteractionKind.Approval
+                    } else {
+                        InteractionKind.Question
+                    },
+                    prompt = payload.prompt,
+                    details = payload.details,
+                    options = payload.options,
+                    allowText = payload.allowText,
+                    status = InteractionStatus.Pending,
+                )
+                if (messages.any { it.id == card.id }) return messages
+                return messages + card
+            }
+        }
         // 工具执行发生在对应 assistant 工具块完整返回之后；此时直接追加即可保留
         // 工具前说明、工具活动与下一轮结果的真实时间顺序。
         val message = ToolActivityMessageUi(
@@ -494,6 +522,29 @@ internal class AgentRunMessageProjector(
                 ToolActivityStatusUi.Failed
             } else {
                 ToolActivityStatusUi.Success
+            }
+        }
+        // 交互卡片的终态更新：以 ToolFinished.command 的最终负载为准
+        // （含答复与状态）；负载缺失时按未答复收尾，不留 pending 悬空卡。
+        val interactionIndex = messages.indexOfLast { it is InteractionMessageUi && it.id == targetId }
+        if (interactionIndex >= 0) {
+            val finalPayload = UserInteractionPayload.decode(event.command)
+            return messages.mapIndexed { index, message ->
+                if (index == interactionIndex && message is InteractionMessageUi) {
+                    if (finalPayload != null) {
+                        message.copy(
+                            status = when (finalPayload.status) {
+                                UserInteractionPayload.STATUS_ANSWERED -> InteractionStatus.Answered
+                                else -> InteractionStatus.Unanswered
+                            },
+                            answer = finalPayload.answer,
+                        )
+                    } else {
+                        message.copy(status = InteractionStatus.Unanswered)
+                    }
+                } else {
+                    message
+                }
             }
         }
         val targetIndex = messages.indexOfLast { it is ToolActivityMessageUi && it.id == targetId }
@@ -626,6 +677,9 @@ internal class AgentRunMessageProjector(
                     status = ToolActivityStatusUi.Failed,
                     resultSummary = reason.take(MAX_TOOL_RESULT_PREVIEW_CHARS),
                 )
+            } else if (message is InteractionMessageUi && message.status == InteractionStatus.Pending) {
+                // 运行失败/中断时交互卡落未答复终态，不留悬空等待卡。
+                message.copy(status = InteractionStatus.Unanswered)
             } else {
                 message
             }
@@ -641,6 +695,8 @@ internal class AgentRunMessageProjector(
                     status = ToolActivityStatusUi.Unknown,
                     resultSummary = reason.take(MAX_TOOL_RESULT_PREVIEW_CHARS),
                 )
+            } else if (message is InteractionMessageUi && message.status == InteractionStatus.Pending) {
+                message.copy(status = InteractionStatus.Unanswered)
             } else {
                 message
             }

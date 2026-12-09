@@ -126,6 +126,8 @@ internal fun buildToolsState(context: Context): AgentToolsUiState =
                     ToolItemUi("generate_video", context.getString(R.string.tool_generate_video), context.getString(R.string.tool_generate_video_description)),
                     ToolItemUi("send_media", context.getString(R.string.tool_send_media), context.getString(R.string.tool_send_media_description)),
                     ToolItemUi("send_message", context.getString(R.string.tool_send_message), context.getString(R.string.tool_send_message_description)),
+                    ToolItemUi("ask_user", context.getString(R.string.tool_ask_user), context.getString(R.string.tool_ask_user_description)),
+                    ToolItemUi("request_approval", context.getString(R.string.tool_request_approval), context.getString(R.string.tool_request_approval_description)),
                 ),
             ),
             ToolGroupUi(

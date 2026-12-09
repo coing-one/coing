@@ -106,6 +106,7 @@ import one.coing.app.ui.model.RunTraceMessageUi
 import one.coing.app.ui.model.SuggestionChipsMessageUi
 import one.coing.app.ui.model.SystemNoticeCode
 import one.coing.app.ui.model.SystemNoticeMessageUi
+import one.coing.app.ui.model.InteractionMessageUi
 import one.coing.app.ui.model.MediaMessageUi
 import one.coing.app.ui.model.ThinkingMessageUi
 import one.coing.app.ui.model.ToolActivityMessageUi
@@ -370,6 +371,11 @@ internal fun ChatMessageItem(
             )
         }
         is MediaMessageUi -> MediaMessageCard(
+            message = message,
+            assistantOverlay = assistantOverlay,
+            modifier = modifier,
+        )
+        is InteractionMessageUi -> UserInteractionCard(
             message = message,
             assistantOverlay = assistantOverlay,
             modifier = modifier,

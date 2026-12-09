@@ -14,8 +14,10 @@ import one.coing.app.agent.model.provider.AgentModelFailure
 import one.coing.app.agent.model.provider.AgentHttpClient
 import one.coing.app.agent.imagegen.ImageGenToolCatalog
 import one.coing.app.agent.imagegen.ImageGenToolExecutor
+import one.coing.app.agent.interaction.AskUserToolExecutor
 import one.coing.app.agent.media.SendMediaToolExecutor
 import one.coing.app.agent.message.SendMessageToolExecutor
+import one.coing.app.agent.model.catalog.AgentAskUserToolCatalog
 import one.coing.app.agent.videogen.VideoGenToolCatalog
 import one.coing.app.agent.videogen.VideoGenToolExecutor
 import one.coing.app.agent.model.catalog.AgentMediaToolCatalog
@@ -379,6 +381,15 @@ internal class AgentRuntimeRunExecutor(
             val sendMessageEnabled = Prefs.isToolEnabled(AgentSendMessageToolCatalog.TOOL_NAME) &&
                 supportsHistoryTool(request.operation)
             val sendMessageToolExecutor = SendMessageToolExecutor()
+            // 交互卡片与 send_message 同门控（chat/compact 目录一致）；定时任务运行也
+            // 追加目录（恒等约束），但执行器走无人值守路径：不等待、直接未答复。
+            val askUserEnabled = (Prefs.isToolEnabled(AgentAskUserToolCatalog.ASK_TOOL_NAME) ||
+                Prefs.isToolEnabled(AgentAskUserToolCatalog.APPROVAL_TOOL_NAME)) &&
+                supportsHistoryTool(request.operation)
+            val askUserToolExecutor = AskUserToolExecutor(
+                runController = runController,
+                unattended = scheduledRunContext != null,
+            )
             val runTools = buildRunTools(
                 mcpTools = mcpTools,
                 subagentAllowed = subagentAllowed(),
@@ -391,6 +402,7 @@ internal class AgentRuntimeRunExecutor(
                 includeSendMediaTool = sendMediaEnabled,
                 includeSendMessageTool = sendMessageEnabled,
                 includeVideoGenTool = videoGenEnabled,
+                includeAskUserTool = askUserEnabled,
             )
             val scheduledToolFilter: ((JSONArray) -> JSONArray)? =
                 if (scheduledRunContext != null && !scheduledRunContext.capabilities.guiTools) {
@@ -456,6 +468,18 @@ internal class AgentRuntimeRunExecutor(
                         )
                     } else {
                         sendMessageToolExecutor.execute(call)
+                    }
+                } else if (call.name in AgentAskUserToolCatalog.names) {
+                    if (!Prefs.isToolEnabled(call.name)) {
+                        AgentModelClient.ToolResult(
+                            JSONObject()
+                                .put("ok", false)
+                                .put("code", "TOOL_DISABLED")
+                                .put("message", "工具 ${call.name} 已在工具列表中关闭，本次未执行")
+                                .toString(),
+                        )
+                    } else {
+                        askUserToolExecutor.execute(call)
                     }
                 } else if (call.name in ScheduledTaskToolCatalog.manageNames) {
                     scheduledToolExecutor.executeManage(call)
@@ -713,6 +737,7 @@ internal class AgentRuntimeRunExecutor(
             includeSendMediaTool: Boolean = false,
             includeSendMessageTool: Boolean = false,
             includeVideoGenTool: Boolean = false,
+            includeAskUserTool: Boolean = false,
         ): JSONArray = JSONArray(mcpTools.toString()).also { tools ->
             if (subagentAllowed) AgentSubagentToolCatalog.appendSchemas(tools)
             if (includeHistoryTool) tools.put(AgentConversationToolCatalog.schema())
@@ -722,6 +747,7 @@ internal class AgentRuntimeRunExecutor(
             if (includeVideoGenTool) VideoGenToolCatalog.appendTo(tools)
             if (includeSendMediaTool) AgentMediaToolCatalog.appendTo(tools)
             if (includeSendMessageTool) AgentSendMessageToolCatalog.appendTo(tools)
+            if (includeAskUserTool) AgentAskUserToolCatalog.appendTo(tools)
             if (includeCharacterMemoryTools) {
                 val temp = JSONArray().also(CharacterMemoryTools::appendSchemas)
                 for (index in 0 until temp.length()) {

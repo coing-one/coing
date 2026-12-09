@@ -92,6 +92,8 @@ internal fun iconForTool(toolId: String): ImageVector = when (toolId) {
     "generate_video", "video_generation", "视频生成", "影片生成", "AI 生视频", "AI 生影片", "Video generation" -> Icons.Rounded.Videocam
     "send_media" -> Icons.Rounded.PermMedia
     "send_message" -> Icons.Rounded.Send
+    "ask_user" -> Icons.Rounded.HelpOutline
+    "request_approval" -> Icons.Rounded.FactCheck
     "mcp_call", "MCP 工具", "MCP tool" -> Icons.Rounded.Extension
     "memory_get", "memory_write", "character_memory_get", "character_memory_write" ->
         Icons.Rounded.Psychology

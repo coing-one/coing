@@ -1,6 +1,7 @@
 package one.coing.app.agent.tool
 
 import one.coing.app.agent.imagegen.ImageGenToolCatalog
+import one.coing.app.agent.model.catalog.AgentAskUserToolCatalog
 import one.coing.app.agent.model.catalog.AgentMediaToolCatalog
 import one.coing.app.agent.model.catalog.AgentSendMessageToolCatalog
 import one.coing.app.agent.model.catalog.AgentToolCatalog
@@ -23,6 +24,7 @@ class AgentToolRequirementsTest {
             .also { AgentMediaToolCatalog.appendTo(it) }
             .also { AgentSendMessageToolCatalog.appendTo(it) }
             .also { VideoGenToolCatalog.appendTo(it) }
+            .also { AgentAskUserToolCatalog.appendTo(it) }
         val executionOnly = setOf("input_text", "replace_text", "clear_text", "paste_text")
         assertEquals(AgentToolRequirements.toolNames - executionOnly, tools.names())
         executionOnly.forEach { name -> assertFalse("$name 仅保留执行兼容，不再向模型暴露", name in tools.names()) }

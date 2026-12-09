@@ -1,5 +1,9 @@
 # 第三方声明
 
+## 会话内交互卡片（参考 Eta 的 fork）
+
+coing 的会话内审批卡与提问卡（`ask_user` / `request_approval` 工具、`agent/interaction/` 负载与应答注册表、`ui/components/chat/UserInteractionCard.kt`）参考 [Oo0520/Eta-por](https://github.com/Oo0520/Eta-por) 的会话内审批卡与提问卡系统（`ui/components/AgentApprovalCard.kt`、`agent/model/AgentAskToolCatalog.kt`）的设计思路自研实现，未直接移植其代码：落条改接本项目 UI 轨 + Projector 通道（ToolStarted 负载建卡、ToolFinished 终态更新），应答等待与 AgentRunController 取消/超时语义对齐，无人值守运行按默认拒绝/未答复处理。该 fork 与 Eta 本体同为 GPL-3.0。
+
 ## 视频生成工具（移植自 Eta 的 fork）
 
 coing 的 `generate_video` 工具移植自 [BLACK-BIRTHDAY/Eta](https://github.com/BLACK-BIRTHDAY/Eta) 提交 `77362f3597`（feat(media,mcp): add video generation support）。移植文件清单：`agent/videogen/GeminiVideoClient.kt`（近原文移植，仅改包名）、`agent/videogen/GeminiVideoClientTest.kt`（单测，近原文移植）、`agent/videogen/VideoGenToolCatalog.kt`（取其 Gemini schema 分支）、`data/model/VideoGenSettings.kt`（取其 Gemini/Veo 模型预设与设置结构，GFLOW MCP 部分未移植）、`agent/videogen/VideoGenToolExecutor.kt`（以其 Gemini generate/edit/extend 路径为基础改写：落条改接本项目阶段 5 的 MediaMessageUi 通道、文件落 `filesDir/sent_media/`，未移植 GeneratedVideoStore 与 GflowMcpMediaClient）；`agent/model/provider/ProviderUrls.kt` 的 Gemini 视频端点助手函数亦源自该提交。该 fork 与 Eta 本体同为 GPL-3.0，移植代码继续适用 GPL-3.0，原作者版权保留（各文件头均有出处声明）。

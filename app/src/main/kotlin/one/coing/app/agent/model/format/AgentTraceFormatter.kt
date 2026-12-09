@@ -99,6 +99,16 @@ internal class AgentTraceFormatter {
             "open_system_panel" -> AppStrings.get(R.string.trace_arg_open_system_panel, "打开系统面板")
             "read_image" -> AppStrings.get(R.string.trace_arg_read_image, "查看图片")
             ImageGenToolCatalog.TOOL_NAME -> summarizeImageGenArguments(toolCall.argumentsJson)
+            "ask_user" -> summarizeKeyedArguments(
+                AppStrings.get(R.string.trace_arg_ask_user, "向用户提问"),
+                toolCall.argumentsJson,
+                "question",
+            )
+            "request_approval" -> summarizeKeyedArguments(
+                AppStrings.get(R.string.trace_arg_request_approval, "请求审批"),
+                toolCall.argumentsJson,
+                "summary",
+            )
             AgentSubagentToolCatalog.TOOL_NAME -> summarizeSubagentArguments(toolCall.argumentsJson)
             AgentSubagentToolCatalog.PROFILE_TOOL_NAME -> summarizeSubagentProfileArguments(toolCall.argumentsJson)
             AgentConversationToolCatalog.READ_HISTORY ->
@@ -137,7 +147,11 @@ internal class AgentTraceFormatter {
 
     /** 命令以脱敏后的用户可见投影进入运行轨迹；日志仍只记录长度。 */
     fun displayCommand(toolCall: AgentModelClient.ToolCall): String? =
-        if (toolCall.name == AgentSubagentToolCatalog.TOOL_NAME) {
+        if (toolCall.name in one.coing.app.agent.model.catalog.AgentAskUserToolCatalog.names) {
+            // 交互卡片的 pending 负载：投影层据此在 ToolStarted 时建卡。
+            one.coing.app.agent.interaction.UserInteractionPayload
+                .initialFromArguments(toolCall.name, toolCall.argumentsJson)?.encode()
+        } else if (toolCall.name == AgentSubagentToolCatalog.TOOL_NAME) {
             SubagentActivitySnapshot.initialFromArguments(toolCall.argumentsJson)?.encodeForWire()
         } else if (toolCall.name == ImageGenToolCatalog.TOOL_NAME) {
             GeneratedImageActivityPayload.initialFromArguments(toolCall.argumentsJson)?.encode()
@@ -279,6 +293,16 @@ internal class AgentTraceFormatter {
                 }
             }
         }.getOrDefault(AppStrings.get(R.string.trace_arg_input_text, "输入文本"))
+
+    /** 交互卡片参数摘要：展示问题/审批摘要本身（用户需要在轨迹里核对），单行化与截断同查询摘要。 */
+    private fun summarizeKeyedArguments(label: String, argumentsJson: String, key: String): String =
+        runCatching {
+            val value = sanitizeSummaryValue(
+                JSONObject(argumentsJson).optString(key),
+                MAX_QUERY_SUMMARY_CHARS,
+            )
+            if (value.isNotBlank()) "$label · $value" else label
+        }.getOrDefault(label)
 
     /** 搜索关键词是用户自己发起的查询，直接展示；仍做单行化与长度截断。 */
     private fun summarizeQueryArguments(label: String, argumentsJson: String): String =

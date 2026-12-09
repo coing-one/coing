@@ -24,7 +24,11 @@ import one.coing.app.core.safeStackTrace
 import one.coing.app.ui.model.AgentChatHomeUiState
 import one.coing.app.ui.model.AgentChatMessageUi
 import one.coing.app.ui.model.AgentMessageUi
+import one.coing.app.agent.interaction.UserInteractionPayload
 import one.coing.app.agent.media.MediaMessagePayload
+import one.coing.app.ui.model.InteractionKind
+import one.coing.app.ui.model.InteractionMessageUi
+import one.coing.app.ui.model.InteractionStatus
 import one.coing.app.ui.model.MediaKind
 import one.coing.app.ui.model.MediaMessageUi
 import one.coing.app.ui.model.MessageSourceUi
@@ -553,6 +557,30 @@ internal object AgentConversationStore {
                 toolsJson = tools.toJsonArrayString(),
             )
 
+            is InteractionMessageUi -> ConversationMessageEntity(
+                id = id,
+                conversationId = conversationId,
+                sortIndex = sortIndex,
+                type = TYPE_INTERACTION,
+                content = UserInteractionPayload(
+                    requestId = requestId,
+                    kind = when (kind) {
+                        InteractionKind.Question -> UserInteractionPayload.KIND_QUESTION
+                        InteractionKind.Approval -> UserInteractionPayload.KIND_APPROVAL
+                    },
+                    prompt = prompt,
+                    details = details,
+                    options = options,
+                    allowText = allowText,
+                    status = when (status) {
+                        InteractionStatus.Pending -> UserInteractionPayload.STATUS_PENDING
+                        InteractionStatus.Answered -> UserInteractionPayload.STATUS_ANSWERED
+                        InteractionStatus.Unanswered -> UserInteractionPayload.STATUS_UNANSWERED
+                    },
+                    answer = answer,
+                ).encode(),
+            )
+
             is MediaMessageUi -> ConversationMessageEntity(
                 id = id,
                 conversationId = conversationId,
@@ -662,6 +690,28 @@ internal object AgentConversationStore {
                 tools = toolsJson.toStringList(),
             )
 
+            TYPE_INTERACTION -> UserInteractionPayload.decode(content)?.let { payload ->
+                InteractionMessageUi(
+                    id = id,
+                    requestId = payload.requestId,
+                    kind = if (payload.kind == UserInteractionPayload.KIND_APPROVAL) {
+                        InteractionKind.Approval
+                    } else {
+                        InteractionKind.Question
+                    },
+                    prompt = payload.prompt,
+                    details = payload.details,
+                    options = payload.options,
+                    allowText = payload.allowText,
+                    // 恢复的历史卡片不再等待应答：pending 一律按未答复终态展示。
+                    status = when (payload.status) {
+                        UserInteractionPayload.STATUS_ANSWERED -> InteractionStatus.Answered
+                        else -> InteractionStatus.Unanswered
+                    },
+                    answer = payload.answer,
+                )
+            }
+
             TYPE_MEDIA -> MediaMessagePayload.decode(content)?.let { payload ->
                 MediaMessageUi(
                     id = id,
@@ -762,6 +812,20 @@ internal object AgentConversationStore {
                         "（已向用户发送一条图片消息）"
                     },
                 )
+                TYPE_INTERACTION -> UserInteractionPayload.decode(message.content)?.let { payload ->
+                    AgentModelClient.ConversationMessage(
+                        role = "assistant",
+                        content = buildString {
+                            append("（交互卡：").append(payload.prompt)
+                            if (payload.status == UserInteractionPayload.STATUS_ANSWERED) {
+                                append("；用户答复：").append(payload.answer)
+                            } else {
+                                append("；用户未答复")
+                            }
+                            append("）")
+                        },
+                    )
+                }
                 else -> null
             }
         }
@@ -773,6 +837,7 @@ internal object AgentConversationStore {
     private const val TYPE_TOOL = "tool"
     private const val TYPE_TOOL_SUMMARY = "tool_summary"
     private const val TYPE_MEDIA = "media"
+    private const val TYPE_INTERACTION = "interaction"
     private const val MESSAGE_LOAD_PAGE_SIZE = 128
     private const val LEGACY_UNNAMED_TITLE = "新对话"
 }
