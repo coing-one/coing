@@ -21,7 +21,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.PathParser
-import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import java.io.File
@@ -278,10 +277,10 @@ private fun weChatIcon(name: String, viewport: Float, pathData: String): ImageVe
         viewportWidth = viewport,
         viewportHeight = viewport,
     ).apply {
-        path(
+        addPath(
+            pathData = PathParser().parsePathString(pathData).toNodes(),
             fill = androidx.compose.ui.graphics.SolidColor(Color.Black),
             pathFillType = androidx.compose.ui.graphics.PathFillType.EvenOdd,
-            pathData = PathParser().parsePathString(pathData).toNodes(),
         )
     }.build()
 
