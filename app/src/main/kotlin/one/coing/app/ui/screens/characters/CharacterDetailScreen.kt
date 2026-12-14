@@ -79,6 +79,8 @@ internal fun CharacterDetailScreen(
     val loadStateText = stringResource(
         if (store.isLoadingDetail) R.string.character_detail_loading else R.string.character_detail_load_failed,
     )
+    val wechatUiTitle = stringResource(R.string.character_detail_wechat_ui)
+    val wechatUiSummary = stringResource(R.string.character_detail_wechat_ui_summary)
     val usePersonaTitle = stringResource(R.string.character_detail_use_persona)
     val personaNameSummary = store.persona.name.ifBlank { stringResource(R.string.character_persona_name_unset) }
     val editPersonaTitle = stringResource(R.string.character_detail_edit_persona)
@@ -163,6 +165,12 @@ internal fun CharacterDetailScreen(
                     .padding(horizontal = 12.dp)
                     .padding(bottom = 12.dp),
             ) {
+                SwitchPreference(
+                    title = wechatUiTitle,
+                    summary = wechatUiSummary,
+                    checked = profile.card.wechatUiEnabled,
+                    onCheckedChange = { store.setWeChatUi(id, it) },
+                )
                 SwitchPreference(
                     title = usePersonaTitle,
                     summary = personaNameSummary,

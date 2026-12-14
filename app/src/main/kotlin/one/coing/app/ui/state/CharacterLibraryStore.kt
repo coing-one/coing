@@ -271,6 +271,19 @@ internal class CharacterLibraryStore(
         characters = io { CharacterRepository.list() }
     }
 
+    /** 微信界面开关：写进角色卡 extensions 并落库，重启后还在、每个角色独立。 */
+    fun setWeChatUi(id: String, enabled: Boolean) = runOperation(
+        R.string.character_error_wechat_ui,
+        "微信界面设置保存失败，请重试",
+    ) {
+        val profile = io { CharacterRepository.get(id) } ?: error("CHARACTER_NOT_FOUND")
+        if (profile.card.wechatUiEnabled != enabled) {
+            val saved = io { CharacterRepository.save(profile.copy(card = profile.card.withWeChatUi(enabled))) }
+            if (selected?.id == id) selected = saved
+            characters = io { CharacterRepository.list() }
+        }
+    }
+
     /** 更换头像：图片统一转为 PNG 存入角色目录，导出 PNG 角色卡时即使用新头像。 */
     fun changeAvatar(id: String, uri: Uri) = runOperation(
         R.string.character_error_change_avatar,

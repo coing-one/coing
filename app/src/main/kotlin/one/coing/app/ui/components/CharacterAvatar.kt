@@ -37,6 +37,9 @@ internal data class RoleplayChatUi(
     val characterName: String,
     val avatarPath: String?,
     val userName: String,
+    val characterId: String = "",
+    /** 会话绑定快照里的微信界面开关；实时值由 rememberWeChatUiEnabled 再查角色库校正。 */
+    val wechatUiEnabled: Boolean = false,
 )
 
 /** 当前对话绑定的角色；普通 Agent 对话为 null，消息与空态据此切换为角色样式。 */

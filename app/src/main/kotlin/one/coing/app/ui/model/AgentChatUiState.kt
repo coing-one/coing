@@ -5,6 +5,7 @@ import one.coing.app.agent.model.AgentFileReference
 import one.coing.app.agent.model.provider.AgentModelClient
 import one.coing.app.agent.roleplay.RoleplayBinding
 import one.coing.app.agent.roleplay.RoleplayMessageState
+import one.coing.app.agent.roleplay.wechatUiEnabledInSnapshot
 import one.coing.app.data.model.ReasoningEffort
 import one.coing.app.ui.components.RoleplayChatUi
 
@@ -296,5 +297,11 @@ data class MessageEditUiState(
 
 /** 角色对话在界面上的身份投影；普通对话返回 null。 */
 internal fun AgentChatHomeUiState.roleplayChatUi(): RoleplayChatUi? = roleplay?.let {
-    RoleplayChatUi(characterName = it.characterName, avatarPath = it.avatarPath, userName = it.userName)
+    RoleplayChatUi(
+        characterName = it.characterName,
+        avatarPath = it.avatarPath,
+        userName = it.userName,
+        characterId = it.characterId,
+        wechatUiEnabled = it.wechatUiEnabledInSnapshot(),
+    )
 }

@@ -58,6 +58,23 @@ internal data class CharacterCard(val raw: JsonObject) {
             ?: (raw["fav"] as? JsonPrimitive)?.booleanOrNull
             ?: false
 
+    /**
+     * 微信界面模式开关，按角色独立、默认关，记在 extensions.coing_wechat_ui，
+     * 随角色卡导出带走；背景图是本机文件、不进角色卡，导出后自动回退默认背景。
+     */
+    val wechatUiEnabled: Boolean
+        get() = (extensions[WECHAT_UI_EXTENSION_KEY] as? JsonPrimitive)?.booleanOrNull ?: false
+
+    fun withWeChatUi(enabled: Boolean): CharacterCard {
+        val updatedExtensions = JsonObject(
+            extensions.toMutableMap().apply { put(WECHAT_UI_EXTENSION_KEY, JsonPrimitive(enabled)) },
+        )
+        val updatedData = JsonObject(data.toMutableMap().apply { put("extensions", updatedExtensions) })
+        return CharacterCard(JsonObject(raw.toMutableMap().apply {
+            if (raw["data"] is JsonObject) put("data", updatedData) else put("extensions", updatedExtensions)
+        }))
+    }
+
     fun withFavorite(favorite: Boolean): CharacterCard {
         val updatedExtensions = JsonObject(extensions.toMutableMap().apply { put("fav", JsonPrimitive(favorite)) })
         val updatedData = JsonObject(data.toMutableMap().apply { put("extensions", updatedExtensions) })
@@ -118,6 +135,12 @@ internal data class CharacterCard(val raw: JsonObject) {
         }))
     }
 }
+
+internal const val WECHAT_UI_EXTENSION_KEY = "coing_wechat_ui"
+
+/** 会话绑定快照里的微信界面开关；快照损坏或旧会话无此字段时按关处理，不崩。 */
+internal fun RoleplayBinding.wechatUiEnabledInSnapshot(): Boolean =
+    runCatching { CharacterCardCodec.decodeJson(cardSnapshotJson).wechatUiEnabled }.getOrDefault(false)
 
 internal fun JsonObject.text(key: String): String = (get(key) as? JsonPrimitive)?.contentOrNull.orEmpty()
 internal fun JsonObject.strings(key: String): List<String> =

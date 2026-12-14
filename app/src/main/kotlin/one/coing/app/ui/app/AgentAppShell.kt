@@ -27,6 +27,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
@@ -48,6 +49,8 @@ import one.coing.app.ui.components.TopBarBackButton
 import one.coing.app.ui.components.TopBarBackdrop
 import one.coing.app.ui.components.TopLayer
 import one.coing.app.ui.components.captureGlassBackdrop
+import one.coing.app.ui.components.chat.rememberWeChatPalette
+import one.coing.app.ui.components.chat.rememberWeChatUiEnabled
 import one.coing.app.ui.components.currentGlassOverlayBackdrop
 import one.coing.app.ui.components.progressiveTopBarBackdrop
 import one.coing.app.ui.components.rememberGlassBackdrop
@@ -233,8 +236,15 @@ private fun AgentTopBar(
 ) {
     val isHome = route is AppRoute.Home
     if (isHome && homeModelPickerState != null) {
+        // 微信模式顶栏只换背景色与聊天区同色，侧栏/模型选择/更多菜单入口全保留。
+        val wechatEnabled = rememberWeChatUiEnabled(
+            characterId = homeCharacter?.characterId,
+            snapshotEnabled = homeCharacter?.wechatUiEnabled == true,
+        )
+        val wechatPalette = rememberWeChatPalette()
         HomeTopBar(
             backdrop = backdrop,
+            wechatBackground = if (wechatEnabled) wechatPalette.chatBackground else null,
             isCurrentRoute = isCurrentRoute,
             onOpenConversationPane = onOpenConversationPane,
             onNewConversation = onNewConversation,
@@ -266,6 +276,7 @@ private fun AgentTopBar(
 @Composable
 private fun HomeTopBar(
     backdrop: Backdrop?,
+    wechatBackground: Color? = null,
     isCurrentRoute: Boolean,
     onOpenConversationPane: () -> Unit,
     onNewConversation: () -> Unit,
@@ -273,7 +284,7 @@ private fun HomeTopBar(
     onOpenBrowser: () -> Unit,
     centerContent: @Composable () -> Unit,
 ) {
-    val surfaceColor = MiuixTheme.colorScheme.surface
+    val surfaceColor = wechatBackground ?: MiuixTheme.colorScheme.surface
     val progressiveSource = progressiveTopBarBackdrop(backdrop)
     val bandBrush = remember(surfaceColor) { GlassTopAppBarDefaults.bandBrush(surfaceColor) }
     var backgroundCoordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }

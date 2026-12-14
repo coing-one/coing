@@ -10,7 +10,11 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -67,6 +71,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
@@ -101,11 +108,14 @@ import one.coing.app.ui.model.UserMessageUi
 import one.coing.app.ui.model.branchMessageOutline
 import one.coing.app.ui.model.latestContextUsage
 import one.coing.app.ui.components.SpeechAutoReadAloud
+import one.coing.app.ui.components.currentGlassOverlayBackdrop
 import one.coing.app.ui.components.SpeechPlaybackHost
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
@@ -114,6 +124,8 @@ import kotlinx.coroutines.withTimeoutOrNull
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.glass.GlassDialog
+import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.glass.GlassIconButton
 import top.yukonga.miuix.kmp.glass.glassPress
@@ -385,10 +397,34 @@ private fun AgentChatScaffold(
     modifier: Modifier = Modifier,
 ) {
     val chatBackdrop = rememberGlassBackdrop()
+    // 微信模式：聊天区背景色/背景图与长按空白区设置背景。长按只挂在背景层，
+    // 消息气泡的长按菜单与文本选择在子层先消费手势，列表滚动是拖动、与长按不冲突。
+    val wechat = LocalWeChatChat.current
+    val context = LocalContext.current
+    val backgroundScope = rememberCoroutineScope()
+    var backgroundVersion by remember(wechat?.characterId) { mutableIntStateOf(0) }
+    var showBackgroundMenu by remember(wechat?.characterId) { mutableStateOf(false) }
+    val backgroundPath = remember(wechat?.characterId, backgroundVersion) {
+        wechat?.let { WeChatBackgroundStore.pathIfExists(context, it.characterId) }
+    }
+    val backgroundBitmap = backgroundPath?.let { rememberChatImageBitmap(it, maxDimensionPx = 1600) }
+    val backgroundPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.GetContent(),
+    ) { uri ->
+        val characterId = wechat?.characterId ?: return@rememberLauncherForActivityResult
+        if (uri != null) {
+            backgroundScope.launch {
+                val copied = withContext(Dispatchers.IO) {
+                    WeChatBackgroundStore.copyFromUri(context, characterId, uri)
+                }
+                if (copied) backgroundVersion += 1
+            }
+        }
+    }
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
-        containerColor = Color.Transparent,
+        containerColor = wechat?.palette?.chatBackground ?: Color.Transparent,
         contentWindowInsets = WindowInsets(
             left = 0.dp,
             top = 0.dp,
@@ -439,8 +475,27 @@ private fun AgentChatScaffold(
         Box(
             modifier = Modifier
                 .fillMaxSize()
+                .then(
+                    if (wechat != null) {
+                        Modifier
+                            .background(wechat.palette.chatBackground)
+                            .pointerInput(wechat.characterId) {
+                                detectTapGestures(onLongPress = { showBackgroundMenu = true })
+                            }
+                    } else {
+                        Modifier
+                    },
+                )
                 .captureGlassBackdrop(chatBackdrop),
         ) {
+            if (wechat != null && backgroundBitmap != null) {
+                Image(
+                    bitmap = backgroundBitmap,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
             if (!hasMessages) {
                 EmptyChatState(
                     showSuggestions = showEmptySuggestions,
@@ -477,6 +532,36 @@ private fun AgentChatScaffold(
                     onHistoryViewportChanged = onHistoryViewportChanged,
                     modifier = Modifier.fillMaxSize(),
                 )
+            }
+            if (wechat != null) {
+                GlassDialog(
+                    show = showBackgroundMenu,
+                    backdrop = currentGlassOverlayBackdrop(),
+                    title = stringResource(R.string.wechat_chat_background_title),
+                    onDismissRequest = { showBackgroundMenu = false },
+                ) {
+                    Column {
+                        ArrowPreference(
+                            title = stringResource(R.string.wechat_chat_set_background),
+                            onClick = {
+                                showBackgroundMenu = false
+                                backgroundPicker.launch("image/*")
+                            },
+                        )
+                        ArrowPreference(
+                            title = stringResource(R.string.wechat_chat_restore_background),
+                            onClick = {
+                                showBackgroundMenu = false
+                                backgroundScope.launch {
+                                    withContext(Dispatchers.IO) {
+                                        WeChatBackgroundStore.clear(context, wechat.characterId)
+                                    }
+                                    backgroundVersion += 1
+                                }
+                            },
+                        )
+                    }
+                }
             }
         }
     }
@@ -1084,6 +1169,7 @@ private fun AgentChatBottomBar(
     onCancelMessageEdit: () -> Unit,
 ) {
     val surface = MiuixTheme.colorScheme.surface
+    val wechat = LocalWeChatChat.current
     val bottomBarInsets = rememberFloatingBottomBarInsets(
         baseInsets = WindowInsets.navigationBars,
         fixedBottomPadding = 10.dp,
@@ -1093,24 +1179,33 @@ private fun AgentChatBottomBar(
             .fillMaxWidth()
             .then(if (imeAvoidanceEnabled) Modifier.imePadding() else Modifier),
     ) {
-        // 底部以连续垂直渐隐承接悬浮输入胶囊，避免一整块不透明实心矩形把消息流生硬截断。
-        Box(
-            modifier = Modifier
-                .matchParentSize()
-                .background(
-                    Brush.verticalGradient(
-                        0.0f to Color.Transparent,
-                        0.26f to surface.copy(alpha = 0.86f),
-                        0.55f to surface.copy(alpha = 0.98f),
-                        1.0f to surface,
+        if (wechat == null) {
+            // 底部以连续垂直渐隐承接悬浮输入胶囊，避免一整块不透明实心矩形把消息流生硬截断。
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .background(
+                        Brush.verticalGradient(
+                            0.0f to Color.Transparent,
+                            0.26f to surface.copy(alpha = 0.86f),
+                            0.55f to surface.copy(alpha = 0.98f),
+                            1.0f to surface,
+                        ),
                     ),
-                ),
-        )
+            )
+        }
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .windowInsetsPadding(bottomBarInsets)
-                .padding(top = 14.dp, start = 14.dp, end = 14.dp, bottom = 10.dp),
+                .then(
+                    if (wechat != null) {
+                        // 微信输入栏整幅贴边，栏体背景与分隔线由输入栏自身绘制。
+                        Modifier.padding(top = 6.dp)
+                    } else {
+                        Modifier.padding(top = 14.dp, start = 14.dp, end = 14.dp, bottom = 10.dp)
+                    },
+                ),
         ) {
             AgentChatInputBar(
                 input = input,

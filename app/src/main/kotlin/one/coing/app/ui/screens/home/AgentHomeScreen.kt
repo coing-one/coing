@@ -9,6 +9,10 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import one.coing.app.ui.components.chat.AgentChatBody
 import one.coing.app.ui.components.chat.AgentConversationLoadState
+import one.coing.app.ui.components.chat.LocalWeChatChat
+import one.coing.app.ui.components.chat.WeChatChatUi
+import one.coing.app.ui.components.chat.rememberWeChatPalette
+import one.coing.app.ui.components.chat.rememberWeChatUiEnabled
 import one.coing.app.ui.components.LocalRoleplayChat
 import one.coing.app.ui.components.LocalAgentBrowserSession
 import one.coing.app.agent.browser.BrowserSessionRegistry
@@ -53,8 +57,26 @@ internal fun AgentHomeScreen(
             val browser = remember(conversationKey) {
                 BrowserSessionRegistry.get(conversationKey ?: BrowserSessionRegistry.MANUAL_SESSION_KEY)
             }
+            val roleplayUi = state.roleplayChatUi()
+            val wechatEnabled = rememberWeChatUiEnabled(
+                characterId = roleplayUi?.characterId,
+                snapshotEnabled = roleplayUi?.wechatUiEnabled == true,
+            )
+            val wechatPalette = rememberWeChatPalette()
+            val wechatUi = if (roleplayUi != null && wechatEnabled) {
+                WeChatChatUi(
+                    characterId = roleplayUi.characterId,
+                    characterName = roleplayUi.characterName,
+                    avatarPath = roleplayUi.avatarPath,
+                    userName = roleplayUi.userName,
+                    palette = wechatPalette,
+                )
+            } else {
+                null
+            }
             CompositionLocalProvider(
-                LocalRoleplayChat provides state.roleplayChatUi(),
+                LocalRoleplayChat provides roleplayUi,
+                LocalWeChatChat provides wechatUi,
                 LocalAgentBrowserSession provides browser,
             ) {
                 AgentChatBody(

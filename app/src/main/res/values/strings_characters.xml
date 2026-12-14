@@ -32,6 +32,13 @@
   <string name="character_detail_load_failed">Could not load character. Go back and try again</string>
   <string name="character_detail_creator_byline">By %1$s</string>
   <string name="character_detail_use_persona">Use my persona</string>
+  <string name="character_detail_wechat_ui">WeChat interface</string>
+  <string name="character_detail_wechat_ui_summary">Chats with this character use a WeChat-style chat screen</string>
+  <string name="character_error_wechat_ui">Could not save the WeChat interface setting. Try again</string>
+  <string name="wechat_chat_background_title">Chat background</string>
+  <string name="wechat_chat_set_background">Set chat background</string>
+  <string name="wechat_chat_restore_background">Restore default background</string>
+  <string name="wechat_chat_emoji">Emoji</string>
   <string name="character_detail_edit_persona">Edit my persona</string>
   <string name="character_detail_section_manage">Manage</string>
   <string name="character_detail_memory_summary">Story and relationship notes shared across chats with this character</string>

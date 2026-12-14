@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -49,6 +50,8 @@ import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.EmojiEmotions
+import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -224,6 +227,8 @@ internal fun AgentChatInputBar(
     val canSend = textFieldState.text.isNotBlank() ||
         pendingImages.isNotEmpty() ||
         pendingFileReferences.isNotEmpty()
+    val wechat = LocalWeChatChat.current
+    var showEmojiPanel by remember { mutableStateOf(false) }
 
     LaunchedEffect(isEditingMessage, inputSyncVersion) {
         // 编辑态与排队消息撤回由外部业务状态驱动；普通输入只保留在本地，避免每个字符把聊天舞台
@@ -287,7 +292,7 @@ internal fun AgentChatInputBar(
                     showCommandModels = false
                     textFieldState.setTextAndPlaceCursorAtEnd("")
                 },
-                modifier = Modifier.padding(bottom = 8.dp),
+                modifier = Modifier.padding(start = if (wechat != null) 12.dp else 0.dp, end = if (wechat != null) 12.dp else 0.dp, bottom = 8.dp),
             )
         }
         AnimatedVisibility(
@@ -307,7 +312,7 @@ internal fun AgentChatInputBar(
                 onSteer = onSteerQueuedMessage,
                 onRecall = { id -> onRecallQueuedMessage(id, textFieldState.text.toString()) },
                 onRemove = onRemoveQueuedMessage,
-                modifier = Modifier.padding(bottom = 8.dp),
+                modifier = Modifier.padding(start = if (wechat != null) 12.dp else 0.dp, end = if (wechat != null) 12.dp else 0.dp, bottom = 8.dp),
             )
         }
         AnimatedVisibility(
@@ -330,7 +335,7 @@ internal fun AgentChatInputBar(
             PendingFileReferenceStrip(
                 references = pendingFileReferences,
                 onRemoveReference = onRemoveFileReference,
-                modifier = Modifier.padding(bottom = 8.dp),
+                modifier = Modifier.padding(start = if (wechat != null) 12.dp else 0.dp, end = if (wechat != null) 12.dp else 0.dp, bottom = 8.dp),
             )
         }
 
@@ -354,7 +359,7 @@ internal fun AgentChatInputBar(
             PendingImageStrip(
                 images = pendingImages,
                 onRemoveImage = onRemoveImage,
-                modifier = Modifier.padding(bottom = 8.dp),
+                modifier = Modifier.padding(start = if (wechat != null) 12.dp else 0.dp, end = if (wechat != null) 12.dp else 0.dp, bottom = 8.dp),
             )
         }
 
@@ -401,287 +406,476 @@ internal fun AgentChatInputBar(
         )
         val inputShape = remember { GlassShape(24.dp) }
         var inputContainerTopPx by remember { mutableFloatStateOf(0f) }
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .onGloballyPositioned { coordinates ->
-                    inputContainerTopPx = coordinates.boundsInWindow().top
-                },
-        ) {
+
+        // 输入框本体两套布局共用：微信模式换白底圆角与文字色，输入状态与斜杠命令逻辑不变。
+        val inputField: @Composable (Modifier) -> Unit = { fieldModifier ->
+            Box(
+                modifier = fieldModifier
+                    .defaultMinSize(minHeight = 36.dp)
+                    .padding(horizontal = 6.dp, vertical = 5.dp),
+                contentAlignment = Alignment.TopStart,
+            ) {
+                // 占位文字与输入正文共用同一行高，首字输入时基线不跳动。
+                val inputTextStyle = MiuixTheme.textStyles.body1.copy(
+                    lineHeight = 22.sp,
+                    lineHeightStyle = EditorialLineHeightStyle,
+                )
+                val character = LocalRoleplayChat.current
+                if (textFieldState.text.isBlank()) {
+                    val hintColor by animateColorAsState(
+                        targetValue = when {
+                            isHoldingSpeech && holdCancelling -> StatusError
+                            isHoldingSpeech -> MiuixTheme.colorScheme.primary
+                            wechat != null -> wechat.palette.secondaryText
+                            else -> MiuixTheme.colorScheme.onSurfaceVariantSummary
+                        },
+                        animationSpec = tween(durationMillis = 150),
+                        label = "input_hint_color",
+                    )
+                    Text(
+                        text = when {
+                            isHoldingSpeech && holdCancelling ->
+                                stringResource(R.string.speech_hold_release_to_cancel)
+                            isHoldingSpeech -> stringResource(R.string.voice_release_to_send)
+                            // 角色对话的占位文字跟随角色，避免“交给 coing”打断沉浸感。
+                            character != null && isStreaming ->
+                                stringResource(R.string.chat_character_typing, character.characterName)
+                            character != null -> stringResource(R.string.chat_character_input_hint, character.characterName)
+                            isStreaming -> stringResource(R.string.chat_eta_working)
+                            else -> stringResource(R.string.chat_input_hint)
+                        },
+                        style = inputTextStyle,
+                        color = hintColor,
+                    )
+                }
+                BasicTextField(
+                    state = textFieldState,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .focusRequester(focusRequester),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Default),
+                    textStyle = inputTextStyle.copy(
+                        color = wechat?.palette?.text ?: MiuixTheme.colorScheme.onSurface,
+                    ),
+                    cursorBrush = SolidColor(
+                        wechat?.palette?.sendGreen ?: MiuixTheme.colorScheme.primary,
+                    ),
+                    lineLimits = TextFieldLineLimits.MultiLine(
+                        minHeightInLines = 1,
+                        maxHeightInLines = 6,
+                    ),
+                )
+            }
+        }
+
+        // 既有入口逐个保留：附件（加号）、思考强度、上下文用量、语音、停止/发送（含长按打断）。
+        val attachmentButton: @Composable () -> Unit = {
+            AgentAttachmentPickerButton(
+                glassBackdrop = glassBackdrop,
+                inputContainerTopPx = inputContainerTopPx,
+                onAttachImage = onAttachImage,
+                onAttachVideo = onAttachVideo,
+                onAttachFiles = onAttachFiles,
+                onAttachFolder = onAttachFolder,
+                onAttachFilePath = onAttachFilePath,
+            )
+        }
+        val thinkingChip: @Composable () -> Unit = {
+            if (availableReasoningEfforts.isNotEmpty()) {
+                ThinkingEffortChip(
+                    effort = reasoningEffort,
+                    options = availableReasoningEfforts,
+                    enabled = !isStreaming,
+                    glassBackdrop = glassBackdrop,
+                    inputContainerTopPx = inputContainerTopPx,
+                    onEffortChange = onReasoningEffortChange,
+                )
+            }
+        }
+        val contextButton: @Composable () -> Unit = {
+            if (showContextUsage && contextUsage.contextTokens != null) {
+                AgentContextUsageButton(
+                    usage = contextUsage,
+                    onCompact = onCompactContext,
+                    canCompact = canCompactContext && !isStreaming,
+                )
+            }
+        }
+        val speechButton: @Composable () -> Unit = {
+            if (recognitionEnabled) {
+                SpeechDictationButton(
+                    controller = dictation,
+                    enabled = !isCompacting,
+                    holdCancelling = holdCancelling,
+                    onHoldCancellingChange = { holdCancelling = it },
+                )
+            } else if (wechat != null) {
+                // 语音识别在设置里关着时只留微信式语音图标占位，不绕过用户设置。
+                Box(
+                    modifier = Modifier.size(34.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Mic,
+                        contentDescription = stringResource(R.string.speech_dictation),
+                        modifier = Modifier.size(24.dp),
+                        tint = wechat.palette.iconTint.copy(alpha = 0.35f),
+                    )
+                }
+            }
+        }
+        val cancelEditButton: @Composable () -> Unit = {
+            IconButton(
+                onClick = onCancelMessageEdit,
+                minWidth = ChatInputActionSize,
+                minHeight = ChatInputActionSize,
+            ) {
+                Icon(
+                    imageVector = MiuixIcons.Glass.Close,
+                    contentDescription = stringResource(R.string.ui_cancel_edit_c698df),
+                    modifier = Modifier.size(ChatInputActionIconSize),
+                    tint = wechat?.palette?.iconTint ?: MiuixTheme.colorScheme.onSurface,
+                )
+            }
+        }
+        val showStreamingSend = isStreaming && !isCompacting && canSend
+        val submitCurrentDraft: (Boolean) -> Unit = { interrupt ->
+            if (canSend) {
+                dictation.cancel()
+                val submittedText = textFieldState.text.toString()
+                textFieldState.clearText()
+                if (interrupt) {
+                    onInterruptAndSubmit(submittedText)
+                } else {
+                    onSubmit(submittedText)
+                }
+            }
+        }
+        val sendArea: @Composable () -> Unit = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                AnimatedVisibility(
+                    visible = showStreamingSend,
+                    enter = fadeIn(tween(140)) + scaleIn(tween(160), initialScale = 0.78f) + expandHorizontally(tween(160)),
+                    exit = fadeOut(tween(100)) + scaleOut(tween(120), targetScale = 0.78f) + shrinkHorizontally(tween(140)),
+                ) {
+                    IconButton(
+                        onClick = onStop,
+                        minWidth = ChatInputActionSize,
+                        minHeight = ChatInputActionSize,
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(SendButtonVisualSize)
+                                .clip(CircleShape)
+                                .background(
+                                    wechat?.palette?.inputFieldBackground
+                                        ?: MiuixTheme.colorScheme.surfaceContainerHigh,
+                                ),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Stop,
+                                contentDescription = stringResource(R.string.chat_stop),
+                                modifier = Modifier.size(StopIconSize),
+                                tint = wechat?.palette?.iconTint ?: MiuixTheme.colorScheme.onSurface,
+                            )
+                        }
+                    }
+                }
+
+                val showPrimaryStop = isStreaming && !showStreamingSend
+                if (wechat != null && textFieldState.text.isNotBlank() && !showPrimaryStop) {
+                    // 微信式绿色「发送」按钮；流式中长按仍是打断并发送，与原发送键一致。
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(wechat.palette.sendGreen)
+                            .combinedClickable(
+                                enabled = canSend,
+                                onClick = { submitCurrentDraft(false) },
+                                onLongClick = if (showStreamingSend) {
+                                    {
+                                        hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        submitCurrentDraft(true)
+                                    }
+                                } else {
+                                    null
+                                },
+                            )
+                            .padding(horizontal = 14.dp, vertical = 7.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = stringResource(
+                                if (isEditingMessage && preserveFollowingMessages) {
+                                    R.string.chat_save_message
+                                } else {
+                                    R.string.chat_send
+                                },
+                            ),
+                            style = MiuixTheme.textStyles.body1.copy(fontSize = 15.sp),
+                            color = Color.White,
+                        )
+                    }
+                } else {
+                    val sendCircleSize = 32.dp
+                    val ink = MiuixTheme.colorScheme.onSurface.copy(alpha = 1f)
+                    val sendButtonColor by animateColorAsState(
+                        targetValue = when {
+                            showPrimaryStop -> MiuixTheme.colorScheme.onSurface
+                            canSend -> MiuixTheme.colorScheme.primary
+                            else -> ink.copy(alpha = if (isDark) 0.08f else 0.06f)
+                        },
+                        animationSpec = tween(durationMillis = 160),
+                        label = "send_button_color",
+                    )
+                    Box(
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(CircleShape)
+                            .combinedClickable(
+                                enabled = isStreaming || canSend,
+                                onClick = {
+                                    if (showPrimaryStop) {
+                                        onStop()
+                                    } else {
+                                        submitCurrentDraft(false)
+                                    }
+                                },
+                                onLongClick = if (showStreamingSend) {
+                                    {
+                                        hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        submitCurrentDraft(true)
+                                    }
+                                } else {
+                                    null
+                                },
+                            ),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(sendCircleSize)
+                                .clip(CircleShape)
+                                .background(sendButtonColor),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            AnimatedContent(
+                                targetState = showPrimaryStop,
+                                transitionSpec = {
+                                    (fadeIn(tween(130)) + scaleIn(tween(160), initialScale = 0.72f))
+                                        .togetherWith(
+                                            fadeOut(tween(90)) +
+                                                scaleOut(tween(110), targetScale = 0.72f)
+                                        )
+                                },
+                                label = "send_stop_icon",
+                            ) { stopIcon ->
+                                Icon(
+                                    imageVector = if (stopIcon) {
+                                        Icons.Rounded.Stop
+                                    } else {
+                                        Icons.Rounded.ArrowUpward
+                                    },
+                                    contentDescription = when {
+                                        stopIcon -> stringResource(R.string.chat_stop)
+                                        isEditingMessage && preserveFollowingMessages -> stringResource(R.string.chat_save_message)
+                                        else -> stringResource(R.string.chat_send)
+                                    },
+                                    modifier = Modifier.size(if (stopIcon) 12.dp else 17.dp),
+                                    tint = when {
+                                        stopIcon -> MiuixTheme.colorScheme.surface
+                                        canSend -> MiuixTheme.colorScheme.onPrimary
+                                        else -> ink.copy(alpha = if (isDark) 0.28f else 0.24f)
+                                    },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        if (wechat != null) {
+            // 思考强度与上下文用量收在输入栏上方一行，微信栏体保持单行。
+            if (!isEditingMessage &&
+                (availableReasoningEfforts.isNotEmpty() ||
+                    (showContextUsage && contextUsage.contextTokens != null))
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, bottom = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.End,
+                ) {
+                    thinkingChip()
+                    Spacer(modifier = Modifier.width(2.dp))
+                    contextButton()
+                }
+            }
+            AnimatedVisibility(
+                visible = showEmojiPanel,
+                enter = fadeIn(tween(160)) + expandVertically(tween(160), expandFrom = Alignment.Bottom),
+                exit = fadeOut(tween(100)) + shrinkVertically(tween(140)),
+            ) {
+                LazyRow(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(wechat.palette.inputBarBackground)
+                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    itemsIndexed(WeChatEmojiPanelItems) { _, emoji ->
+                        Box(
+                            modifier = Modifier
+                                .size(40.dp)
+                                .clip(RoundedCornerShape(6.dp))
+                                .clickable {
+                                    textFieldState.edit {
+                                        val range = selection
+                                        replace(range.min, range.max, emoji)
+                                        selection = TextRange(range.min + emoji.length)
+                                    }
+                                },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(text = emoji, style = MiuixTheme.textStyles.body1.copy(fontSize = 22.sp))
+                        }
+                    }
+                }
+            }
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .glassPanel(
-                        backdrop = glassBackdrop,
-                        shape = inputShape,
-                        style = GlassDefaults.style(isDark),
-                        material = GlassMaterials.puredThinGlass(isDark),
-                        stroke = GlassEdgeStrokes.forTheme(
-                            isDark = isDark,
-                            light = GlassEdgeStrokes.SmallLight,
-                            dark = GlassEdgeStrokes.SmallDark,
-                        ),
-                        shadow = GlassShadows.Regular,
-                        shading = false,
-                        fallback = Modifier
-                            .squircleSurface(
-                                color = inputBg,
-                                cornerRadius = 24.dp,
-                            )
-                            .squircleBorder(
-                                width = inputBorderWidth,
-                                color = inputBorderColor,
-                                cornerRadius = 24.dp,
-                            ),
-                    )
-                    .then(
-                        if (isHoldingSpeech && glassBackdrop != null && isRuntimeShaderSupported()) {
-                            Modifier.border(inputBorderWidth, inputBorderColor, inputShape)
-                        } else {
-                            Modifier
-                        },
-                    )
-                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                    .background(wechat.palette.inputBarBackground)
+                    .onGloballyPositioned { coordinates ->
+                        inputContainerTopPx = coordinates.boundsInWindow().top
+                    },
             ) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .defaultMinSize(minHeight = 36.dp)
-                        .padding(horizontal = 6.dp, vertical = 5.dp),
-                    contentAlignment = Alignment.TopStart,
+                        .height(0.5.dp)
+                        .background(wechat.palette.divider),
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.Bottom,
                 ) {
-                    // 占位文字与输入正文共用同一行高，首字输入时基线不跳动。
-                    val inputTextStyle = MiuixTheme.textStyles.body1.copy(
-                        lineHeight = 22.sp,
-                        lineHeightStyle = EditorialLineHeightStyle,
+                    if (isEditingMessage) cancelEditButton() else speechButton()
+                    Spacer(modifier = Modifier.width(4.dp))
+                    inputField(
+                        Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(wechat.palette.inputFieldBackground),
                     )
-                    val character = LocalRoleplayChat.current
-                    if (textFieldState.text.isBlank()) {
-                        val hintColor by animateColorAsState(
-                            targetValue = when {
-                                isHoldingSpeech && holdCancelling -> StatusError
-                                isHoldingSpeech -> MiuixTheme.colorScheme.primary
-                                else -> MiuixTheme.colorScheme.onSurfaceVariantSummary
-                            },
-                            animationSpec = tween(durationMillis = 150),
-                            label = "input_hint_color",
-                        )
-                        Text(
-                            text = when {
-                                isHoldingSpeech && holdCancelling ->
-                                    stringResource(R.string.speech_hold_release_to_cancel)
-                                isHoldingSpeech -> stringResource(R.string.voice_release_to_send)
-                                // 角色对话的占位文字跟随角色，避免“交给 coing”打断沉浸感。
-                                character != null && isStreaming ->
-                                    stringResource(R.string.chat_character_typing, character.characterName)
-                                character != null -> stringResource(R.string.chat_character_input_hint, character.characterName)
-                                isStreaming -> stringResource(R.string.chat_eta_working)
-                                else -> stringResource(R.string.chat_input_hint)
-                            },
-                            style = inputTextStyle,
-                            color = hintColor,
+                    Spacer(modifier = Modifier.width(4.dp))
+                    IconButton(
+                        onClick = { showEmojiPanel = !showEmojiPanel },
+                        minWidth = 34.dp,
+                        minHeight = 34.dp,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.EmojiEmotions,
+                            contentDescription = stringResource(R.string.wechat_chat_emoji),
+                            modifier = Modifier.size(26.dp),
+                            tint = wechat.palette.iconTint,
                         )
                     }
-                    BasicTextField(
-                        state = textFieldState,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .focusRequester(focusRequester),
-                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Default),
-                        textStyle = inputTextStyle.copy(color = MiuixTheme.colorScheme.onSurface),
-                        cursorBrush = SolidColor(MiuixTheme.colorScheme.primary),
-                        lineLimits = TextFieldLineLimits.MultiLine(
-                            minHeightInLines = 1,
-                            maxHeightInLines = 6,
-                        ),
-                    )
+                    if (!isEditingMessage) attachmentButton()
+                    if (textFieldState.text.isNotBlank() || isStreaming) {
+                        Spacer(modifier = Modifier.width(4.dp))
+                        sendArea()
+                    }
                 }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
+            }
+        } else {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .onGloballyPositioned { coordinates ->
+                        inputContainerTopPx = coordinates.boundsInWindow().top
+                    },
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .glassPanel(
+                            backdrop = glassBackdrop,
+                            shape = inputShape,
+                            style = GlassDefaults.style(isDark),
+                            material = GlassMaterials.puredThinGlass(isDark),
+                            stroke = GlassEdgeStrokes.forTheme(
+                                isDark = isDark,
+                                light = GlassEdgeStrokes.SmallLight,
+                                dark = GlassEdgeStrokes.SmallDark,
+                            ),
+                            shadow = GlassShadows.Regular,
+                            shading = false,
+                            fallback = Modifier
+                                .squircleSurface(
+                                    color = inputBg,
+                                    cornerRadius = 24.dp,
+                                )
+                                .squircleBorder(
+                                    width = inputBorderWidth,
+                                    color = inputBorderColor,
+                                    cornerRadius = 24.dp,
+                                ),
+                        )
+                        .then(
+                            if (isHoldingSpeech && glassBackdrop != null && isRuntimeShaderSupported()) {
+                                Modifier.border(inputBorderWidth, inputBorderColor, inputShape)
+                            } else {
+                                Modifier
+                            },
+                        )
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
                 ) {
+                    inputField(Modifier.fillMaxWidth())
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
                         if (isEditingMessage) {
-                            IconButton(
-                                onClick = onCancelMessageEdit,
-                                minWidth = ChatInputActionSize,
-                                minHeight = ChatInputActionSize,
-                            ) {
-                                Icon(
-                                    imageVector = MiuixIcons.Glass.Close,
-                                    contentDescription = stringResource(R.string.ui_cancel_edit_c698df),
-                                    modifier = Modifier.size(ChatInputActionIconSize),
-                                    tint = MiuixTheme.colorScheme.onSurface,
-                                )
-                            }
+                            cancelEditButton()
                         } else {
-                            AgentAttachmentPickerButton(
-                                glassBackdrop = glassBackdrop,
-                                inputContainerTopPx = inputContainerTopPx,
-                                onAttachImage = onAttachImage,
-                                onAttachVideo = onAttachVideo,
-                                onAttachFiles = onAttachFiles,
-                                onAttachFolder = onAttachFolder,
-                                onAttachFilePath = onAttachFilePath,
-                            )
-
+                            attachmentButton()
                             Spacer(modifier = Modifier.width(2.dp))
-
-                            if (availableReasoningEfforts.isNotEmpty()) {
-                                ThinkingEffortChip(
-                                    effort = reasoningEffort,
-                                    options = availableReasoningEfforts,
-                                    enabled = !isStreaming,
-                                    glassBackdrop = glassBackdrop,
-                                    inputContainerTopPx = inputContainerTopPx,
-                                    onEffortChange = onReasoningEffortChange,
-                                )
-                            }
+                            thinkingChip()
                         }
 
                         Spacer(modifier = Modifier.weight(1f))
 
+                        contextButton()
                         if (showContextUsage && contextUsage.contextTokens != null) {
-                            AgentContextUsageButton(
-                                usage = contextUsage,
-                                onCompact = onCompactContext,
-                                canCompact = canCompactContext && !isStreaming,
-                            )
                             Spacer(modifier = Modifier.width(2.dp))
                         }
 
                         if (recognitionEnabled) {
-                            SpeechDictationButton(
-                                controller = dictation,
-                                enabled = !isCompacting,
-                                holdCancelling = holdCancelling,
-                                onHoldCancellingChange = { holdCancelling = it },
-                            )
+                            speechButton()
                             Spacer(modifier = Modifier.width(2.dp))
                         }
 
-                        val showStreamingSend = isStreaming && !isCompacting && canSend
-                        val submitCurrentDraft: (Boolean) -> Unit = { interrupt ->
-                            if (canSend) {
-                                dictation.cancel()
-                                val submittedText = textFieldState.text.toString()
-                                textFieldState.clearText()
-                                if (interrupt) {
-                                    onInterruptAndSubmit(submittedText)
-                                } else {
-                                    onSubmit(submittedText)
-                                }
-                            }
-                        }
-
-                        AnimatedVisibility(
-                            visible = showStreamingSend,
-                            enter = fadeIn(tween(140)) + scaleIn(tween(160), initialScale = 0.78f) + expandHorizontally(tween(160)),
-                            exit = fadeOut(tween(100)) + scaleOut(tween(120), targetScale = 0.78f) + shrinkHorizontally(tween(140)),
-                        ) {
-                            IconButton(
-                                onClick = onStop,
-                                minWidth = ChatInputActionSize,
-                                minHeight = ChatInputActionSize,
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(SendButtonVisualSize)
-                                        .clip(CircleShape)
-                                        .background(MiuixTheme.colorScheme.surfaceContainerHigh),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Stop,
-                                        contentDescription = stringResource(R.string.chat_stop),
-                                        modifier = Modifier.size(StopIconSize),
-                                        tint = MiuixTheme.colorScheme.onSurface,
-                                    )
-                                }
-                            }
-                        }
-
-                        val showPrimaryStop = isStreaming && !showStreamingSend
-                        val sendCircleSize = 32.dp
-                        val ink = MiuixTheme.colorScheme.onSurface.copy(alpha = 1f)
-                        val sendButtonColor by animateColorAsState(
-                            targetValue = when {
-                                showPrimaryStop -> MiuixTheme.colorScheme.onSurface
-                                canSend -> MiuixTheme.colorScheme.primary
-                                else -> ink.copy(alpha = if (isDark) 0.08f else 0.06f)
-                            },
-                            animationSpec = tween(durationMillis = 160),
-                            label = "send_button_color",
-                        )
-                        Box(
-                            modifier = Modifier
-                                .size(36.dp)
-                                .clip(CircleShape)
-                                .combinedClickable(
-                                    enabled = isStreaming || canSend,
-                                    onClick = {
-                                        if (showPrimaryStop) {
-                                            onStop()
-                                        } else {
-                                            submitCurrentDraft(false)
-                                        }
-                                    },
-                                    onLongClick = if (showStreamingSend) {
-                                        {
-                                            hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
-                                            submitCurrentDraft(true)
-                                        }
-                                    } else {
-                                        null
-                                    },
-                                ),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(sendCircleSize)
-                                    .clip(CircleShape)
-                                    .background(sendButtonColor),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                AnimatedContent(
-                                    targetState = showPrimaryStop,
-                                    transitionSpec = {
-                                        (fadeIn(tween(130)) + scaleIn(tween(160), initialScale = 0.72f))
-                                            .togetherWith(
-                                                fadeOut(tween(90)) +
-                                                    scaleOut(tween(110), targetScale = 0.72f)
-                                            )
-                                    },
-                                    label = "send_stop_icon",
-                                ) { stopIcon ->
-                                    Icon(
-                                        imageVector = if (stopIcon) {
-                                            Icons.Rounded.Stop
-                                        } else {
-                                            Icons.Rounded.ArrowUpward
-                                        },
-                                        contentDescription = when {
-                                            stopIcon -> stringResource(R.string.chat_stop)
-                                            isEditingMessage && preserveFollowingMessages -> stringResource(R.string.chat_save_message)
-                                            else -> stringResource(R.string.chat_send)
-                                        },
-                                        modifier = Modifier.size(if (stopIcon) 12.dp else 17.dp),
-                                        tint = when {
-                                            stopIcon -> MiuixTheme.colorScheme.surface
-                                            canSend -> MiuixTheme.colorScheme.onPrimary
-                                            else -> ink.copy(alpha = if (isDark) 0.28f else 0.24f)
-                                        },
-                                    )
-                                }
-                            }
-                        }
+                        sendArea()
+                    }
                 }
             }
         }
     }
 
 }
+
+private val WeChatEmojiPanelItems = listOf(
+    "😀", "😁", "😂", "🤣", "😊", "😍", "😘", "😎", "🤔", "😅",
+    "😭", "😡", "👍", "👏", "🙏", "💪", "🎉", "❤️", "🌹", "☕",
+    "🍺", "🎂", "🐶", "🐱", "🌙", "⭐", "🔥", "💯", "✅", "❌",
+)
 
 /**
  * 思考强度胶囊：仅含开关两态时单击直接切换，支持多档强度时展开菜单并在胶囊上直接标明英文档位。

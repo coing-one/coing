@@ -19,6 +19,7 @@ import one.coing.app.data.model.AppearanceAccentColor
 import one.coing.app.data.model.AppearancePaletteStyle
 import one.coing.app.data.model.AppearanceSettings
 import one.coing.app.data.model.AppearanceThemeMode
+import one.coing.app.data.model.resolveDark
 import one.coing.app.ui.components.DemandSceneBackdrop
 import one.coing.app.ui.components.TopLayerHost
 import one.coing.app.ui.components.TopLayerState
@@ -43,11 +44,7 @@ fun AgentAppTheme(
     content: @Composable () -> Unit,
 ) {
     val systemDark = isSystemInDarkTheme()
-    val isDark = when (appearance.themeMode) {
-        AppearanceThemeMode.SYSTEM -> systemDark
-        AppearanceThemeMode.LIGHT -> false
-        AppearanceThemeMode.DARK -> true
-    }
+    val isDark = appearance.themeMode.resolveDark(systemDark)
     val colorSchemeMode = when {
         !appearance.monetEnabled && appearance.themeMode == AppearanceThemeMode.LIGHT -> ColorSchemeMode.Light
         !appearance.monetEnabled && appearance.themeMode == AppearanceThemeMode.DARK -> ColorSchemeMode.Dark

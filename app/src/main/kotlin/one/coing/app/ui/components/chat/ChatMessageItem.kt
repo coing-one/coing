@@ -127,6 +127,7 @@ import top.yukonga.miuix.kmp.basic.rememberTooltipState
 import top.yukonga.miuix.kmp.squircle.squircleBorder
 import top.yukonga.miuix.kmp.squircle.squircleSurface
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import one.coing.app.ui.components.CharacterAvatar
 import one.coing.app.ui.components.ChatImagePreviewer
 import one.coing.app.ui.components.LocalChatImagePreviewer
 import one.coing.app.ui.components.color
@@ -415,6 +416,8 @@ private fun UserMessageBubble(
     val visiblePrompt = remember(message.content) {
         AgentFileReferencePromptCodec.parse(message.content)
     }
+    // 微信模式只在主会话生效，悬浮助手窗保持原样式。
+    val wechat = LocalWeChatChat.current?.takeUnless { assistantOverlay }
     val isDark = MiuixTheme.colorScheme.background.luminance() < 0.5f
     val overlayBubbleColor = if (isDark) Color(0xFF37393D) else Color(0xFFE5E7EA)
     val imagePreviewer = LocalChatImagePreviewer.current
@@ -437,7 +440,7 @@ private fun UserMessageBubble(
                         lineHeight = 23.sp,
                         lineHeightStyle = EditorialLineHeightStyle,
                     ),
-                    color = MiuixTheme.colorScheme.onSurface,
+                    color = wechat?.palette?.text ?: MiuixTheme.colorScheme.onSurface,
                 )
             }
         }
@@ -445,7 +448,8 @@ private fun UserMessageBubble(
             Text(
                 text = stringResource(R.string.ui_edited_c36776),
                 style = MiuixTheme.textStyles.body2,
-                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                color = wechat?.palette?.secondaryText
+                    ?: MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 modifier = Modifier.padding(top = 4.dp),
             )
         }
@@ -455,12 +459,25 @@ private fun UserMessageBubble(
         modifier = modifier
             .fillMaxWidth()
             .padding(
-                start = if (assistantOverlay) 16.dp else 20.dp,
-                end = if (assistantOverlay) 16.dp else 20.dp,
-                top = if (assistantOverlay) 4.dp else 16.dp,
+                start = when {
+                    wechat != null -> 12.dp
+                    assistantOverlay -> 16.dp
+                    else -> 20.dp
+                },
+                end = when {
+                    wechat != null -> 12.dp
+                    assistantOverlay -> 16.dp
+                    else -> 20.dp
+                },
+                top = when {
+                    wechat != null -> 8.dp
+                    assistantOverlay -> 4.dp
+                    else -> 16.dp
+                },
                 bottom = if (assistantOverlay) 4.dp else 6.dp,
             ),
         horizontalArrangement = Arrangement.End,
+        verticalAlignment = Alignment.Top,
     ) {
         TooltipBox(
             positionProvider = TooltipDefaults.rememberTooltipPositionProvider(
@@ -519,36 +536,56 @@ private fun UserMessageBubble(
                     )
                 }
                 if (hasTextBubble) {
-                    val bubbleShape = if (assistantOverlay) OverlayUserBubbleShape else UserBubbleShape
-                    Column(
-                        modifier = Modifier
-                            .widthIn(max = 316.dp)
-                            .clip(bubbleShape)
-                            .background(
-                                color = if (assistantOverlay) {
-                                    overlayBubbleColor
-                                } else {
-                                    MiuixTheme.colorScheme.surfaceContainerHigh
-                                },
-                                shape = bubbleShape,
+                    val bubbleShape = when {
+                        wechat != null -> RoundedCornerShape(4.dp)
+                        assistantOverlay -> OverlayUserBubbleShape
+                        else -> UserBubbleShape
+                    }
+                    val bubbleColor = when {
+                        wechat != null -> wechat.palette.selfBubble
+                        assistantOverlay -> overlayBubbleColor
+                        else -> MiuixTheme.colorScheme.surfaceContainerHigh
+                    }
+                    Box {
+                        Column(
+                            modifier = Modifier
+                                .widthIn(max = 316.dp)
+                                .clip(bubbleShape)
+                                .background(color = bubbleColor, shape = bubbleShape)
+                                .then(
+                                    if (isEditing) {
+                                        Modifier.border(
+                                            width = 1.dp,
+                                            color = MiuixTheme.colorScheme.primary,
+                                            shape = bubbleShape,
+                                        )
+                                    } else {
+                                        Modifier
+                                    },
+                                )
+                                .padding(
+                                    horizontal = when {
+                                        wechat != null -> 10.dp
+                                        assistantOverlay -> 14.dp
+                                        else -> 16.dp
+                                    },
+                                    vertical = when {
+                                        wechat != null -> 10.dp
+                                        assistantOverlay -> 9.dp
+                                        else -> 10.5.dp
+                                    },
+                                ),
+                        ) {
+                            bubbleContent()
+                        }
+                        if (wechat != null) {
+                            WeChatBubbleTail(
+                                color = bubbleColor,
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .offset(x = 4.dp),
                             )
-                            .then(
-                                if (isEditing) {
-                                    Modifier.border(
-                                        width = 1.dp,
-                                        color = MiuixTheme.colorScheme.primary,
-                                        shape = bubbleShape,
-                                    )
-                                } else {
-                                    Modifier
-                                },
-                            )
-                            .padding(
-                                horizontal = if (assistantOverlay) 14.dp else 16.dp,
-                                vertical = if (assistantOverlay) 9.dp else 10.5.dp,
-                            ),
-                    ) {
-                        bubbleContent()
+                        }
                     }
                 } else if (message.isEdited) {
                     Text(
@@ -558,6 +595,15 @@ private fun UserMessageBubble(
                     )
                 }
             }
+        }
+        if (wechat != null) {
+            Spacer(modifier = Modifier.width(8.dp))
+            CharacterAvatar(
+                name = wechat.userName,
+                avatarPath = null,
+                size = 40.dp,
+                shape = RoundedCornerShape(4.dp),
+            )
         }
     }
 }
@@ -858,6 +904,7 @@ private fun AgentMessageBlock(
     val clipboardManager = LocalClipboardManager.current
     val haptic = LocalHapticFeedback.current
     var copied by remember(message.id) { mutableStateOf(false) }
+    val wechat = LocalWeChatChat.current?.takeUnless { assistantOverlay }
     val keepStreamingMarkdown = remember(message.id) { message.isStreaming }
     DisposableEffect(retainedStreamingState) {
         retainedStreamingState?.attachContent()
@@ -887,16 +934,8 @@ private fun AgentMessageBlock(
         }
     }
 
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(
-                start = if (assistantOverlay) 16.dp else 20.dp,
-                end = if (assistantOverlay) 16.dp else 20.dp,
-                top = 4.dp,
-                bottom = 6.dp,
-            ),
-    ) {
+    // 正文与页脚（来源/操作行）拆开：微信模式下只有正文进气泡，操作行留在气泡下方。
+    val bodyContent: @Composable () -> Unit = {
         when {
             message.content.isBlank() && message.isStreaming -> {
                 AITypingIndicator(
@@ -910,7 +949,7 @@ private fun AgentMessageBlock(
                     isStreaming = message.isStreaming,
                     tone = MarkdownTone.Answer,
                     onRevealCompleteChange = { streamingRevealComplete = it },
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = if (wechat != null) Modifier else Modifier.fillMaxWidth(),
                 )
             }
             message.renderMarkdown -> {
@@ -919,7 +958,7 @@ private fun AgentMessageBlock(
                         content = message.content,
                         tone = MarkdownTone.Answer,
                         parsed = completedDocument,
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = if (wechat != null) Modifier else Modifier.fillMaxWidth(),
                     )
                 }
             }
@@ -931,12 +970,13 @@ private fun AgentMessageBlock(
                             lineHeight = 25.sp,
                             lineHeightStyle = EditorialLineHeightStyle,
                         ),
-                        color = MiuixTheme.colorScheme.onSurface,
+                        color = wechat?.palette?.text ?: MiuixTheme.colorScheme.onSurface,
                     )
                 }
             }
         }
-
+    }
+    val footerContent: @Composable () -> Unit = {
         AnimatedVisibility(
             visible = !message.isStreaming &&
                 message.sources.isNotEmpty() &&
@@ -1039,6 +1079,56 @@ private fun AgentMessageBlock(
                         )
                     }
                 }
+            }
+        }
+    }
+
+    if (wechat == null) {
+        Column(
+            modifier = modifier
+                .fillMaxWidth()
+                .padding(
+                    start = if (assistantOverlay) 16.dp else 20.dp,
+                    end = if (assistantOverlay) 16.dp else 20.dp,
+                    top = 4.dp,
+                    bottom = 6.dp,
+                ),
+        ) {
+            bodyContent()
+            footerContent()
+        }
+    } else {
+        Row(
+            modifier = modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.Top,
+        ) {
+            CharacterAvatar(
+                name = wechat.characterName,
+                avatarPath = wechat.avatarPath,
+                size = 40.dp,
+                shape = RoundedCornerShape(4.dp),
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            Column(modifier = Modifier.weight(1f, fill = false)) {
+                Box {
+                    Column(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(wechat.palette.otherBubble, RoundedCornerShape(4.dp))
+                            .padding(10.dp),
+                    ) {
+                        bodyContent()
+                    }
+                    WeChatBubbleTail(
+                        color = wechat.palette.otherBubble,
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .offset(x = (-4).dp),
+                    )
+                }
+                footerContent()
             }
         }
     }

@@ -32,6 +32,13 @@
   <string name="character_detail_load_failed">無法讀取角色，請返回後重試</string>
   <string name="character_detail_creator_byline">作者 %1$s</string>
   <string name="character_detail_use_persona">使用我的人設</string>
+  <string name="character_detail_wechat_ui">微信介面</string>
+  <string name="character_detail_wechat_ui_summary">開啟後，與這個角色的對話使用微信樣式聊天框</string>
+  <string name="character_error_wechat_ui">微信介面設定儲存失敗，請重試</string>
+  <string name="wechat_chat_background_title">聊天背景</string>
+  <string name="wechat_chat_set_background">設定聊天背景</string>
+  <string name="wechat_chat_restore_background">恢復預設背景</string>
+  <string name="wechat_chat_emoji">表情</string>
   <string name="character_detail_edit_persona">編輯我的人設</string>
   <string name="character_detail_section_manage">管理</string>
   <string name="character_detail_memory_summary">此角色各次對話共享的故事與關係記錄</string>

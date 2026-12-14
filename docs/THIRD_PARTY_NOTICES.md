@@ -1,5 +1,9 @@
 # 第三方声明
 
+## 微信界面模式（参照 fake-world）
+
+coing 角色会话的「微信界面模式」浅色数值与布局比例参照 [LiangNiang/fake-world](https://github.com/LiangNiang/fake-world) 的微信会话页：聊天背景 #F5F5F5、自己气泡 #8CE97F、对方气泡白色、输入栏 #F6F6F6、发送绿 #07C160、头像 40dp 圆角 4dp、气泡圆角 4dp 与内边距 10dp、气泡小尾巴的旋转方块做法。实现为本项目 Jetpack Compose 重写（`ui/components/chat/WeChatChatStyle.kt` 等），未移植其 Web 代码；fake-world 无暗黑版，暗黑色值按微信暗黑模式自定。fake-world 与 coing 同为 GPL-3.0，原作者版权保留。
+
 ## 斜杠命令体系（参考 Eta 的 fork）
 
 coing 的斜杠命令体系（`ui/model/AgentCommand.kt` 的命令模型/解析/过滤、`ui/components/chat/AgentCommandPalette.kt` 命令面板、技能直调的本轮强制注入）参考 [Oo0520/Eta-por](https://github.com/Oo0520/Eta-por) 的命令面板规格与 `agent/model/AgentSkillCommandPrompt.kt`、`ui/model/AgentCommand.kt` 的设计思路自研实现，未直接移植其代码：技能正文不内联进用户消息，改走本项目既有的 skillContext 索引注入 + extraSystemContext 正文预加载通道，临时启用不写技能注册表。该 fork 与 Eta 本体同为 GPL-3.0。

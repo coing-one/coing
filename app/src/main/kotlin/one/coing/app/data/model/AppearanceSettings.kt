@@ -26,6 +26,13 @@ enum class AppearanceThemeMode(val persistedValue: String) {
     }
 }
 
+/** 软件模式设置解析为是否暗黑：LIGHT/DARK 不看系统，只有 SYSTEM 跟随系统。 */
+fun AppearanceThemeMode.resolveDark(systemDark: Boolean): Boolean = when (this) {
+    AppearanceThemeMode.SYSTEM -> systemDark
+    AppearanceThemeMode.LIGHT -> false
+    AppearanceThemeMode.DARK -> true
+}
+
 @Serializable
 enum class AppearancePaletteStyle(val persistedValue: String) {
     TONAL_SPOT("tonal_spot"),
