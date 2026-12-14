@@ -12,6 +12,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
@@ -279,9 +281,8 @@ private fun weChatIcon(name: String, viewport: Float, pathData: String): ImageVe
         path(
             fill = androidx.compose.ui.graphics.SolidColor(Color.Black),
             pathFillType = androidx.compose.ui.graphics.PathFillType.EvenOdd,
-        ) {
-            addPathNodes(PathParser().parsePathString(pathData).toNodes())
-        }
+            pathData = PathParser().parsePathString(pathData).toNodes(),
+        )
     }.build()
 
 // 以下图标路径直接取自 fake-world 的 SVG 资源（GPL-3.0，见 THIRD_PARTY_NOTICES）。

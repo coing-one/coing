@@ -703,9 +703,10 @@ private fun UserMessageBubble(
                         if (wechat != null) {
                             WeChatBubbleTail(
                                 color = bubbleColor,
+                                isSelf = true,
                                 modifier = Modifier
                                     .align(Alignment.TopEnd)
-                                    .offset(x = 4.dp),
+                                    .offset(x = 2.dp),
                             )
                         }
                     }
