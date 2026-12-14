@@ -473,7 +473,6 @@ internal object AgentConversationStore {
                 content = content,
                 imagesJson = images.toJsonArrayString(),
                 isEdited = isEdited,
-                createdAtMillis = createdAtMillis,
             )
 
             is AgentMessageUi -> {
@@ -553,7 +552,6 @@ internal object AgentConversationStore {
                 argumentsSummary = argumentsSummary,
                 resultSummary = resultSummary,
                 imageCount = imageCount,
-                createdAtMillis = createdAtMillis,
             )
 
             is ToolSummaryMessageUi -> ConversationMessageEntity(
@@ -621,6 +619,7 @@ internal object AgentConversationStore {
                 content = content,
                 images = imagesJson.toStringList(),
                 isEdited = isEdited,
+                createdAtMillis = createdAtMillis,
             )
 
             TYPE_ASSISTANT -> AgentMessageUi(
@@ -697,6 +696,7 @@ internal object AgentConversationStore {
                 command = content.takeIf(String::isNotBlank),
                 resultSummary = resultSummary,
                 imageCount = imageCount,
+                createdAtMillis = createdAtMillis,
             )
 
             TYPE_TOOL_SUMMARY -> ToolSummaryMessageUi(
