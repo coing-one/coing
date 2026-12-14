@@ -21,7 +21,13 @@ internal class AgentImageTools(
     private val imageBudgetProvider: () -> ModelImageBudget = { ModelImageBudget.TOOL_VISION },
 ) {
     fun readImage(args: JSONObject): AgentModelClient.ToolResult {
-        val source = args.getString("path").removePrefix("file://")
+        val rawPath = parseReadImagePath(args) ?: ""
+        if (rawPath.isEmpty()) {
+            return sensitive(
+                error("INVALID_ARGUMENTS", "read_image 缺少必填参数 path（图片的绝对路径、file URI 或已授权的 content URI）"),
+            )
+        }
+        val source = rawPath.removePrefix("file://")
         val sourceKind = when {
             source.startsWith("content://") -> ImageSourceKind.ContentUri
             source.startsWith("/") && !source.contains('\u0000') -> ImageSourceKind.File
@@ -182,3 +188,7 @@ internal class AgentImageTools(
         const val READ_TIMEOUT_MS = 15_000L
     }
 }
+
+/** read_image 的 path 参数校验：缺失/为空/非字符串返回 null，调用方报 INVALID_ARGUMENTS。 */
+internal fun parseReadImagePath(args: JSONObject): String? =
+    args.optString("path").trim().takeIf { it.isNotEmpty() }
