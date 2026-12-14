@@ -101,7 +101,7 @@ class WeChatChatStyleTest {
                 "e" to base + 60 * minute,
             ),
             conversationCreatedAtMillis = 0L,
-            nowMillis = base + 2 * 24 * 60 * minute,
+            nowMillis = base + 10 * 24 * 60 * minute,
             zoneId = zone,
         )
         assertEquals(setOf("a", "c", "e"), labels.keys)
