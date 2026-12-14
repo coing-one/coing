@@ -1,6 +1,11 @@
 package one.coing.app.ui.app
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -49,6 +54,10 @@ import one.coing.app.ui.components.TopBarBackButton
 import one.coing.app.ui.components.TopBarBackdrop
 import one.coing.app.ui.components.TopLayer
 import one.coing.app.ui.components.captureGlassBackdrop
+import one.coing.app.ui.components.chat.WeChatBackIcon
+import one.coing.app.ui.components.chat.WeChatMetrics
+import one.coing.app.ui.components.chat.WeChatMoreIcon
+import one.coing.app.ui.components.chat.WeChatPalette
 import one.coing.app.ui.components.chat.rememberWeChatPalette
 import one.coing.app.ui.components.chat.rememberWeChatUiEnabled
 import one.coing.app.ui.components.currentGlassOverlayBackdrop
@@ -155,6 +164,7 @@ internal fun AgentAppShell(
                         isHomeStreaming = isHomeStreaming,
                         onHomeModelSelected = onHomeModelSelected,
                         onOpenCharacter = onOpenCharacter,
+                        onOpenCharacters = onOpenCharacters,
                     )
                 }
             },
@@ -233,18 +243,42 @@ private fun AgentTopBar(
     isHomeStreaming: Boolean,
     onHomeModelSelected: (String) -> Unit,
     onOpenCharacter: () -> Unit,
+    onOpenCharacters: () -> Unit,
 ) {
     val isHome = route is AppRoute.Home
     if (isHome && homeModelPickerState != null) {
-        // 微信模式顶栏只换背景色与聊天区同色，侧栏/模型选择/更多菜单入口全保留。
         val wechatEnabled = rememberWeChatUiEnabled(
             characterId = homeCharacter?.characterId,
             snapshotEnabled = homeCharacter?.wechatUiEnabled == true,
         )
         val wechatPalette = rememberWeChatPalette()
+        if (wechatEnabled && homeCharacter != null) {
+            // 微信顶栏：扁平、与聊天区同色、底部发丝线；左返回箭头（回角色库，
+            // 最接近微信返回联系人列表的语义）、中只显示角色名、右横向「···」。
+            // 模型切换收进长按标题，侧栏仍可从角色库/手势进入，功能不丢。
+            WeChatTopBar(
+                palette = wechatPalette,
+                isCurrentRoute = isCurrentRoute,
+                onBackToCharacters = onOpenCharacters,
+                onNewConversation = onNewConversation,
+                onOpenTerminal = onOpenTerminal,
+                onOpenBrowser = onOpenBrowser,
+            ) {
+                AgentTopBarChatHeader(
+                    conversationTitle = homeTitle,
+                    character = homeCharacter,
+                    state = homeModelPickerState,
+                    isStreaming = isHomeStreaming,
+                    onModelSelected = onHomeModelSelected,
+                    onOpenCharacter = onOpenCharacter,
+                    wechatNameOnly = true,
+                    wechatTextColor = wechatPalette.text,
+                )
+            }
+            return
+        }
         HomeTopBar(
             backdrop = backdrop,
-            wechatBackground = if (wechatEnabled) wechatPalette.chatBackground else null,
             isCurrentRoute = isCurrentRoute,
             onOpenConversationPane = onOpenConversationPane,
             onNewConversation = onNewConversation,
@@ -271,6 +305,75 @@ private fun AgentTopBar(
         navigationIcon = { TopBarBackButton(onClick = onBack) },
         actions = {},
     )
+}
+
+@Composable
+private fun WeChatTopBar(
+    palette: WeChatPalette,
+    isCurrentRoute: Boolean,
+    onBackToCharacters: () -> Unit,
+    onNewConversation: () -> Unit,
+    onOpenTerminal: () -> Unit,
+    onOpenBrowser: () -> Unit,
+    centerContent: @Composable () -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(palette.chatBackground)
+            .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))
+            .windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Horizontal))
+            .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Top)),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 40.dp)
+                .padding(
+                    horizontal = WeChatMetrics.TopBarHorizontalPaddingDp.dp,
+                    vertical = WeChatMetrics.TopBarVerticalPaddingDp.dp,
+                ),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = onBackToCharacters,
+                    ),
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                Icon(
+                    imageVector = WeChatBackIcon,
+                    contentDescription = stringResource(R.string.conversation_dock_characters),
+                    modifier = Modifier.size(WeChatMetrics.TopBarIconDp.dp),
+                    tint = palette.iconTint,
+                )
+            }
+            Box(
+                modifier = Modifier.weight(1f),
+                contentAlignment = Alignment.Center,
+            ) {
+                centerContent()
+            }
+            TopBarOverflowMenu(
+                backdrop = null,
+                isCurrentRoute = isCurrentRoute,
+                onNewConversation = onNewConversation,
+                onOpenTerminal = onOpenTerminal,
+                onOpenBrowser = onOpenBrowser,
+                wechatPalette = palette,
+            )
+        }
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(0.5.dp)
+                .background(palette.divider),
+        )
+    }
 }
 
 @Composable
@@ -378,6 +481,7 @@ private fun TopBarOverflowMenu(
     onNewConversation: () -> Unit,
     onOpenTerminal: () -> Unit,
     onOpenBrowser: () -> Unit,
+    wechatPalette: WeChatPalette? = null,
 ) {
     var showMenu by remember { mutableStateOf(false) }
     LaunchedEffect(isCurrentRoute) {
@@ -396,26 +500,50 @@ private fun TopBarOverflowMenu(
     )
     val overlayBackdrop = currentGlassOverlayBackdrop() ?: backdrop
 
-    GlassIconButton(
-        onClick = { showMenu = true },
-        backdrop = backdrop,
-        // 关阴影：默认 GlassShadows.Regular 的大半径软阴影会在圆钮底部积成阴影块
-        // （用户 2026-12-10 圈注），只留玻璃材质与描边；弹窗锚点行为不受影响。
-        shadow = null,
-        modifier = Modifier.glassPopupAnchor(
-            anchor = moreAnchor,
-            cornerRadius = GlassTopAppBarDefaults.ButtonSize / 2,
-            floating = true,
-        ),
-    ) {
-        Icon(
-            imageVector = MiuixIcons.Glass.More,
+    if (wechatPalette != null) {
+        // 微信顶栏右侧横向「···」，无圆形背板；菜单功能与原来一致。
+        Box(
             modifier = Modifier
-                .size(28.dp)
-                .glassPopupAnchorContent(moreAnchor),
-            tint = MiuixTheme.colorScheme.onSurface,
-            contentDescription = stringResource(R.string.action_more),
-        )
+                .size(40.dp)
+                .glassPopupAnchor(anchor = moreAnchor, cornerRadius = 6.dp)
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = { showMenu = true },
+                ),
+            contentAlignment = Alignment.CenterEnd,
+        ) {
+            Icon(
+                imageVector = WeChatMoreIcon,
+                modifier = Modifier
+                    .size(WeChatMetrics.TopBarIconDp.dp)
+                    .glassPopupAnchorContent(moreAnchor),
+                tint = wechatPalette.iconTint,
+                contentDescription = stringResource(R.string.action_more),
+            )
+        }
+    } else {
+        GlassIconButton(
+            onClick = { showMenu = true },
+            backdrop = backdrop,
+            // 关阴影：默认 GlassShadows.Regular 的大半径软阴影会在圆钮底部积成阴影块
+            // （用户 2026-12-10 圈注），只留玻璃材质与描边；弹窗锚点行为不受影响。
+            shadow = null,
+            modifier = Modifier.glassPopupAnchor(
+                anchor = moreAnchor,
+                cornerRadius = GlassTopAppBarDefaults.ButtonSize / 2,
+                floating = true,
+            ),
+        ) {
+            Icon(
+                imageVector = MiuixIcons.Glass.More,
+                modifier = Modifier
+                    .size(28.dp)
+                    .glassPopupAnchorContent(moreAnchor),
+                tint = MiuixTheme.colorScheme.onSurface,
+                contentDescription = stringResource(R.string.action_more),
+            )
+        }
     }
 
     if (isCurrentRoute) {
@@ -426,12 +554,21 @@ private fun TopBarOverflowMenu(
                 anchor = moreAnchor,
                 backdrop = overlayBackdrop,
                 anchorContent = {
-                    Icon(
-                        imageVector = MiuixIcons.Glass.More,
-                        contentDescription = null,
-                        modifier = Modifier.size(28.dp),
-                        tint = MiuixTheme.colorScheme.onSurface,
-                    )
+                    if (wechatPalette != null) {
+                        Icon(
+                            imageVector = WeChatMoreIcon,
+                            contentDescription = null,
+                            modifier = Modifier.size(WeChatMetrics.TopBarIconDp.dp),
+                            tint = wechatPalette.iconTint,
+                        )
+                    } else {
+                        Icon(
+                            imageVector = MiuixIcons.Glass.More,
+                            contentDescription = null,
+                            modifier = Modifier.size(28.dp),
+                            tint = MiuixTheme.colorScheme.onSurface,
+                        )
+                    }
                 },
             ) {
                 GlassPopupItem(

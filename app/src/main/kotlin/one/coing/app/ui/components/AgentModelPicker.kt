@@ -7,7 +7,9 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.border
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -107,6 +109,7 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
  * - 对话进行中：上行会话标题（过长滚动显示），下行紧凑模型副标题，整块可点切换模型
  * - 角色对话：左侧头像直达角色详情，右侧双行展示会话标题（无标题时回落角色名）与当前模型
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun AgentTopBarChatHeader(
     conversationTitle: String?,
@@ -116,6 +119,10 @@ internal fun AgentTopBarChatHeader(
     onModelSelected: (String) -> Unit,
     onOpenCharacter: () -> Unit,
     modifier: Modifier = Modifier,
+    // 微信模式：中间只显示角色名 17sp，不显示头像/会话标题/模型名；
+    // 点按进角色详情，长按标题切换模型（入口不丢、默认不露出）。
+    wechatNameOnly: Boolean = false,
+    wechatTextColor: Color? = null,
 ) {
     var showPopup by remember { mutableStateOf(false) }
     var showSheet by remember { mutableStateOf(false) }
@@ -157,6 +164,29 @@ internal fun AgentTopBarChatHeader(
 
     Box(modifier = modifier) {
         when {
+            wechatNameOnly && character != null -> {
+                Text(
+                    text = one.coing.app.ui.components.chat.weChatTopBarTitle(
+                        character.characterName,
+                        conversationTitle,
+                    ),
+                    fontSize = 17.sp,
+                    lineHeight = 24.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = wechatTextColor ?: MiuixTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    modifier = Modifier
+                        .glassPopupAnchor(anchor = popupAnchor, cornerRadius = 6.dp)
+                        .combinedClickable(
+                            interactionSource = interactionSource,
+                            indication = null,
+                            onClick = onOpenCharacter,
+                            onLongClick = triggerModelPicker,
+                        )
+                        .semantics { contentDescription = switchModelDescription }
+                        .padding(horizontal = 8.dp, vertical = 2.dp),
+                )
+            }
             character != null -> {
                 val avatarInteractionSource = remember { MutableInteractionSource() }
                 val avatarBorderColor = if (isDark) {
@@ -372,6 +402,17 @@ internal fun AgentTopBarChatHeader(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 anchorContent = {
                     when {
+                        wechatNameOnly && character != null -> {
+                            Text(
+                                text = character.characterName,
+                                fontSize = 17.sp,
+                                lineHeight = 24.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = wechatTextColor ?: MiuixTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                            )
+                        }
                         character != null -> {
                             val headerTitle = conversationTitle?.takeIf(String::isNotBlank) ?: character.characterName
                             Column(modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp)) {

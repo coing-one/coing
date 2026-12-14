@@ -1,5 +1,6 @@
 package one.coing.app.ui.components.chat
 
+import android.os.SystemClock
 import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -11,6 +12,8 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -102,12 +105,17 @@ internal fun GeneratedImageMessageCard(
     modifier: Modifier = Modifier,
 ) {
     val payload = remember(message.command) { GeneratedImageActivityPayload.decode(message.command) }
-    val horizontalPad = if (assistantOverlay) 14.dp else 20.dp
+    val wechat = LocalWeChatChat.current?.takeUnless { assistantOverlay }
+    val horizontalPad = when {
+        wechat != null -> 0.dp
+        assistantOverlay -> 14.dp
+        else -> 20.dp
+    }
 
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = horizontalPad, vertical = 6.dp),
+            .padding(horizontal = horizontalPad, vertical = if (wechat != null) 0.dp else 6.dp),
     ) {
         when (message.status) {
             ToolActivityStatusUi.Running -> {
@@ -181,14 +189,26 @@ private fun GeneratingPlaceholderCard(
     val accent = MiuixTheme.colorScheme.primary
     val titleColor = MiuixTheme.colorScheme.onSurface
     val summaryColor = MiuixTheme.colorScheme.onSurfaceVariantSummary
-    val maxCardWidth = if (assistantOverlay) 260.dp else 300.dp
+    val wechat = LocalWeChatChat.current?.takeUnless { assistantOverlay }
+    val maxCardWidth = when {
+        wechat != null -> 1000.dp
+        assistantOverlay -> 260.dp
+        else -> 300.dp
+    }
 
     Column(
         modifier = Modifier
             .widthIn(max = maxCardWidth)
             .fillMaxWidth()
-            .squircleSurface(color = surfaceBg, cornerRadius = 18.dp)
-            .squircleBorder(0.75.dp, accent.copy(alpha = 0.16f), 18.dp),
+            .then(
+                if (wechat != null) {
+                    Modifier.clip(RoundedCornerShape(4.dp))
+                        .background(wechat.palette.otherBubble)
+                } else {
+                    Modifier.squircleSurface(color = surfaceBg, cornerRadius = 18.dp)
+                        .squircleBorder(0.75.dp, accent.copy(alpha = 0.16f), 18.dp)
+                },
+            ),
     ) {
         Box(
             modifier = Modifier
@@ -285,7 +305,13 @@ private fun GeneratedImagesGalleryCard(
     val titleColor = MiuixTheme.colorScheme.onSurface
     val summaryColor = MiuixTheme.colorScheme.onSurfaceVariantSummary
     val borderColor = MiuixTheme.colorScheme.outline.copy(alpha = 0.14f)
-    val maxWidth = if (assistantOverlay) 276.dp else 324.dp
+    val wechat = LocalWeChatChat.current?.takeUnless { assistantOverlay }
+    val revealState = LocalWeChatActionReveal.current
+    val maxWidth = when {
+        wechat != null -> 1000.dp
+        assistantOverlay -> 276.dp
+        else -> 324.dp
+    }
 
     val openPreviewAt: (Int) -> Unit = { idx ->
         previewer?.open(
@@ -293,7 +319,7 @@ private fun GeneratedImagesGalleryCard(
             initialIndex = idx,
             groupKey = messageId,
             sourceBoundsProvider = { page -> imageBounds[page] },
-            sourceCornerRadius = 16.dp,
+            sourceCornerRadius = if (wechat != null) 4.dp else 16.dp,
             onEditImage = onEditImage?.let { editCb ->
                 { path -> editCb(toAttachableUri(path)) }
             },
@@ -359,7 +385,8 @@ private fun GeneratedImagesGalleryCard(
         }
 
         // 图片下方轻巧操作栏（单图或多图首图快捷保存/分享/继续编辑 + 提示词折叠）
-        if (!assistantOverlay) {
+        // 微信模式默认隐藏，长按图片后随操作行一起显示 3 秒。
+        if (!assistantOverlay && (wechat == null || revealState?.revealedMessageId == messageId)) {
             val firstPath = payload.images.first().filePath
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -501,6 +528,7 @@ private fun GeneratedImagesGalleryCard(
     }
 }
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun GeneratedImageTile(
     filePath: String,
@@ -513,6 +541,8 @@ private fun GeneratedImageTile(
     onBoundsChanged: (Rect) -> Unit,
     onClick: () -> Unit,
 ) {
+    val wechatTile = LocalWeChatChat.current
+    val revealState = LocalWeChatActionReveal.current
     val bitmap = rememberChatImageBitmap(source = filePath, maxDimensionPx = 1600)
     val fileMissing = remember(filePath, bitmap) { bitmap == null && !File(filePath.removePrefix("file://")).isFile }
 
@@ -524,9 +554,30 @@ private fun GeneratedImageTile(
             .graphicsLayer {
                 alpha = if (previewer?.isPresenting(groupKey, index) == true) 0f else 1f
             }
-            .squircleSurface(color = surfaceBg, cornerRadius = 16.dp)
-            .squircleBorder(0.75.dp, borderColor, 16.dp)
-            .clickable(enabled = bitmap != null && previewer != null, onClick = onClick),
+            .then(
+                if (LocalWeChatChat.current != null) {
+                    Modifier.clip(RoundedCornerShape(4.dp))
+                } else {
+                    Modifier.squircleSurface(color = surfaceBg, cornerRadius = 16.dp)
+                        .squircleBorder(0.75.dp, borderColor, 16.dp)
+                },
+            )
+            .then(
+                if (wechatTile != null) {
+                    Modifier.combinedClickable(
+                        interactionSource = androidx.compose.runtime.remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = { if (bitmap != null && previewer != null) onClick() },
+                        onLongClick = {
+                            (groupKey as? String)?.let {
+                                revealState?.reveal(it, SystemClock.elapsedRealtime())
+                            }
+                        },
+                    )
+                } else {
+                    Modifier.clickable(enabled = bitmap != null && previewer != null, onClick = onClick)
+                },
+            ),
         contentAlignment = Alignment.Center,
     ) {
         when {
@@ -617,11 +668,12 @@ private fun GeneratedImageStatusNotice(
     val titleColor = MiuixTheme.colorScheme.onSurface
     val summaryColor = MiuixTheme.colorScheme.onSurfaceVariantSummary
 
+    val wechat = LocalWeChatChat.current
     Row(
         modifier = Modifier
-            .widthIn(max = 324.dp)
+            .widthIn(max = if (wechat != null) 1000.dp else 324.dp)
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(if (wechat != null) 4.dp else 14.dp))
             .background(bg)
             .padding(horizontal = 13.dp, vertical = 11.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),

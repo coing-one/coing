@@ -82,6 +82,7 @@ import top.yukonga.miuix.kmp.glass.glassPopupAnchor
 import top.yukonga.miuix.kmp.glass.glassPopupAnchorContent
 import top.yukonga.miuix.kmp.glass.rememberGlassPopupAnchor
 import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.glass.Tune
 import top.yukonga.miuix.kmp.icon.glass.Add
 import top.yukonga.miuix.kmp.icon.glass.Edit
 import top.yukonga.miuix.kmp.icon.glass.File
@@ -192,6 +193,10 @@ internal fun AgentAttachmentPickerButton(
     onAttachFolder: (String) -> Unit,
     onAttachFilePath: (String) -> Unit,
     modifier: Modifier = Modifier,
+    // 微信模式：加号用 fake-world 描边图标 32dp；思考强度/压缩上下文等
+    // 非微信入口收进这个加号面板（extraOptions），默认不露出。
+    wechatIconTint: androidx.compose.ui.graphics.Color? = null,
+    extraOptions: List<Pair<String, () -> Unit>> = emptyList(),
 ) {
     val context = LocalContext.current
     var showPopup by remember { mutableStateOf(false) }
@@ -259,8 +264,8 @@ internal fun AgentAttachmentPickerButton(
     Box(modifier = modifier) {
         IconButton(
             onClick = { showPopup = true },
-            minWidth = 34.dp,
-            minHeight = 34.dp,
+            minWidth = if (wechatIconTint != null) 32.dp else 34.dp,
+            minHeight = if (wechatIconTint != null) 32.dp else 34.dp,
             modifier = Modifier
                 .glassPopupAnchor(
                     anchor = popupAnchor,
@@ -273,12 +278,12 @@ internal fun AgentAttachmentPickerButton(
                 },
         ) {
             Icon(
-                imageVector = MiuixIcons.Glass.Add,
+                imageVector = if (wechatIconTint != null) WeChatPlusIcon else MiuixIcons.Glass.Add,
                 contentDescription = stringResource(R.string.ui_add_attachment_dba9e8),
                 modifier = Modifier
-                    .size(23.dp)
+                    .size(if (wechatIconTint != null) 32.dp else 23.dp)
                     .glassPopupAnchorContent(popupAnchor),
-                tint = MiuixTheme.colorScheme.onSurface.copy(alpha = 0.72f),
+                tint = wechatIconTint ?: MiuixTheme.colorScheme.onSurface.copy(alpha = 0.72f),
             )
         }
         val overlayBackdrop = currentGlassOverlayBackdrop() ?: glassBackdrop
@@ -301,10 +306,10 @@ internal fun AgentAttachmentPickerButton(
                 onMeasured = { measuredPopupHeightPx = it.height },
                 anchorContent = {
                     Icon(
-                        imageVector = MiuixIcons.Glass.Add,
+                        imageVector = if (wechatIconTint != null) WeChatPlusIcon else MiuixIcons.Glass.Add,
                         contentDescription = null,
-                        modifier = Modifier.size(23.dp),
-                        tint = MiuixTheme.colorScheme.onSurface.copy(alpha = 0.72f),
+                        modifier = Modifier.size(if (wechatIconTint != null) 32.dp else 23.dp),
+                        tint = wechatIconTint ?: MiuixTheme.colorScheme.onSurface.copy(alpha = 0.72f),
                     )
                 },
             ) {
@@ -315,6 +320,16 @@ internal fun AgentAttachmentPickerButton(
                         onClick = {
                             showPopup = false
                             onSelectOption(index)
+                        },
+                    )
+                }
+                extraOptions.forEach { (label, action) ->
+                    GlassPopupItem(
+                        text = label,
+                        icon = MiuixIcons.Glass.Tune,
+                        onClick = {
+                            showPopup = false
+                            action()
                         },
                     )
                 }

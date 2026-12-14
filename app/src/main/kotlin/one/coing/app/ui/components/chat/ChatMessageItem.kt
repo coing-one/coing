@@ -1,6 +1,7 @@
 package one.coing.app.ui.components.chat
 
 import android.graphics.BitmapFactory
+import android.os.SystemClock
 import android.util.Base64
 import android.util.LruCache
 import androidx.compose.animation.AnimatedVisibility
@@ -19,10 +20,12 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -286,6 +289,7 @@ internal fun ChatMessageItem(
     onSelectReplyCandidate: (String, Int) -> Unit = { _, _ -> },
     onEditGeneratedImage: ((String) -> Unit)? = null,
 ) {
+    val wechat = LocalWeChatChat.current?.takeUnless { assistantOverlay }
     when (message) {
         is UserMessageUi -> UserMessageBubble(
             message = message,
@@ -312,7 +316,12 @@ internal fun ChatMessageItem(
             onSelectCandidate = { onSelectReplyCandidate(message.id, it) },
             modifier = modifier,
         )
-        is SystemNoticeMessageUi -> if (message.code == SystemNoticeCode.ContextCompaction) {
+        is SystemNoticeMessageUi -> if (wechat != null) {
+            // 微信模式：压缩标记隐藏，其余系统通知做成微信式居中灰字，不带操作行。
+            if (message.code != SystemNoticeCode.ContextCompaction) {
+                WeChatSystemNotice(message = message, wechat = wechat, modifier = modifier)
+            }
+        } else if (message.code == SystemNoticeCode.ContextCompaction) {
             ContextCompactionMarker(message = message, modifier = modifier)
         } else {
             AgentMessageBlock(
@@ -348,20 +357,34 @@ internal fun ChatMessageItem(
                 modifier = modifier,
             )
         }
-        is ThinkingMessageUi -> ThinkingRow(
+        is ThinkingMessageUi -> if (wechat == null) ThinkingRow(
             message = message,
             retainedStreamingState = retainedStreamingState,
             modifier = modifier,
             compact = compact,
         )
-        is RunTraceMessageUi -> RunTraceRow(message = message, onClick = onRunTraceClick, modifier = modifier)
+        is RunTraceMessageUi -> if (wechat == null) {
+            RunTraceRow(message = message, onClick = onRunTraceClick, modifier = modifier)
+        }
         is ToolActivityMessageUi -> if (message.toolName == ImageGenToolCatalog.TOOL_NAME) {
-            GeneratedImageMessageCard(
-                message = message,
-                assistantOverlay = assistantOverlay,
-                onEditImage = onEditGeneratedImage,
-                modifier = modifier,
-            )
+            if (wechat != null) {
+                WeChatOtherRow(wechat = wechat, modifier = modifier) {
+                    GeneratedImageMessageCard(
+                        message = message,
+                        assistantOverlay = assistantOverlay,
+                        onEditImage = onEditGeneratedImage,
+                    )
+                }
+            } else {
+                GeneratedImageMessageCard(
+                    message = message,
+                    assistantOverlay = assistantOverlay,
+                    onEditImage = onEditGeneratedImage,
+                    modifier = modifier,
+                )
+            }
+        } else if (wechat != null) {
+            // 微信模式隐藏工具活动行
         } else {
             ToolActivityInline(
                 message = message,
@@ -371,18 +394,101 @@ internal fun ChatMessageItem(
                 compact = compact,
             )
         }
-        is MediaMessageUi -> MediaMessageCard(
-            message = message,
-            assistantOverlay = assistantOverlay,
-            modifier = modifier,
+        is MediaMessageUi -> if (wechat != null) {
+            WeChatOtherRow(wechat = wechat, modifier = modifier) {
+                MediaMessageCard(message = message, assistantOverlay = assistantOverlay)
+            }
+        } else {
+            MediaMessageCard(
+                message = message,
+                assistantOverlay = assistantOverlay,
+                modifier = modifier,
+            )
+        }
+        is InteractionMessageUi -> if (wechat != null) {
+            // 待答复的交互必须保留，做成对方气泡形态；已终态的隐藏。
+            if (message.status == one.coing.app.ui.model.InteractionStatus.Pending) {
+                WeChatOtherRow(wechat = wechat, modifier = modifier) {
+                    UserInteractionCard(message = message, assistantOverlay = assistantOverlay)
+                }
+            }
+        } else {
+            UserInteractionCard(
+                message = message,
+                assistantOverlay = assistantOverlay,
+                modifier = modifier,
+            )
+        }
+        is ToolSummaryMessageUi -> if (wechat == null) {
+            ToolSummaryInline(message = message, modifier = modifier, compact = compact)
+        }
+        is SuggestionChipsMessageUi -> if (wechat == null) {
+            SuggestionChipsRow(message = message, onSuggestionClick = onSuggestionClick, modifier = modifier)
+        }
+    }
+}
+
+/** 微信式居中系统提示（灰字小胶囊），对应真微信的系统消息。 */
+@Composable
+private fun WeChatSystemNotice(
+    message: SystemNoticeMessageUi,
+    wechat: WeChatChatUi,
+    modifier: Modifier = Modifier,
+) {
+    val text = buildString {
+        append(
+            stringResource(
+                when (message.code) {
+                    SystemNoticeCode.Stopped -> R.string.system_notice_stopped
+                    SystemNoticeCode.EmptyResult -> R.string.system_notice_empty_result
+                    SystemNoticeCode.ContextCompaction -> R.string.context_compaction
+                    SystemNoticeCode.ModelRetry -> R.string.system_notice_model_retry
+                    SystemNoticeCode.RuntimeFailed -> R.string.system_notice_runtime_failed
+                    SystemNoticeCode.Interrupted -> R.string.system_notice_interrupted
+                },
+            ),
         )
-        is InteractionMessageUi -> UserInteractionCard(
-            message = message,
-            assistantOverlay = assistantOverlay,
-            modifier = modifier,
+        message.detail?.takeIf(String::isNotBlank)?.let { append(" · ").append(it) }
+    }
+    Box(modifier = modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+        Text(
+            text = text,
+            fontSize = 12.sp,
+            color = Color.White,
+            modifier = Modifier
+                .clip(RoundedCornerShape(4.dp))
+                .background(Color(0xFFC8C8C8).copy(alpha = if (wechat.palette.dark) 0.35f else 0.9f))
+                .padding(horizontal = 8.dp, vertical = 3.dp),
         )
-        is ToolSummaryMessageUi -> ToolSummaryInline(message = message, modifier = modifier, compact = compact)
-        is SuggestionChipsMessageUi -> SuggestionChipsRow(message = message, onSuggestionClick = onSuggestionClick, modifier = modifier)
+    }
+}
+
+/**
+ * 微信对方消息行：行容器最大宽为列表内容宽 85%，头像 40dp 圆角 4dp，
+ * 头像与内容间距 12dp，内容最大宽为行宽 85%（fake-world CommonBlock）。
+ */
+@Composable
+internal fun WeChatOtherRow(
+    wechat: WeChatChatUi,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
+    BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
+        val rowMax = weChatRowMaxWidthDp(maxWidth.value).dp
+        val bubbleMax = weChatBubbleMaxWidthDp(maxWidth.value).dp
+        Row(
+            modifier = Modifier.widthIn(max = rowMax),
+            verticalAlignment = Alignment.Top,
+        ) {
+            CharacterAvatar(
+                name = wechat.characterName,
+                avatarPath = wechat.avatarPath,
+                size = WeChatMetrics.AvatarSizeDp.dp,
+                shape = RoundedCornerShape(WeChatMetrics.AvatarCornerDp.dp),
+            )
+            Spacer(modifier = Modifier.width(WeChatMetrics.AvatarBubbleGapDp.dp))
+            Box(modifier = Modifier.widthIn(max = bubbleMax)) { content() }
+        }
     }
 }
 
@@ -423,6 +529,22 @@ private fun UserMessageBubble(
     val imagePreviewer = LocalChatImagePreviewer.current
     val hasTextBubble = visiblePrompt.references.isNotEmpty() || visiblePrompt.request.isNotBlank()
     val canCopy = message.content.isNotBlank()
+    if (wechat != null) {
+        WeChatUserMessage(
+            message = message,
+            wechat = wechat,
+            request = visiblePrompt.request,
+            references = visiblePrompt.references,
+            hasTextBubble = hasTextBubble,
+            canCopy = canCopy,
+            actionsEnabled = actionsEnabled,
+            isEditing = isEditing,
+            onEdit = onEdit,
+            onDelete = onDelete,
+            modifier = modifier,
+        )
+        return
+    }
     val bubbleContent: @Composable () -> Unit = {
         if (visiblePrompt.references.isNotEmpty()) {
             SentFileReferenceFlow(
@@ -608,6 +730,174 @@ private fun UserMessageBubble(
     }
 }
 
+/**
+ * 微信自己消息：行最大宽 85% 右对齐，气泡最大宽行宽 85%、圆角 4dp、内边距 10dp、
+ * 正文 16sp；操作行默认隐藏，长按气泡才显示（3 秒自动收起，由聊天页统一计时）。
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun WeChatUserMessage(
+    message: UserMessageUi,
+    wechat: WeChatChatUi,
+    request: String,
+    references: List<one.coing.app.agent.model.AgentFileReference>,
+    hasTextBubble: Boolean,
+    canCopy: Boolean,
+    actionsEnabled: Boolean,
+    isEditing: Boolean,
+    onEdit: () -> Unit,
+    onDelete: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    @Suppress("DEPRECATION")
+    val clipboardManager = LocalClipboardManager.current
+    val haptic = LocalHapticFeedback.current
+    val revealState = LocalWeChatActionReveal.current
+    val revealed = revealState?.revealedMessageId == message.id
+    val imagePreviewer = LocalChatImagePreviewer.current
+    val bubbleColor = wechat.palette.selfBubble
+    val bubbleShape = RoundedCornerShape(WeChatMetrics.BubbleCornerDp.dp)
+
+    BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
+        val rowMax = weChatRowMaxWidthDp(maxWidth.value).dp
+        val bubbleMax = weChatBubbleMaxWidthDp(maxWidth.value).dp
+        Row(
+            modifier = Modifier
+                .widthIn(max = rowMax)
+                .align(Alignment.CenterEnd),
+            verticalAlignment = Alignment.Top,
+        ) {
+            Column(
+                horizontalAlignment = Alignment.End,
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier.widthIn(max = bubbleMax),
+            ) {
+                if (message.images.isNotEmpty()) {
+                    UserMessageImages(
+                        messageId = message.id,
+                        images = message.images,
+                        assistantOverlay = false,
+                        highlightBorder = isEditing && !hasTextBubble,
+                        highlightColor = MiuixTheme.colorScheme.primary,
+                        previewer = imagePreviewer,
+                        wechat = true,
+                    )
+                }
+                if (hasTextBubble) {
+                    Box {
+                        Column(
+                            modifier = Modifier
+                                .widthIn(max = bubbleMax)
+                                .clip(bubbleShape)
+                                .background(color = bubbleColor, shape = bubbleShape)
+                                .combinedClickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = null,
+                                    enabled = actionsEnabled,
+                                    onClick = {},
+                                    onLongClick = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        revealState?.reveal(message.id, SystemClock.elapsedRealtime())
+                                    },
+                                )
+                                .padding(WeChatMetrics.BubblePaddingDp.dp),
+                        ) {
+                            if (references.isNotEmpty()) {
+                                SentFileReferenceFlow(
+                                    references = references,
+                                    modifier = Modifier.padding(
+                                        bottom = if (request.isNotBlank()) 8.dp else 0.dp,
+                                    ),
+                                )
+                            }
+                            if (request.isNotBlank()) {
+                                Text(
+                                    text = request,
+                                    fontSize = WeChatMetrics.BubbleTextSp.sp,
+                                    lineHeight = 24.sp,
+                                    color = wechat.palette.text,
+                                )
+                            }
+                        }
+                        WeChatBubbleTail(
+                            color = bubbleColor,
+                            isSelf = true,
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .offset(x = 2.dp),
+                        )
+                    }
+                }
+                if (revealed && actionsEnabled) {
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(Color(0xFF4C4C4C))
+                            .padding(horizontal = 4.dp, vertical = 2.dp),
+                        horizontalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        if (canCopy) {
+                            WeChatActionItem(
+                                icon = Icons.Rounded.ContentCopy,
+                                label = stringResource(R.string.ui_copy_4edd1d),
+                                onClick = {
+                                    @Suppress("DEPRECATION")
+                                    clipboardManager.setText(AnnotatedString(message.content))
+                                    haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                                    revealState?.hide()
+                                },
+                            )
+                        }
+                        WeChatActionItem(
+                            icon = Icons.Rounded.Edit,
+                            label = stringResource(R.string.ui_edit_a7f814),
+                            onClick = {
+                                revealState?.hide()
+                                onEdit()
+                            },
+                        )
+                        WeChatActionItem(
+                            icon = Icons.Rounded.Delete,
+                            label = stringResource(R.string.ui_delete_3755f5),
+                            onClick = {
+                                revealState?.hide()
+                                onDelete()
+                            },
+                        )
+                    }
+                }
+            }
+            Spacer(modifier = Modifier.width(WeChatMetrics.AvatarBubbleGapDp.dp))
+            CharacterAvatar(
+                name = wechat.userName,
+                avatarPath = null,
+                size = WeChatMetrics.AvatarSizeDp.dp,
+                shape = RoundedCornerShape(WeChatMetrics.AvatarCornerDp.dp),
+            )
+        }
+    }
+}
+
+/** 微信长按操作项：深灰底白图标白字，贴近真微信长按菜单。 */
+@Composable
+private fun WeChatActionItem(icon: ImageVector, label: String, onClick: () -> Unit) {
+    Column(
+        modifier = Modifier
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 5.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(3.dp),
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            modifier = Modifier.size(16.dp),
+            tint = Color.White,
+        )
+        Text(text = label, fontSize = 11.sp, color = Color.White)
+    }
+}
+
 /** 单行时左侧呈完整半胶囊弧度，右下角保留利落的 4dp 对话收角。 */
 private val UserBubbleShape = RoundedCornerShape(
     topStart = 22.dp,
@@ -635,12 +925,14 @@ private fun UserMessageImages(
     highlightBorder: Boolean,
     highlightColor: Color,
     previewer: ChatImagePreviewer?,
+    wechat: Boolean = false,
 ) {
     val outlineColor = MiuixTheme.colorScheme.outline.copy(alpha = 0.55f)
     val borderWidth = if (highlightBorder) 1.dp else 0.5.dp
     val borderColor = if (highlightBorder) highlightColor else outlineColor
     val single = images.size == 1
     val cornerRadius = when {
+        wechat -> 4.dp
         assistantOverlay -> 10.dp
         single -> 16.dp
         else -> 14.dp
@@ -669,6 +961,7 @@ private fun UserMessageImages(
             height = cardH,
             cornerRadius = cornerRadius,
             assistantOverlay = assistantOverlay,
+            wechat = wechat,
             borderWidth = borderWidth,
             borderColor = borderColor,
             isHiddenInViewer = { previewer?.isPresenting(messageId, 0) == true },
@@ -703,7 +996,7 @@ private fun UserMessageImages(
     }
     val rowModifier = if (images.size > 2) {
         Modifier
-            .widthIn(max = if (assistantOverlay) 248.dp else 316.dp)
+            .widthIn(max = when { wechat -> Dp.Infinity; assistantOverlay -> 248.dp; else -> 316.dp })
             .horizontalScroll(rememberScrollState())
     } else {
         Modifier
@@ -720,6 +1013,7 @@ private fun UserMessageImages(
                 height = cardH,
                 cornerRadius = cornerRadius,
                 assistantOverlay = assistantOverlay,
+                wechat = wechat,
                 borderWidth = borderWidth,
                 borderColor = borderColor,
                 isHiddenInViewer = { previewer?.isPresenting(messageId, index) == true },
@@ -747,6 +1041,7 @@ private fun UserMessageImageCard(
     height: Dp,
     cornerRadius: Dp,
     assistantOverlay: Boolean,
+    wechat: Boolean = false,
     borderWidth: Dp,
     borderColor: Color,
     isHiddenInViewer: () -> Boolean,
@@ -764,7 +1059,10 @@ private fun UserMessageImageCard(
                 alpha = if (isHiddenInViewer()) 0f else 1f
             }
             .then(
-                if (assistantOverlay) {
+                if (wechat) {
+                    // 微信图片消息：无卡片边框，圆角 4dp
+                    Modifier.clip(RoundedCornerShape(cornerRadius))
+                } else if (assistantOverlay) {
                     val shape = RoundedCornerShape(cornerRadius)
                     Modifier
                         .clip(shape)
@@ -787,7 +1085,7 @@ private fun UserMessageImageCard(
             contentScale = ContentScale.Crop,
             modifier = Modifier.matchParentSize(),
         )
-        if (!assistantOverlay) {
+        if (!assistantOverlay && !wechat) {
             // squircleBorder 在 onDrawBehind 中绘制，置于前景层才能叠在位图之上收边。
             Box(
                 modifier = Modifier
@@ -883,6 +1181,7 @@ private fun ContextCompactionMarker(
 
 // ── Agent 结果 ───────────────────────────────────────────────────────
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun AgentMessageBlock(
     message: AgentMessageUi,
@@ -905,6 +1204,8 @@ private fun AgentMessageBlock(
     val haptic = LocalHapticFeedback.current
     var copied by remember(message.id) { mutableStateOf(false) }
     val wechat = LocalWeChatChat.current?.takeUnless { assistantOverlay }
+    val revealState = LocalWeChatActionReveal.current
+    val actionsRevealed = wechat == null || revealState?.revealedMessageId == message.id
     val keepStreamingMarkdown = remember(message.id) { message.isStreaming }
     DisposableEffect(retainedStreamingState) {
         retainedStreamingState?.attachContent()
@@ -938,9 +1239,19 @@ private fun AgentMessageBlock(
     val bodyContent: @Composable () -> Unit = {
         when {
             message.content.isBlank() && message.isStreaming -> {
-                AITypingIndicator(
-                    modifier = Modifier.padding(top = 4.dp)
-                )
+                if (wechat != null) {
+                    // 微信式对方正在输入：气泡内省略号，不露思考行
+                    Text(
+                        text = "…",
+                        fontSize = WeChatMetrics.BubbleTextSp.sp,
+                        lineHeight = 24.sp,
+                        color = wechat.palette.secondaryText,
+                    )
+                } else {
+                    AITypingIndicator(
+                        modifier = Modifier.padding(top = 4.dp)
+                    )
+                }
             }
             streamingState != null && !revealComplete -> {
                 StreamingMarkdown(
@@ -953,32 +1264,50 @@ private fun AgentMessageBlock(
                 )
             }
             message.renderMarkdown -> {
-                SelectionContainer {
+                if (wechat != null) {
+                    // 微信模式长按气泡出操作行，不走文本选择（与真微信一致，复制在操作行）
                     StaticMarkdown(
                         content = message.content,
                         tone = MarkdownTone.Answer,
                         parsed = completedDocument,
-                        modifier = if (wechat != null) Modifier else Modifier.fillMaxWidth(),
                     )
+                } else {
+                    SelectionContainer {
+                        StaticMarkdown(
+                            content = message.content,
+                            tone = MarkdownTone.Answer,
+                            parsed = completedDocument,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
                 }
             }
             message.content.isNotBlank() -> {
-                SelectionContainer {
+                if (wechat != null) {
                     Text(
                         text = message.content,
-                        style = MiuixTheme.textStyles.body1.copy(
-                            lineHeight = 25.sp,
-                            lineHeightStyle = EditorialLineHeightStyle,
-                        ),
-                        color = wechat?.palette?.text ?: MiuixTheme.colorScheme.onSurface,
+                        fontSize = WeChatMetrics.BubbleTextSp.sp,
+                        lineHeight = 24.sp,
+                        color = wechat.palette.text,
                     )
+                } else {
+                    SelectionContainer {
+                        Text(
+                            text = message.content,
+                            style = MiuixTheme.textStyles.body1.copy(
+                                lineHeight = 25.sp,
+                                lineHeightStyle = EditorialLineHeightStyle,
+                            ),
+                            color = MiuixTheme.colorScheme.onSurface,
+                        )
+                    }
                 }
             }
         }
     }
     val footerContent: @Composable () -> Unit = {
         AnimatedVisibility(
-            visible = !message.isStreaming &&
+            visible = actionsRevealed && !message.isStreaming &&
                 message.sources.isNotEmpty() &&
                 revealComplete,
             enter = fadeIn(tween(160)) + expandVertically(tween(160), expandFrom = Alignment.Top),
@@ -993,7 +1322,7 @@ private fun AgentMessageBlock(
 
         // 回答显现完成后才出现操作行；淡入展开避免贴底滚动时整页突然跳动一行高度。
         AnimatedVisibility(
-            visible = showCopyAction &&
+            visible = actionsRevealed && showCopyAction &&
                 !message.isStreaming &&
                 message.content.isNotBlank() &&
                 revealComplete,
@@ -1098,37 +1427,56 @@ private fun AgentMessageBlock(
             footerContent()
         }
     } else {
-        Row(
-            modifier = modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.Top,
-        ) {
-            CharacterAvatar(
-                name = wechat.characterName,
-                avatarPath = wechat.avatarPath,
-                size = 40.dp,
-                shape = RoundedCornerShape(4.dp),
-            )
-            Spacer(modifier = Modifier.width(8.dp))
-            Column(modifier = Modifier.weight(1f, fill = false)) {
-                Box {
-                    Column(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(4.dp))
-                            .background(wechat.palette.otherBubble, RoundedCornerShape(4.dp))
-                            .padding(10.dp),
-                    ) {
-                        bodyContent()
+        BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
+            val rowMax = weChatRowMaxWidthDp(maxWidth.value).dp
+            val bubbleMax = weChatBubbleMaxWidthDp(maxWidth.value).dp
+            Row(
+                modifier = Modifier.widthIn(max = rowMax),
+                verticalAlignment = Alignment.Top,
+            ) {
+                CharacterAvatar(
+                    name = wechat.characterName,
+                    avatarPath = wechat.avatarPath,
+                    size = WeChatMetrics.AvatarSizeDp.dp,
+                    shape = RoundedCornerShape(WeChatMetrics.AvatarCornerDp.dp),
+                )
+                Spacer(modifier = Modifier.width(WeChatMetrics.AvatarBubbleGapDp.dp))
+                Column(modifier = Modifier.widthIn(max = bubbleMax)) {
+                    Box {
+                        Column(
+                            modifier = Modifier
+                                .widthIn(max = bubbleMax)
+                                .clip(RoundedCornerShape(WeChatMetrics.BubbleCornerDp.dp))
+                                .background(
+                                    wechat.palette.otherBubble,
+                                    RoundedCornerShape(WeChatMetrics.BubbleCornerDp.dp),
+                                )
+                                .combinedClickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = null,
+                                    onClick = {},
+                                    onLongClick = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        revealState?.reveal(
+                                            message.id,
+                                            SystemClock.elapsedRealtime(),
+                                        )
+                                    },
+                                )
+                                .padding(WeChatMetrics.BubblePaddingDp.dp),
+                        ) {
+                            bodyContent()
+                        }
+                        WeChatBubbleTail(
+                            color = wechat.palette.otherBubble,
+                            isSelf = false,
+                            modifier = Modifier
+                                .align(Alignment.TopStart)
+                                .offset(x = (-2).dp),
+                        )
                     }
-                    WeChatBubbleTail(
-                        color = wechat.palette.otherBubble,
-                        modifier = Modifier
-                            .align(Alignment.TopStart)
-                            .offset(x = (-4).dp),
-                    )
+                    footerContent()
                 }
-                footerContent()
             }
         }
     }

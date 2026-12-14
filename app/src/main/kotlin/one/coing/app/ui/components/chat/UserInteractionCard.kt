@@ -1,5 +1,6 @@
 package one.coing.app.ui.components.chat
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,6 +18,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -45,9 +48,18 @@ internal fun UserInteractionCard(
     assistantOverlay: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
-    val horizontalPad = if (assistantOverlay) 14.dp else 20.dp
-    val maxCardWidth = if (assistantOverlay) 280.dp else 340.dp
-    val surfaceBg = MiuixTheme.colorScheme.surfaceContainerHigh
+    val wechat = LocalWeChatChat.current?.takeUnless { assistantOverlay }
+    val horizontalPad = when {
+        wechat != null -> 0.dp
+        assistantOverlay -> 14.dp
+        else -> 20.dp
+    }
+    val maxCardWidth = when {
+        wechat != null -> 1000.dp
+        assistantOverlay -> 280.dp
+        else -> 340.dp
+    }
+    val surfaceBg = wechat?.palette?.otherBubble ?: MiuixTheme.colorScheme.surfaceContainerHigh
     val borderColor = MiuixTheme.colorScheme.primary.copy(alpha = 0.16f)
 
     // 本地即时反馈：应答提交成功后先行展示，投影层的终态更新随后覆盖为同一结果。
@@ -66,17 +78,27 @@ internal fun UserInteractionCard(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = horizontalPad, vertical = 6.dp),
+            .padding(horizontal = horizontalPad, vertical = if (wechat != null) 0.dp else 6.dp),
     ) {
         Column(
             modifier = Modifier
                 .widthIn(max = maxCardWidth)
-                .squircleSurface(color = surfaceBg, cornerRadius = 18.dp)
-                .squircleBorder(1.dp, borderColor, 18.dp)
-                .padding(horizontal = 14.dp, vertical = 12.dp),
+                .then(
+                    if (wechat != null) {
+                        // 微信模式：对方气泡形态，无卡片边框
+                        Modifier.clip(RoundedCornerShape(4.dp)).background(surfaceBg)
+                    } else {
+                        Modifier.squircleSurface(color = surfaceBg, cornerRadius = 18.dp)
+                            .squircleBorder(1.dp, borderColor, 18.dp)
+                    },
+                )
+                .padding(
+                    horizontal = if (wechat != null) 10.dp else 14.dp,
+                    vertical = if (wechat != null) 10.dp else 12.dp,
+                ),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (wechat == null) Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Icon(
                     imageVector = if (message.kind == InteractionKind.Approval) {
                         Icons.Rounded.FactCheck

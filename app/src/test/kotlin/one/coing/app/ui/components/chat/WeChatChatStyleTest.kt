@@ -44,6 +44,36 @@ class WeChatChatStyleTest {
     }
 
     @Test
+    fun bubbleWidthsFollowFakeWorldPercentages() {
+        // 列表内容宽 360dp：行最大 85%，气泡最大为行宽 85%，不再有 316dp 固定上限。
+        assertEquals(306f, weChatRowMaxWidthDp(360f), 0.01f)
+        assertEquals(260.1f, weChatBubbleMaxWidthDp(360f), 0.01f)
+        assertEquals(12f, WeChatMetrics.ListPaddingDp, 0f)
+        assertEquals(16f, WeChatMetrics.MessageSpacingDp, 0f)
+        assertEquals(40f, WeChatMetrics.AvatarSizeDp, 0f)
+        assertEquals(12f, WeChatMetrics.AvatarBubbleGapDp, 0f)
+        assertEquals(10f, WeChatMetrics.BubblePaddingDp, 0f)
+        assertEquals(16f, WeChatMetrics.BubbleTextSp, 0f)
+    }
+
+    @Test
+    fun actionRowVisibleOnlyWithinThreeSeconds() {
+        assertFalse(weChatActionsVisible(revealedAtMillis = null, nowMillis = 1_000))
+        assertTrue(weChatActionsVisible(revealedAtMillis = 1_000, nowMillis = 1_000))
+        assertTrue(weChatActionsVisible(revealedAtMillis = 1_000, nowMillis = 3_999))
+        assertFalse(weChatActionsVisible(revealedAtMillis = 1_000, nowMillis = 4_000))
+        assertFalse(weChatActionsVisible(revealedAtMillis = 1_000, nowMillis = 9_000))
+    }
+
+    @Test
+    fun topBarTitleShowsCharacterNameOnly() {
+        assertEquals("小满", weChatTopBarTitle("小满", "问候与闲聊邀约"))
+        assertEquals("小满", weChatTopBarTitle("小满", null))
+        assertEquals("", weChatTopBarTitle(null, "问候与闲聊邀约"))
+        assertEquals("", weChatTopBarTitle("", "问候与闲聊邀约"))
+    }
+
+    @Test
     fun backgroundDirectoryNameSanitizesCharacterId() {
         assertEquals("abc-123_X", WeChatBackgroundStore.directoryName("abc-123_X"))
         assertEquals("etc", WeChatBackgroundStore.directoryName("../etc"))

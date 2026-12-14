@@ -1,5 +1,6 @@
 package one.coing.app.ui.components.chat
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -26,8 +27,19 @@ internal fun AgentConversationLoadState(
     failed: Boolean,
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
+    // 微信模式加载态只有微信背景，不露转圈与文案；失败重试保留。
+    wechatPalette: WeChatPalette? = null,
 ) {
-    Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+    Box(
+        modifier = modifier.fillMaxSize().then(
+            if (wechatPalette != null) Modifier.background(wechatPalette.chatBackground)
+            else Modifier,
+        ),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (wechatPalette != null && (isLoading || !failed)) {
+            return@Box
+        }
         Column(
             modifier = Modifier.padding(24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,

@@ -1,5 +1,6 @@
 package one.coing.app.ui.components.chat
 
+import android.os.SystemClock
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
@@ -42,6 +43,7 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.DocumentScanner
@@ -95,6 +97,12 @@ import one.coing.app.ui.markdown.StreamingMarkdownStateCache
 import one.coing.app.ui.model.AgentChatMessageUi
 import one.coing.app.ui.model.AgentContextUsageUi
 import one.coing.app.ui.model.AgentMessageUi
+import one.coing.app.ui.model.InteractionMessageUi
+import one.coing.app.ui.model.InteractionStatus
+import one.coing.app.ui.model.RunTraceMessageUi
+import one.coing.app.ui.model.SuggestionChipsMessageUi
+import one.coing.app.ui.model.SystemNoticeCode
+import one.coing.app.ui.model.SystemNoticeMessageUi
 import one.coing.app.ui.model.AgentModelPickerUiState
 import one.coing.app.ui.model.ConversationHistoryLoadState
 import one.coing.app.ui.model.MessageEditUiState
@@ -400,6 +408,20 @@ private fun AgentChatScaffold(
     // 微信模式：聊天区背景色/背景图与长按空白区设置背景。长按只挂在背景层，
     // 消息气泡的长按菜单与文本选择在子层先消费手势，列表滚动是拖动、与长按不冲突。
     val wechat = LocalWeChatChat.current
+    // 操作行显隐统一状态：长按气泡显示，3 秒自动收起；滚动/新消息到达时收起不串扰。
+    val revealState = remember(wechat?.characterId) { WeChatActionRevealState() }
+    LaunchedEffect(revealState.revealSerial) {
+        if (revealState.revealSerial > 0) {
+            delay(WeChatMetrics.ActionRevealMillis)
+            revealState.hide()
+        }
+    }
+    LaunchedEffect(scrollState.isScrollInProgress) {
+        if (scrollState.isScrollInProgress) revealState.hide()
+    }
+    LaunchedEffect(visibleMessages.size, isStreaming) {
+        if (isStreaming) revealState.hide()
+    }
     val context = LocalContext.current
     val backgroundScope = rememberCoroutineScope()
     var backgroundVersion by remember(wechat?.characterId) { mutableIntStateOf(0) }
@@ -408,6 +430,17 @@ private fun AgentChatScaffold(
         wechat?.let { WeChatBackgroundStore.pathIfExists(context, it.characterId) }
     }
     val backgroundBitmap = backgroundPath?.let { rememberChatImageBitmap(it, maxDimensionPx = 1600) }
+    // 背景长按避让气泡长按：气泡长按会先记录时刻，背景菜单延迟打开并复查，
+    // 600ms 内有气泡长按则不弹背景菜单。上一轮长按挂在背景层被 LazyColumn
+    // 覆盖导致空白区不灵，这次挂到列表本身（见 AgentConversationMessages）。
+    val requestBackgroundMenu: () -> Unit = {
+        backgroundScope.launch {
+            delay(180)
+            if (SystemClock.elapsedRealtime() - revealState.lastBubbleLongPressAtMillis > 600) {
+                showBackgroundMenu = true
+            }
+        }
+    }
     val backgroundPicker = rememberLauncherForActivityResult(
         ActivityResultContracts.GetContent(),
     ) { uri ->
@@ -479,15 +512,23 @@ private fun AgentChatScaffold(
                     if (wechat != null) {
                         Modifier
                             .background(wechat.palette.chatBackground)
-                            .pointerInput(wechat.characterId) {
-                                detectTapGestures(onLongPress = { showBackgroundMenu = true })
-                            }
+                            .then(
+                                // 有消息时长按挂在 LazyColumn 上；空状态没有列表，挂在背景层。
+                                if (!hasMessages) {
+                                    Modifier.pointerInput(wechat.characterId) {
+                                        detectTapGestures(onLongPress = { requestBackgroundMenu() })
+                                    }
+                                } else {
+                                    Modifier
+                                },
+                            )
                     } else {
                         Modifier
                     },
                 )
                 .captureGlassBackdrop(chatBackdrop),
         ) {
+          CompositionLocalProvider(LocalWeChatActionReveal provides revealState) {
             if (wechat != null && backgroundBitmap != null) {
                 Image(
                     bitmap = backgroundBitmap,
@@ -496,7 +537,10 @@ private fun AgentChatScaffold(
                     modifier = Modifier.fillMaxSize(),
                 )
             }
-            if (!hasMessages) {
+            if (!hasMessages && wechat != null) {
+                // 微信空状态：只有微信背景（可长按设置），无头像/建议等非微信元素。
+                Box(modifier = Modifier.fillMaxSize())
+            } else if (!hasMessages) {
                 EmptyChatState(
                     showSuggestions = showEmptySuggestions,
                     onSuggestionClick = onSuggestionClick,
@@ -530,6 +574,7 @@ private fun AgentChatScaffold(
                     historyLoadState = historyLoadState,
                     onLoadEarlierMessages = onLoadEarlierMessages,
                     onHistoryViewportChanged = onHistoryViewportChanged,
+                    onBackgroundLongPress = if (wechat != null) requestBackgroundMenu else null,
                     modifier = Modifier.fillMaxSize(),
                 )
             }
@@ -563,6 +608,7 @@ private fun AgentChatScaffold(
                     }
                 }
             }
+          }
         }
     }
 }
@@ -595,8 +641,10 @@ internal fun AgentConversationMessages(
     historyLoadState: ConversationHistoryLoadState = ConversationHistoryLoadState.Idle,
     onLoadEarlierMessages: () -> Unit = {},
     onHistoryViewportChanged: (Boolean) -> Unit = {},
+    onBackgroundLongPress: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
+    val wechat = LocalWeChatChat.current?.takeUnless { assistantOverlay }
     // 上一版条目只作复用比对，不参与组合观察。
     val timelineCache = remember { TimelineEntriesCache() }
     val timelineEntries = remember(visibleMessages) {
@@ -637,8 +685,36 @@ internal fun AgentConversationMessages(
                 if (unused.isNotEmpty()) streamingMarkdownCache.discardUnused(streamingMessageIds)
             }
     }
+    // 微信模式隐藏工作过程/思考/工具/建议/运行记录/压缩标记/已终态交互，
+    // 只留用户与角色消息、媒体、待答复交互和系统提示，间距不被隐藏条目撑开。
+    val displayedEntries = remember(timelineEntries, wechat != null) {
+        if (wechat == null) {
+            timelineEntries
+        } else {
+            timelineEntries.filter { entry ->
+                when (entry) {
+                    is AgentTimelineEntry.WorkProcess -> false
+                    is AgentTimelineEntry.Message -> when (val m = entry.message) {
+                        is ThinkingMessageUi, is ToolSummaryMessageUi,
+                        is RunTraceMessageUi, is SuggestionChipsMessageUi -> false
+                        is SystemNoticeMessageUi ->
+                            m.code != SystemNoticeCode.ContextCompaction
+                        is InteractionMessageUi -> m.status == InteractionStatus.Pending
+                        is ToolActivityMessageUi ->
+                            m.toolName == ImageGenToolCatalog.TOOL_NAME
+                        else -> true
+                    }
+                }
+            }
+        }
+    }
+    val showWeChatTyping = wechat != null && isStreaming &&
+        (visibleMessages.lastOrNull() as? AgentMessageUi)?.let {
+            !(it.isStreaming && it.content.isNotBlank())
+        } != false
     val earlierMessagesItemCount = if (hasEarlierMessages) 1 else 0
-    val bottomItemIndex = timelineEntries.size + earlierMessagesItemCount
+    val bottomItemIndex = displayedEntries.size + earlierMessagesItemCount +
+        if (showWeChatTyping) 1 else 0
     val isUserDragging by scrollState.interactionSource.collectIsDraggedAsState()
     val isAtBottom by remember(scrollState) {
         derivedStateOf { !scrollState.canScrollForward }
@@ -871,22 +947,53 @@ internal fun AgentConversationMessages(
         Box(modifier = modifier.clipToBounds()) {
             LazyColumn(
                 state = scrollState,
-                verticalArrangement = Arrangement.Top,
+                // 微信：消息间距 16dp（fake-world space-y-4），底部哨兵前不加间距。
+                verticalArrangement = if (wechat != null) {
+                    Arrangement.spacedBy(WeChatMetrics.MessageSpacingDp.dp)
+                } else {
+                    Arrangement.Top
+                },
                 modifier = Modifier
                     .fillMaxSize()
+                    .then(
+                        if (wechat != null && onBackgroundLongPress != null) {
+                            // 长按空白区（消息间空白、列表下方空白、背景图区）设置聊天背景。
+                            // 挂在列表本身才能收到空白区手势；拖动滚动会取消长按，
+                            // 气泡长按由时刻避让（requestBackgroundMenu）区分。
+                            Modifier.pointerInput(wechat.characterId) {
+                                detectTapGestures(onLongPress = { onBackgroundLongPress() })
+                            }
+                        } else {
+                            Modifier
+                        },
+                    )
                     .captureGlassBackdrop(messagesBackdrop)
                     .scrollEndHaptic()
                     .nestedScroll(historyPaging.scrollConnection)
                     .overScrollVertical(),
-                contentPadding = PaddingValues(
-                    top = topInset + if (assistantOverlay) 8.dp else 10.dp,
-                    bottom = bottomInset + 14.dp,
-                ),
+                contentPadding = if (wechat != null) {
+                    // fake-world 列表 p-3：四周 12dp（顶部再叠顶栏 inset，底部叠输入栏 inset）
+                    PaddingValues(
+                        start = WeChatMetrics.ListPaddingDp.dp,
+                        end = WeChatMetrics.ListPaddingDp.dp,
+                        top = topInset + WeChatMetrics.ListPaddingDp.dp,
+                        // 哨兵前有 16dp 间距，底部内边距相应抵消，末条距输入栏约 12dp
+                        bottom = bottomInset + WeChatMetrics.ListPaddingDp.dp -
+                            WeChatMetrics.MessageSpacingDp.dp,
+                    )
+                } else {
+                    PaddingValues(
+                        top = topInset + if (assistantOverlay) 8.dp else 10.dp,
+                        bottom = bottomInset + 14.dp,
+                    )
+                },
                 overscrollEffect = null,
             ) {
                 if (hasEarlierMessages) {
                     item(key = ChatHistoryBoundaryKey) {
-                        AgentHistoryLoadStatus(
+                        if (wechat != null) {
+                            Spacer(modifier = Modifier.height(1.dp))
+                        } else AgentHistoryLoadStatus(
                             state = historyLoadState,
                             enabled = !isStreaming && editTargetMessageId == null,
                             onRetry = historyPaging.retry,
@@ -894,7 +1001,7 @@ internal fun AgentConversationMessages(
                     }
                 }
                 items(
-                    items = timelineEntries,
+                    items = displayedEntries,
                     key = { it.key },
                     contentType = { it.contentType() },
                 ) { entry ->
@@ -952,6 +1059,28 @@ internal fun AgentConversationMessages(
                         }
                     }
                 }
+                if (showWeChatTyping && wechat != null) {
+                    item(key = "wechat-typing") {
+                        WeChatOtherRow(wechat = wechat) {
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(WeChatMetrics.BubbleCornerDp.dp))
+                                    .background(
+                                        wechat.palette.otherBubble,
+                                        RoundedCornerShape(WeChatMetrics.BubbleCornerDp.dp),
+                                    )
+                                    .padding(WeChatMetrics.BubblePaddingDp.dp),
+                            ) {
+                                Text(
+                                    text = "…",
+                                    fontSize = WeChatMetrics.BubbleTextSp.sp,
+                                    lineHeight = 24.sp,
+                                    color = wechat.palette.secondaryText,
+                                )
+                            }
+                        }
+                    }
+                }
                 item(key = ChatBottomSentinelKey) {
                     Spacer(
                         modifier = Modifier
@@ -962,7 +1091,7 @@ internal fun AgentConversationMessages(
             }
 
             AnimatedVisibility(
-                visible = !keepBottomAnchored && !isAtBottom,
+                visible = wechat == null && !keepBottomAnchored && !isAtBottom,
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .padding(bottom = bottomInset + 8.dp),

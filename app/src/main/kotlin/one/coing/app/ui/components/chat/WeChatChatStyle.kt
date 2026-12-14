@@ -2,12 +2,10 @@ package one.coing.app.ui.components.chat
 
 import android.content.Context
 import android.net.Uri
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
@@ -17,8 +15,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.PathParser
+import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import java.io.File
@@ -33,9 +34,9 @@ import one.coing.app.ui.app.LocalAppearanceSettings
  * fake-world 无暗黑版，暗黑色值按微信暗黑模式自定：背景 #191919、对方气泡 #2C2C2C、
  * 自己气泡深绿 #2E7D4F（白字可读）、输入栏 #1F1F1F、输入框 #2C2C2C。
  *
- * 呈现规则（先定后写）：只有用户消息与角色正文进微信气泡；Markdown/代码块仍在气泡内
- * 按原渲染器排版，长内容气泡可撑到消息区可用宽；思考、工具卡、媒体、交互卡保持原卡片
- * 样式落在微信背景上，不硬塞进气泡，避免代码与卡片被气泡宽度压坏。
+ * 呈现规则：开启微信界面的会话全界面微信化——顶栏只显示角色名、气泡尺寸与
+ * fake-world 一致、操作行长按才显示 3 秒、思考/工具等非微信行隐藏、输入栏
+ * 隐藏深度思考等辅助入口（收进加号面板）、长按空白区设置聊天背景。
  */
 @Immutable
 internal data class WeChatPalette(
@@ -127,18 +128,30 @@ internal fun rememberWeChatUiEnabled(characterId: String?, snapshotEnabled: Bool
 }
 
 /**
- * 气泡小尾巴：fake-world 用旋转方块 + clip-path，Compose 里用 45° 旋转的方块近似，
- * 一半藏进气泡边缘、露出的尖角指向头像。调用方把它叠在气泡靠头像一侧的边缘上。
+ * 气泡小尾巴，对齐 fake-world CommonBlock 的 before 伪元素：28dp 方块、top 6dp、
+ * rotate-45、clip-path polygon(0% 50%, 50% 100%, 0% 100%)。把变换后的三角形
+ * 顶点直接算出来绘制：相对气泡左上角，三角形为 (8,6.6) (8,26.4) (-1.9,16.5)。
  */
 @Composable
-internal fun WeChatBubbleTail(color: Color, modifier: Modifier = Modifier) {
-    Box(
-        modifier = modifier
-            .offset(y = 14.dp)
-            .size(8.dp)
-            .rotate(45f)
-            .background(color, RoundedCornerShape(1.dp)),
-    )
+internal fun WeChatBubbleTail(
+    color: Color,
+    isSelf: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    Canvas(modifier = modifier.size(width = 10.dp, height = 28.dp)) {
+        val sx = size.width / 10f
+        val sy = size.height / 28f
+        // 画布原点对应气泡边缘内侧 8dp 处，尾巴尖朝外。
+        val baseX = if (isSelf) 8f * sx else 2f * sx
+        val tipX = if (isSelf) 9.9f * sx else 0.1f * sx
+        val path = Path().apply {
+            moveTo(baseX, 6.6f * sy)
+            lineTo(tipX, 16.5f * sy)
+            lineTo(baseX, 26.4f * sy)
+            close()
+        }
+        drawPath(path = path, color = color)
+    }
 }
 
 /**
@@ -193,3 +206,127 @@ internal object WeChatBackgroundStore {
         directory(context, characterId).listFiles()?.forEach { it.delete() }
     }
 }
+
+/** fake-world 会话页尺寸（Tailwind 值换算 dp），微信模式全界面共用。 */
+internal object WeChatMetrics {
+    const val ListPaddingDp = 12f
+    const val MessageSpacingDp = 16f
+    const val RowMaxWidthFraction = 0.85f
+    const val BubbleMaxWidthFraction = 0.85f
+    const val AvatarSizeDp = 40f
+    const val AvatarCornerDp = 4f
+    const val AvatarBubbleGapDp = 12f
+    const val BubbleCornerDp = 4f
+    const val BubblePaddingDp = 10f
+    const val BubbleTextSp = 16f
+    const val TopBarHorizontalPaddingDp = 16f
+    const val TopBarVerticalPaddingDp = 8f
+    const val TopBarIconDp = 20f
+    const val TopBarTitleSp = 17f
+    const val InputBarPaddingDp = 8f
+    const val InputBarGapDp = 8f
+    const val InputIconDp = 32f
+    const val InputFieldCornerDp = 6f
+    const val ActionRevealMillis = 3_000L
+}
+
+/** 行容器最大宽：列表内容宽的 85%。 */
+internal fun weChatRowMaxWidthDp(contentWidthDp: Float): Float =
+    contentWidthDp * WeChatMetrics.RowMaxWidthFraction
+
+/** 气泡最大宽：行宽的 85%（fake-world 气泡 max-w-[85%]，相对行容器）。 */
+internal fun weChatBubbleMaxWidthDp(contentWidthDp: Float): Float =
+    weChatRowMaxWidthDp(contentWidthDp) * WeChatMetrics.BubbleMaxWidthFraction
+
+/** 操作行是否仍在 3 秒显示窗内。 */
+internal fun weChatActionsVisible(revealedAtMillis: Long?, nowMillis: Long): Boolean =
+    revealedAtMillis != null && nowMillis - revealedAtMillis in 0 until WeChatMetrics.ActionRevealMillis
+
+/**
+ * 微信模式操作行显隐状态：长按气泡显示该条操作行，3 秒后自动收起；
+ * 长按另一条切换。由聊天页持有并向下透传，避免每条消息各自计时串扰。
+ */
+internal class WeChatActionRevealState {
+    var revealedMessageId by mutableStateOf<String?>(null)
+        private set
+    var revealSerial by mutableIntStateOf(0)
+        private set
+    /** 最近一次气泡长按时刻（elapsedRealtime），背景长按据此避让。 */
+    var lastBubbleLongPressAtMillis: Long = 0L
+        private set
+
+    fun reveal(messageId: String, nowMillis: Long) {
+        revealedMessageId = messageId
+        lastBubbleLongPressAtMillis = nowMillis
+        revealSerial += 1
+    }
+
+    fun hide() {
+        revealedMessageId = null
+    }
+}
+
+internal val LocalWeChatActionReveal = compositionLocalOf<WeChatActionRevealState?> { null }
+
+private fun weChatIcon(name: String, viewport: Float, pathData: String): ImageVector =
+    ImageVector.Builder(
+        name = name,
+        defaultWidth = viewport.dp,
+        defaultHeight = viewport.dp,
+        viewportWidth = viewport,
+        viewportHeight = viewport,
+    ).apply {
+        path(
+            fill = androidx.compose.ui.graphics.SolidColor(Color.Black),
+            pathFillType = androidx.compose.ui.graphics.PathFillType.EvenOdd,
+        ) {
+            addPathNodes(PathParser().parsePathString(pathData).toNodes())
+        }
+    }.build()
+
+// 以下图标路径直接取自 fake-world 的 SVG 资源（GPL-3.0，见 THIRD_PARTY_NOTICES）。
+internal val WeChatBackIcon: ImageVector by lazy {
+    weChatIcon(
+        "WeChatBack", 24f,
+        "M8.84317 12L15.9142 19.0711L14.5 20.4853L6.72185 12.7071C6.33132 12.3166 6.33132 11.6834 6.72185 11.2929L14.5 3.51471L15.9142 4.92892L8.84317 12Z",
+    )
+}
+
+internal val WeChatMoreIcon: ImageVector by lazy {
+    weChatIcon(
+        "WeChatMore", 24f,
+        "M7 12C7 13.1044 6.1044 14 5 14C3.8956 14 3 13.1044 3 12C3 10.8952 3.8956 10 5 10C6.1044 10 7 10.8952 7 12ZM12 10C13.1044 10 14 10.8952 14 12C14 13.1044 13.1044 14 12 14C10.8956 14 10 13.1044 10 12C10 10.8952 10.8956 10 12 10ZM21 12C21 10.8952 20.1044 10 19 10C17.8956 10 17 10.8952 17 12C17 13.1044 17.8956 14 19 14C20.1044 14 21 13.1044 21 12Z",
+    )
+}
+
+internal val WeChatVoiceIcon: ImageVector by lazy {
+    weChatIcon(
+        "WeChatVoice", 32f,
+        "M16 29.3333C8.63616 29.3333 2.66663 23.3638 2.66663 16C2.66663 8.63619 8.63616 2.66666 16 2.66666C23.3638 2.66666 29.3333 8.63619 29.3333 16C29.3333 23.3638 23.3638 29.3333 16 29.3333ZM16 27.7333C22.4801 27.7333 27.7333 22.4801 27.7333 16C27.7333 9.51985 22.4801 4.26666 16 4.26666C9.51982 4.26666 4.26663 9.51985 4.26663 16C4.26663 22.4801 9.51982 27.7333 16 27.7333ZM19.0666 16C19.0666 18.4388 18.1015 20.7207 16.4111 22.4111L17.5424 23.5425C19.4727 21.6122 20.6666 18.9455 20.6666 16C20.6666 13.0545 19.4727 10.3878 17.5424 8.45752L16.4111 9.58889C18.1015 11.2793 19.0666 13.5612 19.0666 16ZM13.7712 19.7712C14.766 18.7764 15.3333 17.4352 15.3333 16C15.3333 14.5648 14.766 13.2235 13.7712 12.2288L14.9026 11.0974C16.1573 12.3521 16.9333 14.0854 16.9333 16C16.9333 17.9146 16.1573 19.6479 14.9026 20.9026L13.7712 19.7712ZM13.2 16C13.2 16.8836 12.8418 17.6836 12.2627 18.2627L9.99996 16L12.2627 13.7372C12.8418 14.3163 13.2 15.1163 13.2 16Z",
+    )
+}
+
+internal val WeChatEmojiIcon: ImageVector by lazy {
+    weChatIcon(
+        "WeChatEmoji", 32f,
+        "M2.66669 16C2.66669 23.3638 8.63622 29.3333 16 29.3333C23.3638 29.3333 29.3334 23.3638 29.3334 16C29.3334 8.63619 23.3638 2.66666 16 2.66666C8.63622 2.66666 2.66669 8.63619 2.66669 16ZM27.7334 16C27.7334 22.4801 22.4802 27.7333 16 27.7333C9.51988 27.7333 4.26669 22.4801 4.26669 16C4.26669 9.51985 9.51988 4.26669 16 4.26669C22.4802 4.26669 27.7334 9.51985 27.7334 16ZM24 16.6667C24 21.0849 20.4183 24.6667 16 24.6667C11.5817 24.6667 8.00002 21.0849 8.00002 16.6667H24ZM22.1984 18.2667C21.4879 21.027 18.9822 23.0667 16 23.0667C13.0179 23.0667 10.5121 21.027 9.80165 18.2667H22.1984ZM11.3334 14C12.4379 14 13.3334 13.1046 13.3334 12C13.3334 10.8954 12.4379 9.99999 11.3334 9.99999C10.2288 9.33335 9.33335 10.8954 9.33335 12C9.33335 13.1046 10.2288 14 11.3334 14ZM22.6667 12C22.6667 13.1046 21.7713 14 20.6667 14C19.5621 14 18.6667 13.1046 18.6667 12C18.6667 10.8954 19.5621 9.99999 20.6667 9.99999C21.7713 9.99999 22.6667 10.8954 22.6667 12Z",
+    )
+}
+
+internal val WeChatPlusIcon: ImageVector by lazy {
+    weChatIcon(
+        "WeChatPlus", 32f,
+        "M2.66669 16C2.66669 23.3638 8.63622 29.3333 16 29.3333C23.3638 29.3334 29.3334 23.3638 29.3334 16C29.3334 8.63619 23.3638 2.66666 16 2.66666C8.63622 2.66669 2.66669 8.63619 2.66669 16ZM27.7334 16C27.7334 22.4801 22.4802 27.7333 16 27.7333C9.51988 27.7333 4.26669 22.4801 4.26669 16C4.26669 9.51985 9.51988 4.26669 16 4.26669C22.4802 4.26669 27.7334 9.51985 27.7334 16ZM22.6667 15.2V16.8H16.8V22.6667H15.2V16.8H9.33335V15.2H15.2V9.33332H16.8V15.2H22.6667Z",
+    )
+}
+
+internal val WeChatKeyboardIcon: ImageVector by lazy {
+    weChatIcon(
+        "WeChatKeyboard", 24f,
+        "M12 22C6.47715 22 2 17.5228 2 12C2 6.47715 6.47715 2 12 2C17.5228 2 22 6.47715 22 12C22 17.5228 17.5228 22 12 22ZM12 20.8C16.8601 20.8 20.8 16.8601 20.8 12C20.8 7.13989 16.8601 3.2 12 3.2C7.13989 3.2 3.2 7.13989 3.2 12C3.2 16.8601 7.13989 20.8 12 20.8ZM8.5 8H6.5V10H8.5V8ZM9.5 8H11.5V10H9.5V8ZM14.5 8H12.5V10H14.5V8ZM15.5 8H17.5V10H15.5V8ZM8.5 11H6.5V13H8.5V11ZM9.5 11H11.5V13H9.5V11ZM15 17V15H9V17H15ZM12.5 11H14.5V13H12.5V11ZM17.5 11H15.5V13H17.5V11Z",
+    )
+}
+
+/** 微信顶栏标题只显示联系人（角色）名字，不显示会话标题与模型名。 */
+internal fun weChatTopBarTitle(characterName: String?, conversationTitle: String?): String =
+    characterName?.takeIf { it.isNotBlank() } ?: ""

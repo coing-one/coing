@@ -46,23 +46,24 @@ internal fun AgentHomeScreen(
 ) {
     // key 内保持完整分支，避免提前返回遗留无法转换为 DEX 的编译器标记。
     key(chatConversationCompositionKey(conversationKey)) {
+        val roleplayUi = state.roleplayChatUi()
+        val wechatEnabled = rememberWeChatUiEnabled(
+            characterId = roleplayUi?.characterId,
+            snapshotEnabled = roleplayUi?.wechatUiEnabled == true,
+        )
+        val wechatPalette = rememberWeChatPalette()
         if (!state.isConversationLoaded) {
             AgentConversationLoadState(
                 isLoading = isLoadingConversation,
                 failed = conversationLoadFailed,
                 onRetry = { onAction(AgentHomeAction.RetryConversationLoad) },
                 modifier = modifier,
+                wechatPalette = if (roleplayUi != null && wechatEnabled) wechatPalette else null,
             )
         } else {
             val browser = remember(conversationKey) {
                 BrowserSessionRegistry.get(conversationKey ?: BrowserSessionRegistry.MANUAL_SESSION_KEY)
             }
-            val roleplayUi = state.roleplayChatUi()
-            val wechatEnabled = rememberWeChatUiEnabled(
-                characterId = roleplayUi?.characterId,
-                snapshotEnabled = roleplayUi?.wechatUiEnabled == true,
-            )
-            val wechatPalette = rememberWeChatPalette()
             val wechatUi = if (roleplayUi != null && wechatEnabled) {
                 WeChatChatUi(
                     characterId = roleplayUi.characterId,

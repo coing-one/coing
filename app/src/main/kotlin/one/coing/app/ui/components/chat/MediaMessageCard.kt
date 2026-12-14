@@ -3,6 +3,7 @@ package one.coing.app.ui.components.chat
 import android.net.Uri
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -26,6 +27,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -56,15 +58,24 @@ internal fun MediaMessageCard(
     assistantOverlay: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
-    val horizontalPad = if (assistantOverlay) 14.dp else 20.dp
-    val maxCardWidth = if (assistantOverlay) 260.dp else 300.dp
-    val surfaceBg = MiuixTheme.colorScheme.surfaceContainerHigh
+    val wechat = LocalWeChatChat.current?.takeUnless { assistantOverlay }
+    val horizontalPad = when {
+        wechat != null -> 0.dp
+        assistantOverlay -> 14.dp
+        else -> 20.dp
+    }
+    val maxCardWidth = when {
+        wechat != null -> 1000.dp
+        assistantOverlay -> 260.dp
+        else -> 300.dp
+    }
+    val surfaceBg = wechat?.palette?.otherBubble ?: MiuixTheme.colorScheme.surfaceContainerHigh
     val borderColor = MiuixTheme.colorScheme.primary.copy(alpha = 0.16f)
 
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = horizontalPad, vertical = 6.dp),
+            .padding(horizontal = horizontalPad, vertical = if (wechat != null) 0.dp else 6.dp),
     ) {
         when (message.kind) {
             MediaKind.Image -> MediaImageBubble(
@@ -91,6 +102,7 @@ private fun MediaImageBubble(
     surfaceBg: androidx.compose.ui.graphics.Color,
     borderColor: androidx.compose.ui.graphics.Color,
 ) {
+    val wechat = LocalWeChatChat.current
     val previewer = LocalChatImagePreviewer.current
     val bitmap = rememberChatImageBitmap(source = message.filePath, maxDimensionPx = 1600)
     val fileMissing = remember(message.filePath, bitmap) {
@@ -111,8 +123,14 @@ private fun MediaImageBubble(
             .widthIn(max = maxCardWidth)
             .fillMaxWidth()
             .aspectRatio(aspectRatio)
-            .squircleSurface(color = surfaceBg, cornerRadius = 18.dp)
-            .squircleBorder(0.75.dp, borderColor, 18.dp)
+            .then(
+                if (wechat != null) {
+                    Modifier.clip(RoundedCornerShape(4.dp)).background(surfaceBg)
+                } else {
+                    Modifier.squircleSurface(color = surfaceBg, cornerRadius = 18.dp)
+                        .squircleBorder(0.75.dp, borderColor, 18.dp)
+                },
+            )
             .clickable(enabled = bitmap != null && previewer != null) {
                 previewer?.open(images = listOf(message.filePath), groupKey = message.id)
             },
@@ -158,6 +176,7 @@ private fun VideoMediaBubble(
     surfaceBg: androidx.compose.ui.graphics.Color,
     borderColor: androidx.compose.ui.graphics.Color,
 ) {
+    val wechat = LocalWeChatChat.current
     val context = LocalContext.current
     var player by remember(message.id) { mutableStateOf<ExoPlayer?>(null) }
     DisposableEffect(message.id) {
@@ -183,8 +202,14 @@ private fun VideoMediaBubble(
             .widthIn(max = maxCardWidth)
             .fillMaxWidth()
             .aspectRatio(aspectRatio)
-            .squircleSurface(color = surfaceBg, cornerRadius = 18.dp)
-            .squircleBorder(0.75.dp, borderColor, 18.dp),
+            .then(
+                if (wechat != null) {
+                    Modifier.clip(RoundedCornerShape(4.dp)).background(surfaceBg)
+                } else {
+                    Modifier.squircleSurface(color = surfaceBg, cornerRadius = 18.dp)
+                        .squircleBorder(0.75.dp, borderColor, 18.dp)
+                },
+            ),
         contentAlignment = Alignment.Center,
     ) {
         val activePlayer = player
