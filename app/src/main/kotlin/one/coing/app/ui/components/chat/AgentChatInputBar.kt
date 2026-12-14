@@ -409,10 +409,10 @@ internal fun AgentChatInputBar(
         val inputField: @Composable (Modifier) -> Unit = { fieldModifier ->
             Box(
                 modifier = fieldModifier
-                    .defaultMinSize(minHeight = if (wechat != null) 32.dp else 36.dp)
+                    .defaultMinSize(minHeight = if (wechat != null) WeChatMetrics.InputFieldMinHeightDp.dp else 36.dp)
                     .padding(
-                        horizontal = if (wechat != null) 8.dp else 6.dp,
-                        vertical = if (wechat != null) 4.dp else 5.dp,
+                        horizontal = if (wechat != null) 12.dp else 6.dp,
+                        vertical = if (wechat != null) 8.dp else 5.dp,
                     ),
                 // 微信输入框单行时占位字与正文在框高内垂直居中；多行时框体长高，
                 // 内容仍居中排布与真微信一致。
@@ -555,13 +555,13 @@ internal fun AgentChatInputBar(
             } else if (wechat != null) {
                 // 语音识别在设置里关着时只留微信式语音图标占位，不绕过用户设置。
                 Box(
-                    modifier = Modifier.size(32.dp),
+                    modifier = Modifier.size(36.dp).padding(bottom = 2.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
                         imageVector = WeChatVoiceIcon,
                         contentDescription = stringResource(R.string.speech_dictation),
-                        modifier = Modifier.size(32.dp),
+                        modifier = Modifier.size(WeChatMetrics.InputIconDp.dp),
                         tint = wechat.palette.iconTint.copy(alpha = 0.35f),
                     )
                 }
@@ -634,7 +634,7 @@ internal fun AgentChatInputBar(
                             .clip(RoundedCornerShape(6.dp))
                             .background(wechat.palette.sendGreen)
                             .clickable(onClick = onStop)
-                            .padding(horizontal = 14.dp, vertical = 7.dp),
+                            .padding(horizontal = 14.dp, vertical = 9.dp),
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
@@ -661,7 +661,7 @@ internal fun AgentChatInputBar(
                                     null
                                 },
                             )
-                            .padding(horizontal = 14.dp, vertical = 7.dp),
+                            .padding(horizontal = 14.dp, vertical = 9.dp),
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
@@ -756,8 +756,8 @@ internal fun AgentChatInputBar(
         }
 
         if (wechat != null) {
-            // 微信输入栏（fake-world ConversationFooter）：背景 #F6F6F6、顶部发丝线、
-            // padding 8dp、元素间距 8dp、语音/表情/加号图标 32dp 描边。
+            // 微信输入栏（真微信截图量取）：背景 #F7F7F7、无顶部横线、左右边距 11dp、
+            // 上下 8dp、元素间距 10dp、语音/表情/加号带圈描边图标 28dp、输入框高 40dp 圆角 8dp。
             // 深度思考、上下文用量等辅助入口不露出，收进加号面板。
             Column(
                 modifier = Modifier
@@ -767,16 +767,13 @@ internal fun AgentChatInputBar(
                         inputContainerTopPx = coordinates.boundsInWindow().top
                     },
             ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(0.5.dp)
-                        .background(wechat.palette.divider),
-                )
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(WeChatMetrics.InputBarPaddingDp.dp),
+                        .padding(
+                            horizontal = WeChatMetrics.InputBarHorizontalPaddingDp.dp,
+                            vertical = WeChatMetrics.InputBarVerticalPaddingDp.dp,
+                        ),
                     verticalAlignment = Alignment.Bottom,
                 ) {
                     if (isEditingMessage) cancelEditButton() else speechButton()
@@ -793,13 +790,14 @@ internal fun AgentChatInputBar(
                             showEmojiPanel = !showEmojiPanel
                             if (showEmojiPanel) keyboard?.hide()
                         },
-                        minWidth = 32.dp,
-                        minHeight = 32.dp,
+                        minWidth = 36.dp,
+                        minHeight = 36.dp,
+                        modifier = Modifier.padding(bottom = 2.dp),
                     ) {
                         Icon(
                             imageVector = if (showEmojiPanel) WeChatKeyboardIcon else WeChatEmojiIcon,
                             contentDescription = stringResource(R.string.wechat_chat_emoji),
-                            modifier = Modifier.size(32.dp),
+                            modifier = Modifier.size(WeChatMetrics.InputIconDp.dp),
                             tint = wechat.palette.iconTint,
                         )
                     }

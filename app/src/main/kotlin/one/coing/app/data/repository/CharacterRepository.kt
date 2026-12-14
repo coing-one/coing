@@ -189,7 +189,8 @@ internal object CharacterRepository {
         )
         val persona = persona()
         return RoleplayBinding(profile.id, CharacterCardCodec.encodeJson(profile.card), profile.card.name,
-            profile.avatarPath, persona.name, persona.description)
+            profile.avatarPath, persona.name, persona.description,
+            userAvatarPath = PersonaAvatarStore.pathIfExists(appContext()))
     }
 
     internal fun avatarBytes(path: String?): ByteArray? {

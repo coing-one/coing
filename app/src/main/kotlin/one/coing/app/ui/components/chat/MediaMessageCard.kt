@@ -125,7 +125,7 @@ private fun MediaImageBubble(
             .aspectRatio(aspectRatio)
             .then(
                 if (wechat != null) {
-                    Modifier.clip(RoundedCornerShape(4.dp)).background(surfaceBg)
+                    Modifier.clip(RoundedCornerShape(WeChatMetrics.BubbleCornerDp.dp)).background(surfaceBg)
                 } else {
                     Modifier.squircleSurface(color = surfaceBg, cornerRadius = 18.dp)
                         .squircleBorder(0.75.dp, borderColor, 18.dp)
@@ -204,7 +204,7 @@ private fun VideoMediaBubble(
             .aspectRatio(aspectRatio)
             .then(
                 if (wechat != null) {
-                    Modifier.clip(RoundedCornerShape(4.dp)).background(surfaceBg)
+                    Modifier.clip(RoundedCornerShape(WeChatMetrics.BubbleCornerDp.dp)).background(surfaceBg)
                 } else {
                     Modifier.squircleSurface(color = surfaceBg, cornerRadius = 18.dp)
                         .squircleBorder(0.75.dp, borderColor, 18.dp)

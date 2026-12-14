@@ -205,6 +205,7 @@ internal fun AgentChatBody(
     onOpenBrowser: () -> Unit,
     hasEarlierMessages: Boolean = false,
     messageStartIndex: Int = 0,
+    conversationCreatedAtMillis: Long = 0L,
     historyLoadState: ConversationHistoryLoadState = ConversationHistoryLoadState.Idle,
     onLoadEarlierMessages: () -> Unit = {},
     onHistoryViewportChanged: (Boolean) -> Unit = {},
@@ -333,6 +334,7 @@ internal fun AgentChatBody(
             onRunTraceClick = onRunTraceClick,
             onOpenBrowser = onOpenBrowser,
             currentBrowserMessageId = currentBrowserMessageId,
+            conversationCreatedAtMillis = conversationCreatedAtMillis,
             hasEarlierMessages = hasEarlierMessages,
             messageStartIndex = messageStartIndex,
             historyLoadState = historyLoadState,
@@ -396,6 +398,7 @@ private fun AgentChatScaffold(
     onRunTraceClick: () -> Unit,
     onOpenBrowser: () -> Unit,
     currentBrowserMessageId: String?,
+    conversationCreatedAtMillis: Long,
     hasEarlierMessages: Boolean,
     messageStartIndex: Int,
     historyLoadState: ConversationHistoryLoadState,
@@ -569,6 +572,7 @@ private fun AgentChatScaffold(
                     messageActionsEnabled = !isStreaming && !isCompacting && messageEdit == null,
                     editTargetMessageId = messageEdit?.targetMessageId,
                     currentBrowserMessageId = currentBrowserMessageId,
+                    conversationCreatedAtMillis = conversationCreatedAtMillis,
                     hasEarlierMessages = hasEarlierMessages,
                     messageStartIndex = messageStartIndex,
                     historyLoadState = historyLoadState,
@@ -636,6 +640,7 @@ internal fun AgentConversationMessages(
     messageActionsEnabled: Boolean = false,
     editTargetMessageId: String? = null,
     currentBrowserMessageId: String? = null,
+    conversationCreatedAtMillis: Long = 0L,
     hasEarlierMessages: Boolean = false,
     messageStartIndex: Int = 0,
     historyLoadState: ConversationHistoryLoadState = ConversationHistoryLoadState.Idle,
@@ -706,6 +711,22 @@ internal fun AgentConversationMessages(
                     }
                 }
             }
+        }
+    }
+    // 微信时间戳：间隔 ≥30 分钟或首条显示，基于实际展示条目计算，
+    // 隐藏的思考/工具条目不占基准；流式中时间戳不随内容更新跳动（时间在创建时定格）。
+    val weChatTimestamps = remember(displayedEntries, wechat != null, conversationCreatedAtMillis, hasEarlierMessages) {
+        if (wechat == null) {
+            emptyMap()
+        } else {
+            weChatTimestampLabels(
+                messages = displayedEntries.mapNotNull { entry ->
+                    (entry as? AgentTimelineEntry.Message)?.message?.let { it.id to it.createdAtMillis }
+                },
+                // 有更早历史未加载时，窗口首条不是会话首条，不用会话创建时间兜底。
+                conversationCreatedAtMillis = if (hasEarlierMessages) 0L else conversationCreatedAtMillis,
+                nowMillis = System.currentTimeMillis(),
+            )
         }
     }
     val showWeChatTyping = wechat != null && isStreaming &&
@@ -947,7 +968,7 @@ internal fun AgentConversationMessages(
         Box(modifier = modifier.clipToBounds()) {
             LazyColumn(
                 state = scrollState,
-                // 微信：消息间距 16dp（fake-world space-y-4），底部哨兵前不加间距。
+                // 微信：消息间距 12dp（真微信截图量取），底部哨兵前不加间距。
                 verticalArrangement = if (wechat != null) {
                     Arrangement.spacedBy(WeChatMetrics.MessageSpacingDp.dp)
                 } else {
@@ -977,7 +998,7 @@ internal fun AgentConversationMessages(
                         start = WeChatMetrics.ListPaddingDp.dp,
                         end = WeChatMetrics.ListPaddingDp.dp,
                         top = topInset + WeChatMetrics.ListPaddingDp.dp,
-                        // 哨兵前有 16dp 间距，底部内边距相应抵消，末条距输入栏约 12dp
+                        // 哨兵前有消息间距，底部内边距相应抵消，末条距输入栏约 12dp
                         bottom = bottomInset + WeChatMetrics.ListPaddingDp.dp -
                             WeChatMetrics.MessageSpacingDp.dp,
                     )
@@ -1015,6 +1036,19 @@ internal fun AgentConversationMessages(
                     when (entry) {
                         is AgentTimelineEntry.Message -> {
                             val message = entry.message
+                            Column {
+                            weChatTimestamps[message.id]?.let { label ->
+                                Text(
+                                    text = label,
+                                    fontSize = WeChatMetrics.TimestampTextSp.sp,
+                                    color = wechat?.palette?.secondaryText
+                                        ?: androidx.compose.ui.graphics.Color.Gray,
+                                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(top = 10.dp, bottom = 12.dp),
+                                )
+                            }
                             ChatMessageItem(
                                 message = message,
                                 assistantOverlay = assistantOverlay,
@@ -1043,6 +1077,7 @@ internal fun AgentConversationMessages(
                                 onEditGeneratedImage = if (!assistantOverlay) onEditGeneratedImage else null,
                                 modifier = itemModifier,
                             )
+                            }
                         }
 
                         is AgentTimelineEntry.WorkProcess -> {
@@ -1069,12 +1104,12 @@ internal fun AgentConversationMessages(
                                         wechat.palette.otherBubble,
                                         RoundedCornerShape(WeChatMetrics.BubbleCornerDp.dp),
                                     )
-                                    .padding(WeChatMetrics.BubblePaddingDp.dp),
+                                    .padding(horizontal = WeChatMetrics.BubblePaddingHorizontalDp.dp, vertical = WeChatMetrics.BubblePaddingVerticalDp.dp),
                             ) {
                                 Text(
                                     text = "…",
                                     fontSize = WeChatMetrics.BubbleTextSp.sp,
-                                    lineHeight = 24.sp,
+                                    lineHeight = WeChatMetrics.BubbleLineHeightSp.sp,
                                     color = wechat.palette.secondaryText,
                                 )
                             }

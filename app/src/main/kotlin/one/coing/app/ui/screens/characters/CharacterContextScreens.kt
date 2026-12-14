@@ -1,19 +1,38 @@
 package one.coing.app.ui.screens.characters
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import one.coing.app.R
+import one.coing.app.data.repository.PersonaAvatarStore
+import one.coing.app.ui.components.CharacterAvatar
 import one.coing.app.ui.state.CharacterLibraryStore
 import one.coing.app.ui.components.ScaffoldPage
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
+import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Composable
 internal fun CharacterPersonaScreen(store: CharacterLibraryStore, onBack: () -> Unit) {
@@ -22,7 +41,61 @@ internal fun CharacterPersonaScreen(store: CharacterLibraryStore, onBack: () -> 
     val nameLabel = stringResource(R.string.character_persona_name_label)
     val identityLabel = stringResource(R.string.character_persona_identity_label)
     val saveLabel = stringResource(R.string.character_persona_save)
+    val context = LocalContext.current
+    val avatarScope = rememberCoroutineScope()
+    val avatarVersion by PersonaAvatarStore.version.collectAsState()
+    val avatarPath = remember(avatarVersion) { PersonaAvatarStore.pathIfExists(context) }
+    val avatarPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) {
+            avatarScope.launch {
+                withContext(Dispatchers.IO) { PersonaAvatarStore.copyFromUri(context, uri) }
+            }
+        }
+    }
     ScaffoldPage(title = personaTitle, onBack = onBack, modifier = Modifier.imePadding()) {
+        item(key = "avatar") {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                CharacterAvatar(
+                    name = store.personaDraft.name,
+                    avatarPath = avatarPath,
+                    size = 56.dp,
+                    shape = RoundedCornerShape(8.dp),
+                )
+                Spacer(modifier = Modifier.width(16.dp))
+                Column {
+                    Text(
+                        text = stringResource(R.string.character_persona_avatar_label),
+                        style = MiuixTheme.textStyles.body1,
+                    )
+                    Text(
+                        text = stringResource(R.string.character_persona_avatar_hint),
+                        style = MiuixTheme.textStyles.body2,
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TextButton(
+                            text = stringResource(R.string.character_persona_avatar_choose),
+                            onClick = { avatarPicker.launch("image/*") },
+                            enabled = !store.busy,
+                        )
+                        if (avatarPath != null) {
+                            TextButton(
+                                text = stringResource(R.string.character_persona_avatar_clear),
+                                onClick = {
+                                    avatarScope.launch {
+                                        withContext(Dispatchers.IO) { PersonaAvatarStore.clear(context) }
+                                    }
+                                },
+                                enabled = !store.busy,
+                            )
+                        }
+                    }
+                }
+            }
+        }
         item(key = "name") { CharacterTextField(nameLabel, store.personaDraft.name, { store.updatePersona(name = it) }, !store.busy, singleLine = true) }
         item(key = "persona") { CharacterTextField(identityLabel, store.personaDraft.description, { store.updatePersona(description = it) }, !store.busy, minLines = 6) }
         item(key = "hint") { CharacterPageMessage(personaHint) }

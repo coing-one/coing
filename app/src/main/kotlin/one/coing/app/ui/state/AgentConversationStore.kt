@@ -292,6 +292,7 @@ internal object AgentConversationStore {
                 thinkingEnabled = conversation.reasoningEffortValue.enablesReasoning,
                 reasoningEffort = conversation.reasoningEffortValue,
                 modelId = conversation.modelId,
+                conversationCreatedAtMillis = conversation.createdAt,
                 messageStartIndex = page.startIndex,
                 hasEarlierMessages = page.hasEarlierMessages,
             )
@@ -467,10 +468,12 @@ internal object AgentConversationStore {
                 id = id,
                 conversationId = conversationId,
                 sortIndex = sortIndex,
+                createdAtMillis = createdAtMillis,
                 type = TYPE_USER,
                 content = content,
                 imagesJson = images.toJsonArrayString(),
                 isEdited = isEdited,
+                createdAtMillis = createdAtMillis,
             )
 
             is AgentMessageUi -> {
@@ -481,6 +484,7 @@ internal object AgentConversationStore {
                         id = id,
                         conversationId = conversationId,
                         sortIndex = sortIndex,
+                createdAtMillis = createdAtMillis,
                         type = TYPE_ASSISTANT,
                         content = content,
                         renderMarkdown = renderMarkdown,
@@ -506,6 +510,7 @@ internal object AgentConversationStore {
                 id = id,
                 conversationId = conversationId,
                 sortIndex = sortIndex,
+                createdAtMillis = createdAtMillis,
                 type = TYPE_SYSTEM_NOTICE,
                 content = code.wireValue,
                 resultSummary = detail,
@@ -530,6 +535,7 @@ internal object AgentConversationStore {
                 id = id,
                 conversationId = conversationId,
                 sortIndex = sortIndex,
+                createdAtMillis = createdAtMillis,
                 type = TYPE_THINKING,
                 content = content,
                 elapsedSeconds = elapsedSeconds,
@@ -539,6 +545,7 @@ internal object AgentConversationStore {
                 id = id,
                 conversationId = conversationId,
                 sortIndex = sortIndex,
+                createdAtMillis = createdAtMillis,
                 type = TYPE_TOOL,
                 content = command.orEmpty(),
                 toolName = toolName,
@@ -546,12 +553,14 @@ internal object AgentConversationStore {
                 argumentsSummary = argumentsSummary,
                 resultSummary = resultSummary,
                 imageCount = imageCount,
+                createdAtMillis = createdAtMillis,
             )
 
             is ToolSummaryMessageUi -> ConversationMessageEntity(
                 id = id,
                 conversationId = conversationId,
                 sortIndex = sortIndex,
+                createdAtMillis = createdAtMillis,
                 type = TYPE_TOOL_SUMMARY,
                 content = "",
                 toolsJson = tools.toJsonArrayString(),
@@ -561,6 +570,7 @@ internal object AgentConversationStore {
                 id = id,
                 conversationId = conversationId,
                 sortIndex = sortIndex,
+                createdAtMillis = createdAtMillis,
                 type = TYPE_INTERACTION,
                 content = UserInteractionPayload(
                     requestId = requestId,
@@ -585,6 +595,7 @@ internal object AgentConversationStore {
                 id = id,
                 conversationId = conversationId,
                 sortIndex = sortIndex,
+                createdAtMillis = createdAtMillis,
                 type = TYPE_MEDIA,
                 content = MediaMessagePayload(
                     kind = when (kind) {
@@ -633,6 +644,7 @@ internal object AgentConversationStore {
                     decodeTokens = decodeTokens,
                 ).takeUnless { it.isEmpty },
                 sources = sourcesJson.toSourceList(),
+                createdAtMillis = createdAtMillis,
             )
 
             TYPE_SYSTEM_NOTICE -> SystemNoticeCode.fromWireValue(content)?.let { code ->
@@ -664,6 +676,7 @@ internal object AgentConversationStore {
                     usage = noticeUsage,
                     archiveId = compactionArchiveId.orEmpty(),
                     tokensBefore = storedBefore,
+                    createdAtMillis = createdAtMillis,
                 )
             }
 
@@ -673,6 +686,7 @@ internal object AgentConversationStore {
                 isStreaming = false,
                 elapsedSeconds = elapsedSeconds,
                 collapsed = true,
+                createdAtMillis = createdAtMillis,
             )
 
             TYPE_TOOL -> ToolActivityMessageUi(
@@ -688,6 +702,7 @@ internal object AgentConversationStore {
             TYPE_TOOL_SUMMARY -> ToolSummaryMessageUi(
                 id = id,
                 tools = toolsJson.toStringList(),
+                createdAtMillis = createdAtMillis,
             )
 
             TYPE_INTERACTION -> UserInteractionPayload.decode(content)?.let { payload ->
@@ -709,6 +724,7 @@ internal object AgentConversationStore {
                         else -> InteractionStatus.Unanswered
                     },
                     answer = payload.answer,
+                    createdAtMillis = createdAtMillis,
                 )
             }
 
@@ -726,6 +742,7 @@ internal object AgentConversationStore {
                     height = payload.height,
                     coverPath = payload.coverPath,
                     durationMs = payload.durationMs,
+                    createdAtMillis = createdAtMillis,
                 )
             }
 

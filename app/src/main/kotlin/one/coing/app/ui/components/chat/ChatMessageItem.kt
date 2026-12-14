@@ -723,9 +723,9 @@ private fun UserMessageBubble(
             Spacer(modifier = Modifier.width(8.dp))
             CharacterAvatar(
                 name = wechat.userName,
-                avatarPath = null,
-                size = 40.dp,
-                shape = RoundedCornerShape(4.dp),
+                avatarPath = wechat.userAvatarPath,
+                size = WeChatMetrics.AvatarSizeDp.dp,
+                shape = RoundedCornerShape(WeChatMetrics.AvatarCornerDp.dp),
             )
         }
     }
@@ -801,7 +801,7 @@ private fun WeChatUserMessage(
                                         revealState?.reveal(message.id, SystemClock.elapsedRealtime())
                                     },
                                 )
-                                .padding(WeChatMetrics.BubblePaddingDp.dp),
+                                .padding(horizontal = WeChatMetrics.BubblePaddingHorizontalDp.dp, vertical = WeChatMetrics.BubblePaddingVerticalDp.dp),
                         ) {
                             if (references.isNotEmpty()) {
                                 SentFileReferenceFlow(
@@ -815,7 +815,7 @@ private fun WeChatUserMessage(
                                 Text(
                                     text = request,
                                     fontSize = WeChatMetrics.BubbleTextSp.sp,
-                                    lineHeight = 24.sp,
+                                    lineHeight = WeChatMetrics.BubbleLineHeightSp.sp,
                                     color = wechat.palette.text,
                                 )
                             }
@@ -871,7 +871,7 @@ private fun WeChatUserMessage(
             Spacer(modifier = Modifier.width(WeChatMetrics.AvatarBubbleGapDp.dp))
             CharacterAvatar(
                 name = wechat.userName,
-                avatarPath = null,
+                avatarPath = wechat.userAvatarPath,
                 size = WeChatMetrics.AvatarSizeDp.dp,
                 shape = RoundedCornerShape(WeChatMetrics.AvatarCornerDp.dp),
             )
@@ -1245,7 +1245,7 @@ private fun AgentMessageBlock(
                     Text(
                         text = "…",
                         fontSize = WeChatMetrics.BubbleTextSp.sp,
-                        lineHeight = 24.sp,
+                        lineHeight = WeChatMetrics.BubbleLineHeightSp.sp,
                         color = wechat.palette.secondaryText,
                     )
                 } else {
@@ -1288,7 +1288,7 @@ private fun AgentMessageBlock(
                     Text(
                         text = message.content,
                         fontSize = WeChatMetrics.BubbleTextSp.sp,
-                        lineHeight = 24.sp,
+                        lineHeight = WeChatMetrics.BubbleLineHeightSp.sp,
                         color = wechat.palette.text,
                     )
                 } else {
@@ -1464,7 +1464,7 @@ private fun AgentMessageBlock(
                                         )
                                     },
                                 )
-                                .padding(WeChatMetrics.BubblePaddingDp.dp),
+                                .padding(horizontal = WeChatMetrics.BubblePaddingHorizontalDp.dp, vertical = WeChatMetrics.BubblePaddingVerticalDp.dp),
                         ) {
                             bodyContent()
                         }

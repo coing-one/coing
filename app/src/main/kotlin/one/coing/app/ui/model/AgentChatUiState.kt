@@ -42,6 +42,8 @@ internal data class AgentChatUiState(
     val conversationCharacterId: String? = null,
     val conversationCharacterName: String? = null,
     val conversationCharacterAvatarPath: String? = null,
+    /** 会话创建时间；微信时间戳在首条消息无记录时间时兜底，0 表示未知。 */
+    val conversationCreatedAtMillis: Long = 0L,
 ) {
     val canCompactContext: Boolean get() = !isStreaming && messageEdit == null && history.any {
         !it.contextSummary && (it.role == "assistant" || it.role == "tool")
@@ -51,6 +53,9 @@ internal data class AgentChatUiState(
 @Immutable
 sealed interface AgentChatMessageUi {
     val id: String
+
+    /** 消息产生时刻（epoch 毫秒）；0 表示旧数据未记录，微信时间戳不编造、不显示。 */
+    val createdAtMillis: Long get() = 0L
 }
 
 @Immutable
@@ -59,6 +64,7 @@ data class UserMessageUi(
     val content: String,
     val images: List<String> = emptyList(),
     val isEdited: Boolean = false,
+    override val createdAtMillis: Long = 0L,
 ) : AgentChatMessageUi
 
 @Immutable
@@ -78,6 +84,7 @@ data class AgentMessageUi(
     val candidateCount: Int = 1,
     val selectedCandidate: Int = 0,
     val sources: List<MessageSourceUi> = emptyList(),
+    override val createdAtMillis: Long = 0L,
 ) : AgentChatMessageUi
 
 enum class SystemNoticeCode(val wireValue: String) {
@@ -107,6 +114,7 @@ data class SystemNoticeMessageUi(
     val usage: TokenUsageUi? = null,
     val archiveId: String = "",
     val tokensBefore: Int? = null,
+    override val createdAtMillis: Long = 0L,
 ) : AgentChatMessageUi
 
 @Immutable
@@ -155,6 +163,7 @@ data class ThinkingMessageUi(
     val isStreaming: Boolean,
     val elapsedSeconds: Int? = null,
     val collapsed: Boolean = false,
+    override val createdAtMillis: Long = 0L,
 ) : AgentChatMessageUi
 
 /**
@@ -179,6 +188,7 @@ data class CapabilityUi(
 data class ToolSummaryMessageUi(
     override val id: String,
     val tools: List<String>,
+    override val createdAtMillis: Long = 0L,
 ) : AgentChatMessageUi
 
 @Immutable
@@ -190,6 +200,7 @@ data class ToolActivityMessageUi(
     val command: String? = null,
     val resultSummary: String? = null,
     val imageCount: Int = 0,
+    override val createdAtMillis: Long = 0L,
 ) : AgentChatMessageUi
 
 enum class ToolActivityStatusUi {
@@ -220,6 +231,7 @@ data class MediaMessageUi(
     val coverPath: String = "",
     /** 视频时长（毫秒）；图片消息为 0。 */
     val durationMs: Long = 0L,
+    override val createdAtMillis: Long = 0L,
 ) : AgentChatMessageUi
 
 enum class InteractionKind {
@@ -249,6 +261,7 @@ data class InteractionMessageUi(
     val allowText: Boolean = true,
     val status: InteractionStatus = InteractionStatus.Pending,
     val answer: String = "",
+    override val createdAtMillis: Long = 0L,
 ) : AgentChatMessageUi
 
 /**
@@ -303,5 +316,6 @@ internal fun AgentChatHomeUiState.roleplayChatUi(): RoleplayChatUi? = roleplay?.
         userName = it.userName,
         characterId = it.characterId,
         wechatUiEnabled = it.wechatUiEnabledInSnapshot(),
+        userAvatarPath = it.userAvatarPath,
     )
 }

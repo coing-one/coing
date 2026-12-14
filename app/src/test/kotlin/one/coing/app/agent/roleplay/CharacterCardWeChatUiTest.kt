@@ -1,5 +1,7 @@
 package one.coing.app.agent.roleplay
 
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
@@ -57,5 +59,17 @@ class CharacterCardWeChatUiTest {
 
         val corrupt = binding.copy(cardSnapshotJson = "not json")
         assertFalse(corrupt.wechatUiEnabledInSnapshot())
+    }
+
+    @Test
+    fun legacyBindingWithoutUserAvatarPathDecodesWithNullDefault() {
+        val legacyJson = """{"characterId":"c1","cardSnapshotJson":"{}","characterName":"小满","userName":"我"}"""
+        val decoded = Json { ignoreUnknownKeys = true }.decodeFromString<RoleplayBinding>(legacyJson)
+        assertEquals(null, decoded.userAvatarPath)
+        assertEquals("我", decoded.userName)
+
+        val withAvatar = decoded.copy(userAvatarPath = "/data/avatar.img")
+        val roundTrip = Json.decodeFromString<RoleplayBinding>(Json.encodeToString(withAvatar))
+        assertEquals("/data/avatar.img", roundTrip.userAvatarPath)
     }
 }

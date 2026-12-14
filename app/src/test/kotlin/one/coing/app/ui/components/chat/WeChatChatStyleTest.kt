@@ -10,13 +10,13 @@ import org.junit.Test
 
 class WeChatChatStyleTest {
     @Test
-    fun lightPaletteMatchesFakeWorldValues() {
+    fun lightPaletteMatchesRealWeChatValues() {
         val palette = weChatPalette(dark = false)
         assertFalse(palette.dark)
-        assertEquals(Color(0xFFF5F5F5), palette.chatBackground)
-        assertEquals(Color(0xFF8CE97F), palette.selfBubble)
+        assertEquals(Color(0xFFEDEDED), palette.chatBackground)
+        assertEquals(Color(0xFF95EC69), palette.selfBubble)
         assertEquals(Color.White, palette.otherBubble)
-        assertEquals(Color(0xFFF6F6F6), palette.inputBarBackground)
+        assertEquals(Color(0xFFF7F7F7), palette.inputBarBackground)
         assertEquals(Color.White, palette.inputFieldBackground)
         assertEquals(Color(0xFF07C160), palette.sendGreen)
     }
@@ -49,10 +49,14 @@ class WeChatChatStyleTest {
         assertEquals(306f, weChatRowMaxWidthDp(360f), 0.01f)
         assertEquals(260.1f, weChatBubbleMaxWidthDp(360f), 0.01f)
         assertEquals(12f, WeChatMetrics.ListPaddingDp, 0f)
-        assertEquals(16f, WeChatMetrics.MessageSpacingDp, 0f)
+        assertEquals(12f, WeChatMetrics.MessageSpacingDp, 0f)
         assertEquals(40f, WeChatMetrics.AvatarSizeDp, 0f)
-        assertEquals(12f, WeChatMetrics.AvatarBubbleGapDp, 0f)
-        assertEquals(10f, WeChatMetrics.BubblePaddingDp, 0f)
+        assertEquals(11f, WeChatMetrics.AvatarBubbleGapDp, 0f)
+        assertEquals(12f, WeChatMetrics.BubblePaddingHorizontalDp, 0f)
+        assertEquals(10f, WeChatMetrics.BubblePaddingVerticalDp, 0f)
+        assertEquals(8f, WeChatMetrics.BubbleCornerDp, 0f)
+        assertEquals(40f, WeChatMetrics.InputFieldMinHeightDp, 0f)
+        assertEquals(28f, WeChatMetrics.InputIconDp, 0f)
         assertEquals(16f, WeChatMetrics.BubbleTextSp, 0f)
     }
 
@@ -80,5 +84,66 @@ class WeChatChatStyleTest {
         assertEquals("abc", WeChatBackgroundStore.directoryName("a/b c"))
         assertEquals("character", WeChatBackgroundStore.directoryName(""))
         assertEquals(128, WeChatBackgroundStore.directoryName("a".repeat(200)).length)
+    }
+
+    @Test
+    fun timestampShowsFirstAndAfterThirtyMinutesOnly() {
+        val zone = java.time.ZoneId.of("Asia/Shanghai")
+        val base = java.time.LocalDateTime.of(2026, 8, 18, 17, 12)
+            .atZone(zone).toInstant().toEpochMilli()
+        val minute = 60_000L
+        val labels = weChatTimestampLabels(
+            messages = listOf(
+                "a" to base,
+                "b" to base + 29 * minute,
+                "c" to base + 30 * minute,
+                "d" to base + 59 * minute,
+                "e" to base + 60 * minute,
+            ),
+            conversationCreatedAtMillis = 0L,
+            nowMillis = base + 2 * 24 * 60 * minute,
+            zoneId = zone,
+        )
+        assertEquals(setOf("a", "c", "e"), labels.keys)
+        assertEquals("8月18日 17:12", labels["a"])
+        assertEquals("8月18日 17:42", labels["c"])
+    }
+
+    @Test
+    fun timestampUnknownTimeNotFabricatedAndFirstFallsBackToConversationCreated() {
+        val zone = java.time.ZoneId.of("Asia/Shanghai")
+        val created = java.time.LocalDateTime.of(2026, 8, 18, 9, 0)
+            .atZone(zone).toInstant().toEpochMilli()
+        val labels = weChatTimestampLabels(
+            messages = listOf("old1" to 0L, "old2" to 0L),
+            conversationCreatedAtMillis = created,
+            nowMillis = created,
+            zoneId = zone,
+        )
+        assertEquals(mapOf("old1" to "09:00"), labels)
+
+        val noFallback = weChatTimestampLabels(
+            messages = listOf("old1" to 0L),
+            conversationCreatedAtMillis = 0L,
+            nowMillis = created,
+            zoneId = zone,
+        )
+        assertTrue(noFallback.isEmpty())
+    }
+
+    @Test
+    fun timestampFormatsFollowWeChatRules() {
+        val zone = java.time.ZoneId.of("Asia/Shanghai")
+        fun at(y: Int, mo: Int, d: Int, h: Int, mi: Int) =
+            java.time.LocalDateTime.of(y, mo, d, h, mi).atZone(zone).toInstant().toEpochMilli()
+        val now = at(2026, 8, 18, 20, 0) // 星期二
+        assertEquals("17:12", formatWeChatTimestamp(at(2026, 8, 18, 17, 12), now, zone))
+        assertEquals("昨天 17:12", formatWeChatTimestamp(at(2026, 8, 17, 17, 12), now, zone))
+        assertEquals("星期日 17:12", formatWeChatTimestamp(at(2026, 8, 16, 17, 12), now, zone))
+        assertEquals("8月10日 17:12", formatWeChatTimestamp(at(2026, 8, 10, 17, 12), now, zone))
+        assertEquals(
+            "2025年8月18日 17:12",
+            formatWeChatTimestamp(at(2025, 8, 18, 17, 12), now, zone),
+        )
     }
 }

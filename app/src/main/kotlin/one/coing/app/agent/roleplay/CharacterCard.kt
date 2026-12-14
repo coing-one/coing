@@ -16,6 +16,8 @@ internal data class RoleplayBinding(
     val avatarPath: String? = null,
     val userName: String = "用户",
     val userDescription: String = "",
+    /** 我的人设自定义头像本机路径；旧绑定无此字段，默认 null 向后兼容。 */
+    val userAvatarPath: String? = null,
 )
 
 @Serializable

@@ -29,9 +29,10 @@ import one.coing.app.data.repository.CharacterRepository
 import one.coing.app.ui.app.LocalAppearanceSettings
 
 /**
- * 微信界面模式的样式层。浅色数值参照 LiangNiang/fake-world（GPL-3.0，与本项目同协议，
- * 出处见 docs/THIRD_PARTY_NOTICES.md）：聊天背景 #F5F5F5、自己气泡 #8CE97F、对方气泡白色、
- * 输入栏 #F6F6F6、发送绿 #07C160、头像 40dp 圆角 4dp、气泡圆角 4dp 内边距 10dp。
+ * 微信界面模式的样式层。图标路径参照 LiangNiang/fake-world（GPL-3.0，与本项目同协议，
+ * 出处见 docs/THIRD_PARTY_NOTICES.md）；浅色数值与尺寸按真微信截图逐项量取（屏宽 412dp
+ * 折算）：聊天背景 #EDEDED、自己气泡 #95EC69、对方气泡白色、输入栏 #F7F7F7、
+ * 发送绿 #07C160、头像 40dp 圆角 6dp、气泡圆角 8dp、顶栏与输入栏无分隔线。
  * fake-world 无暗黑版，暗黑色值按微信暗黑模式自定：背景 #191919、对方气泡 #2C2C2C、
  * 自己气泡深绿 #2E7D4F（白字可读）、输入栏 #1F1F1F、输入框 #2C2C2C。
  *
@@ -71,12 +72,12 @@ internal fun weChatPalette(dark: Boolean): WeChatPalette = if (dark) {
 } else {
     WeChatPalette(
         dark = false,
-        chatBackground = Color(0xFFF5F5F5),
-        selfBubble = Color(0xFF8CE97F),
+        chatBackground = Color(0xFFEDEDED),
+        selfBubble = Color(0xFF95EC69),
         otherBubble = Color.White,
         text = Color(0xFF191919),
-        secondaryText = Color(0xFF8A8A8A),
-        inputBarBackground = Color(0xFFF6F6F6),
+        secondaryText = Color(0xFF9B9B9B),
+        inputBarBackground = Color(0xFFF7F7F7),
         inputFieldBackground = Color.White,
         divider = Color(0xFFDCDCDC),
         sendGreen = Color(0xFF07C160),
@@ -91,6 +92,7 @@ internal data class WeChatChatUi(
     val characterName: String,
     val avatarPath: String?,
     val userName: String,
+    val userAvatarPath: String? = null,
     val palette: WeChatPalette,
 )
 
@@ -211,24 +213,30 @@ internal object WeChatBackgroundStore {
 /** fake-world 会话页尺寸（Tailwind 值换算 dp），微信模式全界面共用。 */
 internal object WeChatMetrics {
     const val ListPaddingDp = 12f
-    const val MessageSpacingDp = 16f
+    const val MessageSpacingDp = 12f
     const val RowMaxWidthFraction = 0.85f
     const val BubbleMaxWidthFraction = 0.85f
     const val AvatarSizeDp = 40f
-    const val AvatarCornerDp = 4f
-    const val AvatarBubbleGapDp = 12f
-    const val BubbleCornerDp = 4f
-    const val BubblePaddingDp = 10f
+    const val AvatarCornerDp = 6f
+    const val AvatarBubbleGapDp = 11f
+    const val BubbleCornerDp = 8f
+    const val BubblePaddingHorizontalDp = 12f
+    const val BubblePaddingVerticalDp = 10f
     const val BubbleTextSp = 16f
+    const val BubbleLineHeightSp = 23f
+    const val TimestampTextSp = 12f
     const val TopBarHorizontalPaddingDp = 16f
-    const val TopBarVerticalPaddingDp = 8f
+    const val TopBarVerticalPaddingDp = 10f
     const val TopBarIconDp = 20f
     const val TopBarTitleSp = 17f
-    const val InputBarPaddingDp = 8f
-    const val InputBarGapDp = 8f
-    const val InputIconDp = 32f
-    const val InputFieldCornerDp = 6f
+    const val InputBarHorizontalPaddingDp = 11f
+    const val InputBarVerticalPaddingDp = 8f
+    const val InputBarGapDp = 10f
+    const val InputIconDp = 28f
+    const val InputFieldCornerDp = 8f
+    const val InputFieldMinHeightDp = 40f
     const val ActionRevealMillis = 3_000L
+    const val TimestampGapMillis = 30L * 60L * 1_000L
 }
 
 /** 行容器最大宽：列表内容宽的 85%。 */
@@ -330,3 +338,62 @@ internal val WeChatKeyboardIcon: ImageVector by lazy {
 /** 微信顶栏标题只显示联系人（角色）名字，不显示会话标题与模型名。 */
 internal fun weChatTopBarTitle(characterName: String?, conversationTitle: String?): String =
     characterName?.takeIf { it.isNotBlank() } ?: ""
+
+/**
+ * 微信式时间戳：与上一条已显示消息间隔 ≥30 分钟才显示，会话第一条也显示。
+ * 时间未知（≤0，旧数据未记录）不编造、不显示，也不更新间隔基准；
+ * 首条时间未知但有会话创建时间时用它兜底。返回 messageId -> 时间戳文案。
+ */
+internal fun weChatTimestampLabels(
+    messages: List<Pair<String, Long>>,
+    conversationCreatedAtMillis: Long,
+    nowMillis: Long,
+    zoneId: java.time.ZoneId = java.time.ZoneId.systemDefault(),
+): Map<String, String> {
+    val labels = linkedMapOf<String, String>()
+    var lastShownAtMillis: Long? = null
+    messages.forEachIndexed { index, (id, createdAtMillis) ->
+        val effective = when {
+            createdAtMillis > 0L -> createdAtMillis
+            index == 0 && conversationCreatedAtMillis > 0L -> conversationCreatedAtMillis
+            else -> 0L
+        }
+        if (effective <= 0L) return@forEachIndexed
+        val last = lastShownAtMillis
+        if (last == null || effective - last >= WeChatMetrics.TimestampGapMillis) {
+            labels[id] = formatWeChatTimestamp(effective, nowMillis, zoneId)
+            lastShownAtMillis = effective
+        }
+    }
+    return labels
+}
+
+/** 微信时间格式：今天 HH:mm、昨天、周内星期X、今年 M月d日、跨年 yyyy年M月d日。 */
+internal fun formatWeChatTimestamp(
+    millis: Long,
+    nowMillis: Long,
+    zoneId: java.time.ZoneId = java.time.ZoneId.systemDefault(),
+): String {
+    val time = java.time.Instant.ofEpochMilli(millis).atZone(zoneId)
+    val now = java.time.Instant.ofEpochMilli(nowMillis).atZone(zoneId)
+    val clock = "%02d:%02d".format(time.hour, time.minute)
+    val dayDiff = java.time.temporal.ChronoUnit.DAYS.between(time.toLocalDate(), now.toLocalDate())
+    return when {
+        dayDiff == 0L -> clock
+        dayDiff == 1L -> "昨天 $clock"
+        dayDiff in 2L..6L -> {
+            val weekday = when (time.dayOfWeek) {
+                java.time.DayOfWeek.MONDAY -> "星期一"
+                java.time.DayOfWeek.TUESDAY -> "星期二"
+                java.time.DayOfWeek.WEDNESDAY -> "星期三"
+                java.time.DayOfWeek.THURSDAY -> "星期四"
+                java.time.DayOfWeek.FRIDAY -> "星期五"
+                java.time.DayOfWeek.SATURDAY -> "星期六"
+                java.time.DayOfWeek.SUNDAY -> "星期日"
+            }
+            "$weekday $clock"
+        }
+        time.year == now.year -> "${time.monthValue}月${time.dayOfMonth}日 $clock"
+        else -> "${time.year}年${time.monthValue}月${time.dayOfMonth}日 $clock"
+    }
+}

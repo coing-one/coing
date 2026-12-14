@@ -248,6 +248,7 @@ internal class AgentRunMessageProjector(
             content = delta,
             isStreaming = true,
             renderMarkdown = false,
+            createdAtMillis = System.currentTimeMillis(),
         )
     }
 
@@ -490,6 +491,7 @@ internal class AgentRunMessageProjector(
                     options = payload.options,
                     allowText = payload.allowText,
                     status = InteractionStatus.Pending,
+                    createdAtMillis = System.currentTimeMillis(),
                 )
                 if (messages.any { it.id == card.id }) return messages
                 return messages + card
@@ -573,6 +575,8 @@ internal class AgentRunMessageProjector(
                             height = payload.height,
                             coverPath = payload.coverPath,
                             durationMs = payload.durationMs,
+                            createdAtMillis = message.createdAtMillis.takeIf { it > 0L }
+                                ?: System.currentTimeMillis(),
                         )
                     }
                 }
@@ -588,6 +592,8 @@ internal class AgentRunMessageProjector(
                             content = payload.text,
                             isStreaming = false,
                             renderMarkdown = true,
+                            createdAtMillis = message.createdAtMillis.takeIf { it > 0L }
+                                ?: System.currentTimeMillis(),
                         )
                     }
                 }
@@ -894,7 +900,7 @@ internal class AgentRunMessageProjector(
             if (targetIndex < 0) {
                 val id = resultFallbackId(runId, messages)
                 return messages + if (notice == null) {
-                    AgentMessageUi(id = id, content = content, isStreaming = false, renderMarkdown = true)
+                    AgentMessageUi(id = id, content = content, isStreaming = false, renderMarkdown = true, createdAtMillis = System.currentTimeMillis())
                 } else {
                     SystemNoticeMessageUi(id, notice, detail)
                 }

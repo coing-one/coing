@@ -935,12 +935,14 @@ internal class AgentAppState(
                                 UserMessageUi(
                                     id = "user-$runId",
                                     content = taskPrompt,
+                                    createdAtMillis = now,
                                 ) +
                                 AgentMessageUi(
                                     id = "assistant-$runId",
                                     content = "",
                                     isStreaming = true,
                                     renderMarkdown = false,
+                                    createdAtMillis = now,
                                 ),
                         ),
                     )
@@ -1021,12 +1023,14 @@ internal class AgentAppState(
                         id = "user-$runId",
                         content = payload.userText,
                         images = archivedRun.userImagePreviews,
+                        createdAtMillis = archivedRun.createdAt,
                     ) +
                     AgentMessageUi(
                         id = "assistant-$runId",
                         content = "",
                         isStreaming = true,
                         renderMarkdown = false,
+                        createdAtMillis = archivedRun.createdAt,
                     ),
             )
         )
@@ -1414,7 +1418,7 @@ internal class AgentAppState(
             roleplay = binding,
             history = transcript,
             journal = transcript,
-            messages = if (text.isBlank()) emptyList() else listOf(AgentMessageUi(greetingId, text, characterEditable = true)),
+            messages = if (text.isBlank()) emptyList() else listOf(AgentMessageUi(greetingId, text, characterEditable = true, createdAtMillis = System.currentTimeMillis())),
             roleplayMessages = RoleplayMessageState(links = if (text.isBlank()) emptyMap() else mapOf(
                 greetingId to RoleplayMessageLink(greetingId),
             )),
@@ -1857,6 +1861,9 @@ internal class AgentAppState(
             content = runtimePrompt,
             images = pendingImages.map { it.dataUrl },
             isEdited = editBoundary != null,
+            // 编辑重发保留原消息时间（微信语义），新发送打当前时间。
+            createdAtMillis = editBoundary?.userMessage?.createdAtMillis?.takeIf { it > 0L }
+                ?: System.currentTimeMillis(),
         )
         val history = editBoundary?.historyPrefix ?: state.history
         val messages = if (editBoundary == null) {
@@ -2677,7 +2684,7 @@ internal class AgentAppState(
             if (messages.any { it.id == id }) {
                 messages
             } else {
-                messages + UserMessageUi(id = id, content = text)
+                messages + UserMessageUi(id = id, content = text, createdAtMillis = System.currentTimeMillis())
             }
         }
         refreshConversationSummaries()

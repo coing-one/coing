@@ -39,6 +39,10 @@
   <string name="wechat_chat_set_background">Set chat background</string>
   <string name="wechat_chat_restore_background">Restore default background</string>
   <string name="wechat_chat_emoji">Emoji</string>
+  <string name="character_persona_avatar_label">My avatar</string>
+  <string name="character_persona_avatar_choose">Choose avatar</string>
+  <string name="character_persona_avatar_clear">Clear avatar</string>
+  <string name="character_persona_avatar_hint">Shown as your avatar in chats with characters</string>
   <string name="character_detail_edit_persona">Edit my persona</string>
   <string name="character_detail_section_manage">Manage</string>
   <string name="character_detail_memory_summary">Story and relationship notes shared across chats with this character</string>

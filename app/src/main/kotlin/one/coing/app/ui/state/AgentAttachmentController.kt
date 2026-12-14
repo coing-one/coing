@@ -161,6 +161,7 @@ internal class AgentAttachmentController(
                     height = info.height,
                     coverPath = info.coverPath,
                     durationMs = info.durationMs,
+                    createdAtMillis = System.currentTimeMillis(),
                 )
                 withContext(Dispatchers.Main) {
                     if (capturedVersion != ownerVersion) {

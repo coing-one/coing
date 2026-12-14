@@ -210,7 +210,7 @@ internal fun SpeechDictationButton(
     holdCancelling: Boolean = false,
     onHoldCancellingChange: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier,
-    // 微信模式空闲态图标（声波描边 32dp）；按住/听写中的状态图标保持原样。
+    // 微信模式空闲态图标（声波描边 28dp）；按住/听写中的状态图标保持原样。
     idleIcon: androidx.compose.ui.graphics.vector.ImageVector? = null,
     idleIconTint: androidx.compose.ui.graphics.Color? = null,
 ) {
@@ -306,7 +306,7 @@ internal fun SpeechDictationButton(
 
     Box(
         modifier = modifier
-            .size(if (idleIcon != null) 32.dp else 34.dp)
+            .size(if (idleIcon != null) 36.dp else 34.dp)
             .graphicsLayer {
                 val scale = pressScale.value * (1f + 0.18f * holdProgress - 0.06f * cancelProgress)
                 scaleX = scale
@@ -513,7 +513,7 @@ internal fun SpeechDictationButton(
                 },
                 contentDescription = null,
                 modifier = Modifier.size(
-                    if (targetGlyph == MicGlyphState.IDLE && idleIcon != null) 32.dp else 20.dp,
+                    if (targetGlyph == MicGlyphState.IDLE && idleIcon != null) 28.dp else 20.dp,
                 ),
                 tint = if (targetGlyph == MicGlyphState.IDLE && idleIconTint != null) {
                     idleIconTint

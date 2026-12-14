@@ -1,6 +1,10 @@
 package one.coing.app.ui.screens.home
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.platform.LocalContext
+import one.coing.app.data.repository.PersonaAvatarStore
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
@@ -46,7 +50,16 @@ internal fun AgentHomeScreen(
 ) {
     // key 内保持完整分支，避免提前返回遗留无法转换为 DEX 的编译器标记。
     key(chatConversationCompositionKey(conversationKey)) {
-        val roleplayUi = state.roleplayChatUi()
+        val roleplayUiSnapshot = state.roleplayChatUi()
+        // 人设头像实时解析：旧会话绑定快照里没有或已过期时，用当前人设头像校正，
+        // 改头像后回到已有会话立即生效；文件失效回退快照/字标，不崩。
+        val personaAvatarVersion by PersonaAvatarStore.version.collectAsState()
+        val homeContext = LocalContext.current
+        val liveUserAvatarPath = remember(personaAvatarVersion, roleplayUiSnapshot?.userAvatarPath) {
+            PersonaAvatarStore.pathIfExists(homeContext)
+                ?: roleplayUiSnapshot?.userAvatarPath?.takeIf { java.io.File(it).isFile }
+        }
+        val roleplayUi = roleplayUiSnapshot?.copy(userAvatarPath = liveUserAvatarPath)
         val wechatEnabled = rememberWeChatUiEnabled(
             characterId = roleplayUi?.characterId,
             snapshotEnabled = roleplayUi?.wechatUiEnabled == true,
@@ -70,6 +83,7 @@ internal fun AgentHomeScreen(
                     characterName = roleplayUi.characterName,
                     avatarPath = roleplayUi.avatarPath,
                     userName = roleplayUi.userName,
+                    userAvatarPath = roleplayUi.userAvatarPath,
                     palette = wechatPalette,
                 )
             } else {
@@ -127,6 +141,7 @@ internal fun AgentHomeScreen(
                     },
                     onRunTraceClick = { onAction(AgentHomeAction.ExpandRunTrace) },
                     onOpenBrowser = { onAction(AgentHomeAction.OpenBrowser) },
+                    conversationCreatedAtMillis = state.conversationCreatedAtMillis,
                     hasEarlierMessages = state.hasEarlierMessages,
                     messageStartIndex = state.messageStartIndex,
                     historyLoadState = historyLoadState,

@@ -22,7 +22,7 @@ internal object AgentMediaToolCatalog {
                     .put("type", "string")
                     .put(
                         "description",
-                        "要发送的媒体文件位置：本地绝对路径、file:// URI 或 content:// URI。支持图片与视频文件。",
+                        "要发送的媒体文件位置：本地绝对路径、file:// URI 或 content:// URI。支持图片与视频文件。文件不在 App 可读范围时，先用终端把它复制到 coing 媒体收件目录（App 专属目录 media_inbox，通常为 /storage/emulated/0/Android/data/one.coing.app/files/media_inbox/，确切路径以 send_media 错误消息为准）再对新路径发送；收件目录 App 无需任何权限即可读。",
                     ),
             )
         target.put(

@@ -202,7 +202,7 @@ private fun GeneratingPlaceholderCard(
             .fillMaxWidth()
             .then(
                 if (wechat != null) {
-                    Modifier.clip(RoundedCornerShape(4.dp))
+                    Modifier.clip(RoundedCornerShape(WeChatMetrics.BubbleCornerDp.dp))
                         .background(wechat.palette.otherBubble)
                 } else {
                     Modifier.squircleSurface(color = surfaceBg, cornerRadius = 18.dp)
@@ -556,7 +556,7 @@ private fun GeneratedImageTile(
             }
             .then(
                 if (LocalWeChatChat.current != null) {
-                    Modifier.clip(RoundedCornerShape(4.dp))
+                    Modifier.clip(RoundedCornerShape(WeChatMetrics.BubbleCornerDp.dp))
                 } else {
                     Modifier.squircleSurface(color = surfaceBg, cornerRadius = 16.dp)
                         .squircleBorder(0.75.dp, borderColor, 16.dp)

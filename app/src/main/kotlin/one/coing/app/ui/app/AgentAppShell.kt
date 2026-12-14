@@ -367,12 +367,7 @@ private fun WeChatTopBar(
                 wechatPalette = palette,
             )
         }
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(0.5.dp)
-                .background(palette.divider),
-        )
+        // 真微信顶栏无横线，与聊天背景同色融为一体。
     }
 }
 
