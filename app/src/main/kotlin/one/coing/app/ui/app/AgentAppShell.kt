@@ -274,13 +274,14 @@ private fun AgentTopBar(
         )
         val wechatPalette = rememberWeChatPalette()
         if (wechatEnabled && homeCharacter != null) {
-            // 微信顶栏：扁平、与聊天区同色、底部发丝线；左返回箭头（回角色库，
-            // 最接近微信返回联系人列表的语义）、中只显示角色名、右横向「···」。
+            // 微信顶栏：扁平、与聊天区同色、无横线；左按钮保持微信返回箭头
+            // 外观，功能与普通模式一致展开会话侧栏；手势返回才回角色库。
+            // 中只显示角色名、右横向「···」。
             // 模型切换收进长按标题，侧栏仍可从角色库/手势进入，功能不丢。
             WeChatTopBar(
                 palette = wechatPalette,
                 isCurrentRoute = isCurrentRoute,
-                onBackToCharacters = onOpenCharacters,
+                onOpenConversationPane = onOpenConversationPane,
                 onNewConversation = onNewConversation,
                 onOpenTerminal = onOpenTerminal,
                 onOpenBrowser = onOpenBrowser,
@@ -332,7 +333,7 @@ private fun AgentTopBar(
 private fun WeChatTopBar(
     palette: WeChatPalette,
     isCurrentRoute: Boolean,
-    onBackToCharacters: () -> Unit,
+    onOpenConversationPane: () -> Unit,
     onNewConversation: () -> Unit,
     onOpenTerminal: () -> Unit,
     onOpenBrowser: () -> Unit,
@@ -362,13 +363,13 @@ private fun WeChatTopBar(
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null,
-                        onClick = onBackToCharacters,
+                        onClick = onOpenConversationPane,
                     ),
                 contentAlignment = Alignment.CenterStart,
             ) {
                 Icon(
                     imageVector = WeChatBackIcon,
-                    contentDescription = stringResource(R.string.conversation_dock_characters),
+                    contentDescription = stringResource(R.string.action_conversation_history),
                     modifier = Modifier.size(WeChatMetrics.TopBarIconDp.dp),
                     tint = palette.iconTint,
                 )
