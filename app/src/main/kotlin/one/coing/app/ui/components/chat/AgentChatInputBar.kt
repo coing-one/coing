@@ -34,6 +34,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
@@ -80,6 +81,8 @@ import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.LineHeightStyle
+import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -420,7 +423,17 @@ internal fun AgentChatInputBar(
             ) {
                 // 占位文字与输入正文共用同一行高，首字输入时基线不跳动。
                 val inputTextStyle = if (wechat != null) {
-                    MiuixTheme.textStyles.body1.copy(fontSize = 16.sp, lineHeight = 24.sp)
+                    // 行高盒严格 24sp（去字体内边距、上下裁剪）：上下内边距各 8dp
+                    // 时单行框高恰为参考图的 40dp，不再被字体度量撑到约 43dp。
+                    MiuixTheme.textStyles.body1.copy(
+                        fontSize = 16.sp,
+                        lineHeight = 24.sp,
+                        lineHeightStyle = LineHeightStyle(
+                            alignment = LineHeightStyle.Alignment.Center,
+                            trim = LineHeightStyle.Trim.Both,
+                        ),
+                        platformStyle = PlatformTextStyle(includeFontPadding = false),
+                    )
                 } else {
                     MiuixTheme.textStyles.body1.copy(
                         lineHeight = 22.sp,
@@ -551,17 +564,24 @@ internal fun AgentChatInputBar(
                     onHoldCancellingChange = { holdCancelling = it },
                     idleIcon = if (wechat != null) WeChatVoiceIcon else null,
                     idleIconTint = wechat?.palette?.iconTint,
+                    idleSlotWidth = WeChatMetrics.InputIconDp.dp,
+                    idleSlotHeight = WeChatMetrics.InputFieldMinHeightDp.dp,
+                    idleIconRenderSize = WeChatMetrics.InputIconRenderDp.dp,
                 )
             } else if (wechat != null) {
                 // 语音识别在设置里关着时只留微信式语音图标占位，不绕过用户设置。
+                // 槽位与表情/加号统一 28×40dp，图标渲染 33.6dp 使视觉直径为 28dp。
                 Box(
-                    modifier = Modifier.size(36.dp).padding(bottom = 2.dp),
+                    modifier = Modifier.size(
+                        WeChatMetrics.InputIconDp.dp,
+                        WeChatMetrics.InputFieldMinHeightDp.dp,
+                    ),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
                         imageVector = WeChatVoiceIcon,
                         contentDescription = stringResource(R.string.speech_dictation),
-                        modifier = Modifier.size(WeChatMetrics.InputIconDp.dp),
+                        modifier = Modifier.requiredSize(WeChatMetrics.InputIconRenderDp.dp),
                         tint = wechat.palette.iconTint.copy(alpha = 0.35f),
                     )
                 }
@@ -570,8 +590,12 @@ internal fun AgentChatInputBar(
         val cancelEditButton: @Composable () -> Unit = {
             IconButton(
                 onClick = onCancelMessageEdit,
-                minWidth = if (wechat != null) 32.dp else ChatInputActionSize,
-                minHeight = if (wechat != null) 32.dp else ChatInputActionSize,
+                minWidth = if (wechat != null) WeChatMetrics.InputIconDp.dp else ChatInputActionSize,
+                minHeight = if (wechat != null) {
+                    WeChatMetrics.InputFieldMinHeightDp.dp
+                } else {
+                    ChatInputActionSize
+                },
             ) {
                 Icon(
                     imageVector = MiuixIcons.Glass.Close,
@@ -629,52 +653,69 @@ internal fun AgentChatInputBar(
                 val showPrimaryStop = isStreaming && !showStreamingSend
                 if (wechat != null && showPrimaryStop) {
                     // 流式中无草稿：绿色按钮变「停止」，外观仍是微信发送键形态。
+                    // 槽位高 40dp 与输入框同高居中，按钮本体高 32dp。
                     Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
-                            .background(wechat.palette.sendGreen)
-                            .clickable(onClick = onStop)
-                            .padding(horizontal = 14.dp, vertical = 9.dp),
+                        modifier = Modifier.height(WeChatMetrics.InputFieldMinHeightDp.dp),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Text(
-                            text = stringResource(R.string.chat_stop),
-                            style = MiuixTheme.textStyles.body1.copy(fontSize = 15.sp),
-                            color = Color.White,
-                        )
+                        Box(
+                            modifier = Modifier
+                                .height(WeChatMetrics.InputSendButtonHeightDp.dp)
+                                .clip(RoundedCornerShape(WeChatMetrics.InputSendButtonCornerDp.dp))
+                                .background(wechat.palette.sendGreen)
+                                .clickable(onClick = onStop)
+                                .padding(
+                                    horizontal = WeChatMetrics.InputSendButtonHorizontalPaddingDp.dp,
+                                ),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = stringResource(R.string.chat_stop),
+                                style = MiuixTheme.textStyles.body1.copy(fontSize = 15.sp),
+                                color = Color.White,
+                            )
+                        }
                     }
                 } else if (wechat != null && canSend && !showPrimaryStop) {
                     // 微信式绿色「发送」按钮；流式中长按仍是打断并发送，与原发送键一致。
                     Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
-                            .background(wechat.palette.sendGreen)
-                            .combinedClickable(
-                                enabled = canSend,
-                                onClick = { submitCurrentDraft(false) },
-                                onLongClick = if (showStreamingSend) {
-                                    {
-                                        hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
-                                        submitCurrentDraft(true)
-                                    }
-                                } else {
-                                    null
-                                },
-                            )
-                            .padding(horizontal = 14.dp, vertical = 9.dp),
+                        modifier = Modifier.height(WeChatMetrics.InputFieldMinHeightDp.dp),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Text(
-                            text = stringResource(
-                                if (isEditingMessage && preserveFollowingMessages) {
-                                    R.string.chat_save_message
-                                } else {
-                                    R.string.chat_send
-                                },
-                            ),
-                            style = MiuixTheme.textStyles.body1.copy(fontSize = 15.sp),
-                            color = Color.White,
-                        )
+                        Box(
+                            modifier = Modifier
+                                .height(WeChatMetrics.InputSendButtonHeightDp.dp)
+                                .clip(RoundedCornerShape(WeChatMetrics.InputSendButtonCornerDp.dp))
+                                .background(wechat.palette.sendGreen)
+                                .combinedClickable(
+                                    enabled = canSend,
+                                    onClick = { submitCurrentDraft(false) },
+                                    onLongClick = if (showStreamingSend) {
+                                        {
+                                            hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
+                                            submitCurrentDraft(true)
+                                        }
+                                    } else {
+                                        null
+                                    },
+                                )
+                                .padding(
+                                    horizontal = WeChatMetrics.InputSendButtonHorizontalPaddingDp.dp,
+                                ),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = stringResource(
+                                    if (isEditingMessage && preserveFollowingMessages) {
+                                        R.string.chat_save_message
+                                    } else {
+                                        R.string.chat_send
+                                    },
+                                ),
+                                style = MiuixTheme.textStyles.body1.copy(fontSize = 15.sp),
+                                color = Color.White,
+                            )
+                        }
                     }
                 } else {
                     val sendCircleSize = 32.dp
@@ -756,9 +797,11 @@ internal fun AgentChatInputBar(
         }
 
         if (wechat != null) {
-            // 微信输入栏（真微信截图量取）：背景 #F7F7F7、无顶部横线、左右边距 11dp、
-            // 上下 8dp、元素间距 10dp、语音/表情/加号带圈描边图标 28dp、输入框高 40dp 圆角 8dp。
-            // 深度思考、上下文用量等辅助入口不露出，收进加号面板。
+            // 微信输入栏（真微信截图像素量取）：背景 #F7F7F7、无顶部横线、左右边距
+            // 11dp、上下 8dp、间距语音-框 11/框-表情 11/表情-加号 14dp；三图标
+            // 槽位统一 28×40dp、视觉直径 28dp、与输入框同中心线（行底对齐，
+            // 单行时槽高=框高故中心重合，多行时图标贴最后一行）；输入框高
+            // 40dp、圆角 6dp。深度思考、上下文用量等辅助入口收进加号面板。
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -785,19 +828,26 @@ internal fun AgentChatInputBar(
                             .background(wechat.palette.inputFieldBackground),
                     )
                     Spacer(modifier = Modifier.width(WeChatMetrics.InputBarGapDp.dp))
-                    IconButton(
-                        onClick = {
-                            showEmojiPanel = !showEmojiPanel
-                            if (showEmojiPanel) keyboard?.hide()
-                        },
-                        minWidth = 36.dp,
-                        minHeight = 36.dp,
-                        modifier = Modifier.padding(bottom = 2.dp),
+                    Box(
+                        modifier = Modifier
+                            .size(
+                                WeChatMetrics.InputIconDp.dp,
+                                WeChatMetrics.InputFieldMinHeightDp.dp,
+                            )
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null,
+                                role = Role.Button,
+                            ) {
+                                showEmojiPanel = !showEmojiPanel
+                                if (showEmojiPanel) keyboard?.hide()
+                            },
+                        contentAlignment = Alignment.Center,
                     ) {
                         Icon(
                             imageVector = if (showEmojiPanel) WeChatKeyboardIcon else WeChatEmojiIcon,
                             contentDescription = stringResource(R.string.wechat_chat_emoji),
-                            modifier = Modifier.size(WeChatMetrics.InputIconDp.dp),
+                            modifier = Modifier.requiredSize(WeChatMetrics.InputIconRenderDp.dp),
                             tint = wechat.palette.iconTint,
                         )
                     }
@@ -805,18 +855,18 @@ internal fun AgentChatInputBar(
                     when {
                         // 有文字：绿色发送出现、加号隐藏（真微信）；流式中长按发送打断。
                         hasDraftText || isStreaming -> {
-                            Spacer(modifier = Modifier.width(WeChatMetrics.InputBarGapDp.dp))
+                            Spacer(modifier = Modifier.width(WeChatMetrics.InputBarTrailingGapDp.dp))
                             sendArea()
                         }
                         // 无文字但有待发附件：加号保留（继续加附件），发送同时出现。
                         canSend -> {
-                            Spacer(modifier = Modifier.width(WeChatMetrics.InputBarGapDp.dp))
+                            Spacer(modifier = Modifier.width(WeChatMetrics.InputBarTrailingGapDp.dp))
                             if (!isEditingMessage) attachmentButton()
                             Spacer(modifier = Modifier.width(WeChatMetrics.InputBarGapDp.dp))
                             sendArea()
                         }
                         else -> {
-                            Spacer(modifier = Modifier.width(WeChatMetrics.InputBarGapDp.dp))
+                            Spacer(modifier = Modifier.width(WeChatMetrics.InputBarTrailingGapDp.dp))
                             if (!isEditingMessage) attachmentButton()
                         }
                     }

@@ -61,6 +61,21 @@ class WeChatChatStyleTest {
     }
 
     @Test
+    fun inputBarGeometryMatchesWeChatReference() {
+        // 真微信截图像素量取（屏宽约 412dp）：左右边距 11、三图标槽位 28、
+        // 间距 11/11/14，输入框宽 270；栏高 = 内容行 40 + 上下各 8 = 56。
+        assertEquals(11f, WeChatMetrics.InputBarHorizontalPaddingDp, 0f)
+        assertEquals(8f, WeChatMetrics.InputBarVerticalPaddingDp, 0f)
+        assertEquals(11f, WeChatMetrics.InputBarGapDp, 0f)
+        assertEquals(14f, WeChatMetrics.InputBarTrailingGapDp, 0f)
+        assertEquals(6f, WeChatMetrics.InputFieldCornerDp, 0f)
+        assertEquals(270f, weChatInputFieldWidthDp(412f), 0.01f)
+        // 图标圆只占视口 26.667/32，渲染 33.6dp 时视觉直径恰为 28dp。
+        assertEquals(28f, WeChatMetrics.InputIconRenderDp * 26.6667f / 32f, 0.01f)
+        assertEquals(32f, WeChatMetrics.InputSendButtonHeightDp, 0f)
+    }
+
+    @Test
     fun actionRowVisibleOnlyWithinThreeSeconds() {
         assertFalse(weChatActionsVisible(revealedAtMillis = null, nowMillis = 1_000))
         assertTrue(weChatActionsVisible(revealedAtMillis = 1_000, nowMillis = 1_000))

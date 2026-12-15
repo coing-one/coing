@@ -35,6 +35,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
@@ -79,6 +80,7 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
@@ -210,9 +212,14 @@ internal fun SpeechDictationButton(
     holdCancelling: Boolean = false,
     onHoldCancellingChange: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier,
-    // 微信模式空闲态图标（声波描边 28dp）；按住/听写中的状态图标保持原样。
+    // 微信模式空闲态图标（声波描边，视觉直径 28dp）；按住/听写中的状态图标保持原样。
+    // 槽位尺寸由调用方给定（微信栏 28×40dp，与表情/加号统一），图标渲染尺寸
+    // 可大于槽位宽（带圈图标圆只占视口约 83%，放大渲染才有 28dp 视觉直径）。
     idleIcon: androidx.compose.ui.graphics.vector.ImageVector? = null,
     idleIconTint: androidx.compose.ui.graphics.Color? = null,
+    idleSlotWidth: Dp = 36.dp,
+    idleSlotHeight: Dp = 36.dp,
+    idleIconRenderSize: Dp = 28.dp,
 ) {
     val state by controller.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -306,7 +313,13 @@ internal fun SpeechDictationButton(
 
     Box(
         modifier = modifier
-            .size(if (idleIcon != null) 36.dp else 34.dp)
+            .then(
+                if (idleIcon != null) {
+                    Modifier.size(idleSlotWidth, idleSlotHeight)
+                } else {
+                    Modifier.size(34.dp)
+                },
+            )
             .graphicsLayer {
                 val scale = pressScale.value * (1f + 0.18f * holdProgress - 0.06f * cancelProgress)
                 scaleX = scale
@@ -512,9 +525,11 @@ internal fun SpeechDictationButton(
                     MicGlyphState.HOLD_TALKING, MicGlyphState.RECOGNIZING -> Icons.Rounded.Mic
                 },
                 contentDescription = null,
-                modifier = Modifier.size(
-                    if (targetGlyph == MicGlyphState.IDLE && idleIcon != null) 28.dp else 20.dp,
-                ),
+                modifier = if (targetGlyph == MicGlyphState.IDLE && idleIcon != null) {
+                    Modifier.requiredSize(idleIconRenderSize)
+                } else {
+                    Modifier.size(20.dp)
+                },
                 tint = if (targetGlyph == MicGlyphState.IDLE && idleIconTint != null) {
                     idleIconTint
                 } else {

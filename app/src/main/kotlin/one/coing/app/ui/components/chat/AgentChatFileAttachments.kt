@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.widthIn
@@ -193,8 +194,9 @@ internal fun AgentAttachmentPickerButton(
     onAttachFolder: (String) -> Unit,
     onAttachFilePath: (String) -> Unit,
     modifier: Modifier = Modifier,
-    // 微信模式：加号用 fake-world 描边图标 28dp；思考强度/压缩上下文等
-    // 非微信入口收进这个加号面板（extraOptions），默认不露出。
+    // 微信模式：加号用 fake-world 描边图标，槽位 28×40dp 与语音/表情统一、
+    // 视觉直径 28dp（渲染 33.6dp，圆只占视口约 83%）；思考强度/压缩上下文
+    // 等非微信入口收进这个加号面板（extraOptions），默认不露出。
     wechatIconTint: androidx.compose.ui.graphics.Color? = null,
     extraOptions: List<Pair<String, () -> Unit>> = emptyList(),
 ) {
@@ -264,8 +266,12 @@ internal fun AgentAttachmentPickerButton(
     Box(modifier = modifier) {
         IconButton(
             onClick = { showPopup = true },
-            minWidth = if (wechatIconTint != null) 36.dp else 34.dp,
-            minHeight = if (wechatIconTint != null) 36.dp else 34.dp,
+            minWidth = if (wechatIconTint != null) WeChatMetrics.InputIconDp.dp else 34.dp,
+            minHeight = if (wechatIconTint != null) {
+                WeChatMetrics.InputFieldMinHeightDp.dp
+            } else {
+                34.dp
+            },
             modifier = Modifier
                 .glassPopupAnchor(
                     anchor = popupAnchor,
@@ -281,7 +287,13 @@ internal fun AgentAttachmentPickerButton(
                 imageVector = if (wechatIconTint != null) WeChatPlusIcon else MiuixIcons.Glass.Add,
                 contentDescription = stringResource(R.string.ui_add_attachment_dba9e8),
                 modifier = Modifier
-                    .size(if (wechatIconTint != null) 28.dp else 23.dp)
+                    .then(
+                        if (wechatIconTint != null) {
+                            Modifier.requiredSize(WeChatMetrics.InputIconRenderDp.dp)
+                        } else {
+                            Modifier.size(23.dp)
+                        },
+                    )
                     .glassPopupAnchorContent(popupAnchor),
                 tint = wechatIconTint ?: MiuixTheme.colorScheme.onSurface.copy(alpha = 0.72f),
             )
@@ -308,7 +320,13 @@ internal fun AgentAttachmentPickerButton(
                     Icon(
                         imageVector = if (wechatIconTint != null) WeChatPlusIcon else MiuixIcons.Glass.Add,
                         contentDescription = null,
-                        modifier = Modifier.size(if (wechatIconTint != null) 32.dp else 23.dp),
+                        modifier = Modifier.size(
+                            if (wechatIconTint != null) {
+                                WeChatMetrics.InputIconRenderDp.dp
+                            } else {
+                                23.dp
+                            },
+                        ),
                         tint = wechatIconTint ?: MiuixTheme.colorScheme.onSurface.copy(alpha = 0.72f),
                     )
                 },

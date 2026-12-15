@@ -1361,13 +1361,17 @@ private fun AgentChatBottomBar(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .windowInsetsPadding(bottomBarInsets)
                 .then(
                     if (wechat != null) {
-                        // 微信输入栏整幅贴边，栏体背景与分隔线由输入栏自身绘制。
-                        Modifier.padding(top = 6.dp)
+                        // 微信输入栏整幅贴边：只避让系统导航栏本身，不套悬浮胶囊的
+                        // 圆角抬升 inset（那会把栏底多抬约 7dp，框底距屏底从参考图
+                        // 的约 9dp 变成约 15dp）；栏内上下 8dp 内边距即全部留白，
+                        // 顶部也不再加透明间隔，栏顶与参考图同高。
+                        Modifier.windowInsetsPadding(WindowInsets.navigationBars)
                     } else {
-                        Modifier.padding(top = 14.dp, start = 14.dp, end = 14.dp, bottom = 10.dp)
+                        Modifier
+                            .windowInsetsPadding(bottomBarInsets)
+                            .padding(top = 14.dp, start = 14.dp, end = 14.dp, bottom = 10.dp)
                     },
                 ),
         ) {

@@ -229,12 +229,27 @@ internal object WeChatMetrics {
     const val TopBarVerticalPaddingDp = 10f
     const val TopBarIconDp = 20f
     const val TopBarTitleSp = 17f
+    // 底部输入栏按真微信截图像素测量（图宽 921px、屏宽约 412dp）：
+    // 栏高约 56dp（内容行 40 + 上下各 8），左右边距 11，语音/表情/加号
+    // 视觉直径均 28 且与输入框同中心线；间距语音-框 11、框-表情 11、
+    // 表情-加号 14。412dp 屏宽下输入框宽 = 412-142 = 270dp。
     const val InputBarHorizontalPaddingDp = 11f
     const val InputBarVerticalPaddingDp = 8f
-    const val InputBarGapDp = 10f
+    const val InputBarGapDp = 11f
+    const val InputBarTrailingGapDp = 14f
+    /** 图标布局占位（槽位宽 28、高与输入框一致 40 内居中），触控不撑布局。 */
     const val InputIconDp = 28f
-    const val InputFieldCornerDp = 8f
+    /**
+     * 图标渲染尺寸：fake-world 带圈图标的圆只占视口 26.667/32 ≈ 83.3%，
+     * 按 28dp 渲染视觉直径只有约 23.3dp；放大到 33.6dp 渲染（requiredSize
+     * 溢出槽位居中绘制）后视觉直径恰为 28dp。语音/表情/加号/键盘共用。
+     */
+    const val InputIconRenderDp = 33.6f
+    const val InputFieldCornerDp = 6f
     const val InputFieldMinHeightDp = 40f
+    const val InputSendButtonHeightDp = 32f
+    const val InputSendButtonHorizontalPaddingDp = 12f
+    const val InputSendButtonCornerDp = 5f
     const val ActionRevealMillis = 3_000L
     const val TimestampGapMillis = 30L * 60L * 1_000L
 }
@@ -242,6 +257,18 @@ internal object WeChatMetrics {
 /** 行容器最大宽：列表内容宽的 85%。 */
 internal fun weChatRowMaxWidthDp(contentWidthDp: Float): Float =
     contentWidthDp * WeChatMetrics.RowMaxWidthFraction
+
+/**
+ * 微信输入栏单行状态下输入框宽度：屏宽减去左右边距、三图标槽位与三段间距
+ * （11+28+11+11+28+14+28+11 = 142dp）。412dp 屏宽下为 270dp，与真微信
+ * 参考图量取值一致；窄屏/宽屏按同一间距规则由输入框吃剩余宽度。
+ */
+internal fun weChatInputFieldWidthDp(screenWidthDp: Float): Float =
+    screenWidthDp -
+        2 * WeChatMetrics.InputBarHorizontalPaddingDp -
+        3 * WeChatMetrics.InputIconDp -
+        2 * WeChatMetrics.InputBarGapDp -
+        WeChatMetrics.InputBarTrailingGapDp
 
 /** 气泡最大宽：行宽的 85%（fake-world 气泡 max-w-[85%]，相对行容器）。 */
 internal fun weChatBubbleMaxWidthDp(contentWidthDp: Float): Float =
