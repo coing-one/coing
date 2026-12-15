@@ -6,24 +6,39 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import one.coing.app.R
 import one.coing.app.agent.roleplay.CharacterBookEntryDraft
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import one.coing.app.agent.roleplay.CharacterWorldbook
+import one.coing.app.agent.roleplay.WorldbookImportFormat
+import one.coing.app.agent.roleplay.WorldbookImportParser
+import one.coing.app.agent.roleplay.WorldbookImportResult
+import one.coing.app.ui.components.currentGlassOverlayBackdrop
 import one.coing.app.ui.state.CharacterLibraryStore
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Switch
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
+import top.yukonga.miuix.kmp.glass.GlassDialog
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -101,6 +116,48 @@ internal fun CharacterWorldbookSection(
     val card = store.draft ?: return
     val book = remember(card) { card.worldbookDraft() }
     val enabled = !store.busy
+    val context = LocalContext.current
+    val importScope = rememberCoroutineScope()
+    var pendingImport by remember { mutableStateOf<WorldbookImportResult.Success?>(null) }
+    val errorInvalid = stringResource(R.string.character_worldbook_import_error_invalid)
+    val errorUnsupported = stringResource(R.string.character_worldbook_import_error_unsupported)
+    val errorEmpty = stringResource(R.string.character_worldbook_import_error_empty)
+    val errorTooLarge = stringResource(R.string.character_worldbook_import_error_too_large)
+    val errorRead = stringResource(R.string.character_worldbook_import_error_read)
+    val importPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        importScope.launch {
+            val read = withContext(Dispatchers.IO) {
+                runCatching {
+                    val input = context.contentResolver.openInputStream(uri)
+                        ?: error("open failed")
+                    input.use {
+                        val bytes = it.readNBytes(WorldbookImportParser.MAX_FILE_BYTES + 1)
+                        if (bytes.size > WorldbookImportParser.MAX_FILE_BYTES) {
+                            null
+                        } else {
+                            bytes.toString(Charsets.UTF_8)
+                        }
+                    }
+                }
+            }
+            val text = read.getOrNull()
+            when {
+                read.isFailure -> store.notice = errorRead
+                text == null -> store.notice = errorTooLarge
+                else -> when (val result = WorldbookImportParser.parse(text)) {
+                    is WorldbookImportResult.Success -> pendingImport = result
+                    is WorldbookImportResult.Failure -> store.notice = when (result.reason) {
+                        WorldbookImportResult.Reason.InvalidJson -> errorInvalid
+                        WorldbookImportResult.Reason.Unsupported -> errorUnsupported
+                        WorldbookImportResult.Reason.EmptyEntries -> errorEmpty
+                    }
+                }
+            }
+        }
+    }
     CharacterSectionHeader(stringResource(R.string.character_worldbook_section))
     val countText = pluralStringResource(R.plurals.character_worldbook_entry_count, book.entries.size, book.entries.size)
     val toggleText = stringResource(if (expanded) R.string.character_worldbook_collapse else R.string.character_worldbook_expand_edit)
@@ -203,6 +260,23 @@ internal fun CharacterWorldbookSection(
                 }
             }
             TextButton(
+                text = stringResource(R.string.character_worldbook_import),
+                onClick = {
+                    importPicker.launch(
+                        arrayOf(
+                            "application/json",
+                            "text/plain",
+                            "application/octet-stream",
+                            "*/*",
+                        ),
+                    )
+                },
+                enabled = enabled,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = CharacterCardPadding),
+            )
+            TextButton(
                 text = stringResource(R.string.character_worldbook_add_entry),
                 onClick = {
                     val newIndex = book.entries.size
@@ -215,6 +289,64 @@ internal fun CharacterWorldbookSection(
                     .padding(horizontal = CharacterCardPadding)
                     .padding(bottom = 12.dp),
             )
+        }
+    }
+    pendingImport?.let { pending ->
+        val formatName = stringResource(
+            when (pending.format) {
+                WorldbookImportFormat.SillyTavern ->
+                    R.string.character_worldbook_import_format_sillytavern
+                WorldbookImportFormat.EmbeddedCharacterBook ->
+                    R.string.character_worldbook_import_format_embedded
+                WorldbookImportFormat.CharacterBook ->
+                    R.string.character_worldbook_import_format_character_book
+                WorldbookImportFormat.NovelAi ->
+                    R.string.character_worldbook_import_format_novelai
+                WorldbookImportFormat.Generic ->
+                    R.string.character_worldbook_import_format_generic
+            },
+        )
+        GlassDialog(
+            show = true,
+            backdrop = currentGlassOverlayBackdrop(),
+            title = stringResource(R.string.character_worldbook_import_confirm_title),
+            summary = stringResource(
+                R.string.character_worldbook_import_summary,
+                formatName,
+                pending.draft.entries.size,
+                pending.draft.name.ifBlank {
+                    stringResource(R.string.character_worldbook_import_unnamed)
+                },
+            ),
+            onDismissRequest = { pendingImport = null },
+        ) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                TextButton(
+                    text = stringResource(R.string.character_worldbook_import_append),
+                    onClick = {
+                        store.updateWorldbook {
+                            WorldbookImportParser.append(it, pending.draft)
+                        }
+                        pendingImport = null
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                TextButton(
+                    text = stringResource(R.string.character_worldbook_import_replace),
+                    onClick = {
+                        store.updateWorldbook {
+                            WorldbookImportParser.replace(it, pending.draft)
+                        }
+                        pendingImport = null
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                TextButton(
+                    text = stringResource(R.string.action_cancel),
+                    onClick = { pendingImport = null },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
         }
     }
 }

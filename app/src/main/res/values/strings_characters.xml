@@ -110,6 +110,24 @@
   <string name="character_worldbook_entry_always_in_context">Always in context</string>
   <string name="character_worldbook_entry_no_keys">No trigger keywords set</string>
   <string name="character_worldbook_add_entry">Add entry</string>
+  <string name="character_worldbook_import">Import worldbook</string>
+  <string name="character_worldbook_import_confirm_title">Import worldbook</string>
+  <string name="character_worldbook_import_summary">Format: %1$s
+Entries: %2$d
+Name: %3$s</string>
+  <string name="character_worldbook_import_append">Append to existing entries</string>
+  <string name="character_worldbook_import_replace">Replace current worldbook</string>
+  <string name="character_worldbook_import_format_sillytavern">SillyTavern World Info</string>
+  <string name="character_worldbook_import_format_embedded">Embedded character_book</string>
+  <string name="character_worldbook_import_format_character_book">character_book</string>
+  <string name="character_worldbook_import_format_novelai">NovelAI lorebook</string>
+  <string name="character_worldbook_import_format_generic">Generic entries</string>
+  <string name="character_worldbook_import_unnamed">(unnamed)</string>
+  <string name="character_worldbook_import_error_invalid">Import failed: the file is not valid JSON. Nothing was changed.</string>
+  <string name="character_worldbook_import_error_unsupported">Import failed: no recognizable worldbook entries. Nothing was changed.</string>
+  <string name="character_worldbook_import_error_empty">Import failed: the worldbook has no entries. Nothing was changed.</string>
+  <string name="character_worldbook_import_error_too_large">Import failed: file exceeds the 5 MB limit. Nothing was changed.</string>
+  <string name="character_worldbook_import_error_read">Import failed: could not read the file. Nothing was changed.</string>
   <string name="character_worldbook_entry_unsupported_notice">This entry is currently not used for matching: %1$s</string>
   <string name="character_worldbook_field_content">Content</string>
   <string name="character_worldbook_entry_title_label">Entry title</string>

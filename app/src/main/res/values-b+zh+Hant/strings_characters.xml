@@ -108,6 +108,24 @@
   <string name="character_worldbook_entry_always_in_context">始終參與上下文</string>
   <string name="character_worldbook_entry_no_keys">尚未設定觸發關鍵詞</string>
   <string name="character_worldbook_add_entry">新增條目</string>
+  <string name="character_worldbook_import">匯入世界書</string>
+  <string name="character_worldbook_import_confirm_title">匯入世界書</string>
+  <string name="character_worldbook_import_summary">識別格式：%1$s
+條目數：%2$d
+世界書名：%3$s</string>
+  <string name="character_worldbook_import_append">追加到現有條目</string>
+  <string name="character_worldbook_import_replace">替換現有世界書</string>
+  <string name="character_worldbook_import_format_sillytavern">SillyTavern World Info</string>
+  <string name="character_worldbook_import_format_embedded">角色卡內嵌 character_book</string>
+  <string name="character_worldbook_import_format_character_book">獨立 character_book</string>
+  <string name="character_worldbook_import_format_novelai">NovelAI lorebook</string>
+  <string name="character_worldbook_import_format_generic">通用條目</string>
+  <string name="character_worldbook_import_unnamed">（未命名）</string>
+  <string name="character_worldbook_import_error_invalid">匯入失敗：檔案不是有效的 JSON，草稿未改動。</string>
+  <string name="character_worldbook_import_error_unsupported">匯入失敗：沒有認出世界書條目，草稿未改動。</string>
+  <string name="character_worldbook_import_error_empty">匯入失敗：世界書條目為空，草稿未改動。</string>
+  <string name="character_worldbook_import_error_too_large">匯入失敗：檔案超過 5 MB 上限，草稿未改動。</string>
+  <string name="character_worldbook_import_error_read">匯入失敗：無法讀取檔案，草稿未改動。</string>
   <string name="character_worldbook_entry_unsupported_notice">此條目暫不參與比對：%1$s</string>
   <string name="character_worldbook_field_content">內容</string>
   <string name="character_worldbook_entry_title_label">條目標題</string>
