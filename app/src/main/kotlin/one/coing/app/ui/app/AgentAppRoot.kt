@@ -421,6 +421,10 @@ fun AgentAppRoot(
                                 ),
                                 isBranching = agentState.isBranchingCurrentConversation,
                                 conversationKey = agentState.conversationPaneState.selectedConversationId,
+                                onOpenCharacterEditor = { id ->
+                                    pushRoute(AppRoute.CharacterEditor(id, returnToChat = true))
+                                },
+                                onOpenPersonaEditor = { pushRoute(AppRoute.CharacterPersona) },
                                 topInset = shellPadding.calculateTopPadding(),
                                 onAction = { action ->
                                     when (action) {
@@ -578,7 +582,11 @@ fun AgentAppRoot(
                             characterStore.loadEditor(route.characterId)
                         }
                         CharacterEditorScreen(route.characterId, characterStore, ::popRoute) { id ->
-                            if (navigator.current() == route) navigator.replace(AppRoute.CharacterDetail(id))
+                            if (navigator.current() == route) {
+                                // 从聊天长按头像进入：保存后回聊天；其余入口保持去详情。
+                                if (route.returnToChat) popRoute()
+                                else navigator.replace(AppRoute.CharacterDetail(id))
+                            }
                         }
                     }
                     entry<AppRoute.CharacterPersona>(swipeDismiss = activeSwipeDismiss) {

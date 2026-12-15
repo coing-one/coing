@@ -464,6 +464,44 @@ private fun WeChatSystemNotice(
 }
 
 /**
+ * 微信头像：单击无动作，长按进编辑（角色头像→角色卡编辑，我的头像→人设编辑）。
+ * 长按被头像消费并记录时刻避让背景菜单，不触发气泡操作行/设背景。
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+internal fun WeChatAvatar(
+    wechat: WeChatChatUi,
+    isSelf: Boolean,
+) {
+    val haptic = LocalHapticFeedback.current
+    val revealState = LocalWeChatActionReveal.current
+    Box(
+        modifier = Modifier.combinedClickable(
+            interactionSource = remember { MutableInteractionSource() },
+            indication = null,
+            onClick = {},
+            onLongClick = {
+                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                revealState?.lastBubbleLongPressAtMillis =
+                    android.os.SystemClock.elapsedRealtime()
+                if (isSelf) {
+                    wechat.onLongPressUserAvatar()
+                } else {
+                    wechat.onLongPressCharacterAvatar()
+                }
+            },
+        ),
+    ) {
+        CharacterAvatar(
+            name = if (isSelf) wechat.userName else wechat.characterName,
+            avatarPath = if (isSelf) wechat.userAvatarPath else wechat.avatarPath,
+            size = WeChatMetrics.AvatarSizeDp.dp,
+            shape = RoundedCornerShape(WeChatMetrics.AvatarCornerDp.dp),
+        )
+    }
+}
+
+/**
  * 微信对方消息行：行容器最大宽为列表内容宽 85%，头像 40dp 圆角 4dp，
  * 头像与内容间距 12dp，内容最大宽为行宽 85%（fake-world CommonBlock）。
  */
@@ -480,12 +518,7 @@ internal fun WeChatOtherRow(
             modifier = Modifier.widthIn(max = rowMax),
             verticalAlignment = Alignment.Top,
         ) {
-            CharacterAvatar(
-                name = wechat.characterName,
-                avatarPath = wechat.avatarPath,
-                size = WeChatMetrics.AvatarSizeDp.dp,
-                shape = RoundedCornerShape(WeChatMetrics.AvatarCornerDp.dp),
-            )
+            WeChatAvatar(wechat = wechat, isSelf = false)
             Spacer(modifier = Modifier.width(WeChatMetrics.AvatarBubbleGapDp.dp))
             Box(modifier = Modifier.widthIn(max = bubbleMax)) { content() }
         }
@@ -721,12 +754,7 @@ private fun UserMessageBubble(
         }
         if (wechat != null) {
             Spacer(modifier = Modifier.width(8.dp))
-            CharacterAvatar(
-                name = wechat.userName,
-                avatarPath = wechat.userAvatarPath,
-                size = WeChatMetrics.AvatarSizeDp.dp,
-                shape = RoundedCornerShape(WeChatMetrics.AvatarCornerDp.dp),
-            )
+            WeChatAvatar(wechat = wechat, isSelf = true)
         }
     }
 }
@@ -867,12 +895,7 @@ private fun WeChatUserMessage(
                 }
             }
             Spacer(modifier = Modifier.width(WeChatMetrics.AvatarBubbleGapDp.dp))
-            CharacterAvatar(
-                name = wechat.userName,
-                avatarPath = wechat.userAvatarPath,
-                size = WeChatMetrics.AvatarSizeDp.dp,
-                shape = RoundedCornerShape(WeChatMetrics.AvatarCornerDp.dp),
-            )
+            WeChatAvatar(wechat = wechat, isSelf = true)
         }
     }
 }
@@ -1429,12 +1452,7 @@ private fun AgentMessageBlock(
                 modifier = Modifier.widthIn(max = rowMax),
                 verticalAlignment = Alignment.Top,
             ) {
-                CharacterAvatar(
-                    name = wechat.characterName,
-                    avatarPath = wechat.avatarPath,
-                    size = WeChatMetrics.AvatarSizeDp.dp,
-                    shape = RoundedCornerShape(WeChatMetrics.AvatarCornerDp.dp),
-                )
+                WeChatAvatar(wechat = wechat, isSelf = false)
                 Spacer(modifier = Modifier.width(WeChatMetrics.AvatarBubbleGapDp.dp))
                 Column(modifier = Modifier.widthIn(max = bubbleMax)) {
                     Box {

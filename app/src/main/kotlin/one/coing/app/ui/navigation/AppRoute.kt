@@ -58,7 +58,11 @@ sealed interface AppRoute : NavKey {
     data class CharacterDetail(val characterId: String) : AppRoute
 
     @Serializable
-    data class CharacterEditor(val characterId: String? = null) : AppRoute
+    data class CharacterEditor(
+        val characterId: String? = null,
+        /** 从聊天页长按头像进入时保存后直接回聊天，不替换到角色详情。 */
+        val returnToChat: Boolean = false,
+    ) : AppRoute
 
     @Serializable
     data object CharacterPersona : AppRoute

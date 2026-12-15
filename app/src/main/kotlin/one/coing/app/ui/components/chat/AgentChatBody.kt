@@ -842,6 +842,21 @@ internal fun AgentConversationMessages(
         Channel<BottomFollowDecision>(Channel.CONFLATED)
     }
 
+    // 键盘弹起/收起、表情面板、多行输入长高都会改变底部输入栏高度，
+    // 经 bottomInset 进入列表 afterContentPadding。LazyColumn 增加底部
+    // 内边距不会自动补偿滚动，末条会被键盘/输入栏遮住；底部锚定状态下
+    // 跟随顶起保持末条完整可见，上翻看历史（未锚定）时不拽回底部。
+    LaunchedEffect(bottomInset) {
+        if (shouldFollowBottomInsetChange(
+                keepBottomAnchored = keepBottomAnchored,
+                isUserDragging = isUserDragging,
+                isListMeasured = isListMeasured,
+            )
+        ) {
+            scrollState.requestScrollToItem(currentBottomItemIndex)
+        }
+    }
+
     LaunchedEffect(isStreaming, keepBottomAnchored) {
         if (isStreaming && keepBottomAnchored) {
             suppressAutoReanchor = false
@@ -1446,6 +1461,13 @@ internal fun resolveBottomFollowEnabled(
     isUserDragging: Boolean,
     isBottomSettling: Boolean = false,
 ): Boolean = (isStreaming || isBottomSettling) && keepBottomAnchored && !isUserDragging
+
+/** 底部 inset（键盘/面板/多行输入）变化时是否跟随保持底部锚定。 */
+internal fun shouldFollowBottomInsetChange(
+    keepBottomAnchored: Boolean,
+    isUserDragging: Boolean,
+    isListMeasured: Boolean,
+): Boolean = keepBottomAnchored && !isUserDragging && isListMeasured
 
 internal fun shouldRequestInitialBottom(
     isStreaming: Boolean,

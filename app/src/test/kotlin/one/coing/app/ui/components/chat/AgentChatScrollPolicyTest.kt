@@ -180,4 +180,41 @@ class AgentChatScrollPolicyTest {
             ),
         )
     }
+
+    @Test
+    fun bottomInsetChangeFollowsOnlyWhenAnchored() {
+        // 键盘弹起时底部锚定跟随顶起；上翻看历史不拽回底部。
+        assertEquals(
+            true,
+            shouldFollowBottomInsetChange(
+                keepBottomAnchored = true,
+                isUserDragging = false,
+                isListMeasured = true,
+            ),
+        )
+        assertEquals(
+            false,
+            shouldFollowBottomInsetChange(
+                keepBottomAnchored = false,
+                isUserDragging = false,
+                isListMeasured = true,
+            ),
+        )
+        assertEquals(
+            false,
+            shouldFollowBottomInsetChange(
+                keepBottomAnchored = true,
+                isUserDragging = true,
+                isListMeasured = true,
+            ),
+        )
+        assertEquals(
+            false,
+            shouldFollowBottomInsetChange(
+                keepBottomAnchored = true,
+                isUserDragging = false,
+                isListMeasured = false,
+            ),
+        )
+    }
 }

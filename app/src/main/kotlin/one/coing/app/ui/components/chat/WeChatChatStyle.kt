@@ -95,6 +95,9 @@ internal data class WeChatChatUi(
     val userName: String,
     val userAvatarPath: String? = null,
     val palette: WeChatPalette,
+    /** 长按角色头像进角色卡编辑；长按我的头像进我的人设编辑。 */
+    val onLongPressCharacterAvatar: () -> Unit = {},
+    val onLongPressUserAvatar: () -> Unit = {},
 )
 
 internal val LocalWeChatChat = staticCompositionLocalOf<WeChatChatUi?> { null }

@@ -45,6 +45,8 @@ internal fun AgentHomeScreen(
     historyLoadState: ConversationHistoryLoadState = ConversationHistoryLoadState.Idle,
     isDrawerOpen: Boolean = false,
     isBranching: Boolean = false,
+    onOpenCharacterEditor: (String) -> Unit = {},
+    onOpenPersonaEditor: () -> Unit = {},
     topInset: Dp = 0.dp,
     modifier: Modifier = Modifier,
 ) {
@@ -85,6 +87,8 @@ internal fun AgentHomeScreen(
                     userName = roleplayUi.userName,
                     userAvatarPath = roleplayUi.userAvatarPath,
                     palette = wechatPalette,
+                    onLongPressCharacterAvatar = { onOpenCharacterEditor(roleplayUi.characterId) },
+                    onLongPressUserAvatar = onOpenPersonaEditor,
                 )
             } else {
                 null
