@@ -40,6 +40,9 @@ import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.navigationevent.NavigationEventInfo
+import androidx.navigationevent.compose.NavigationBackHandler
+import androidx.navigationevent.compose.rememberNavigationEventState
 import one.coing.app.R
 import one.coing.app.data.model.TtsProvider
 import one.coing.app.data.repository.SpeechSettingsRepository
@@ -137,6 +140,24 @@ internal fun AgentAppShell(
     onOpenCharacter: () -> Unit = {},
     content: @Composable (PaddingValues) -> Unit,
 ) {
+    // 微信模式角色会话在 Home 根路由：系统手势返回/返回键与左上箭头同动作，
+    // 回角色库，不许落到 NavDisplay 的 pop 失败 finish 回桌面。注册在侧栏与
+    // 内容之前，侧栏打开、表情面板、图片查看器等后注册的处理优先消费返回；
+    // 侧栏打开时本处理直接禁用。普通模式不拦截，Home 返回保持回桌面。
+    val wechatUiEnabled = rememberWeChatUiEnabled(
+        characterId = homeCharacter?.characterId,
+        snapshotEnabled = homeCharacter?.wechatUiEnabled == true,
+    )
+    val wechatBackEnabled = currentRoute is AppRoute.Home &&
+        isCurrentRoute &&
+        homeCharacter != null &&
+        wechatUiEnabled &&
+        !isConversationPaneOpen
+    NavigationBackHandler(
+        state = rememberNavigationEventState(NavigationEventInfo.None),
+        isBackEnabled = wechatBackEnabled,
+        onBackCompleted = onOpenCharacters,
+    )
     val pageContent: @Composable () -> Unit = {
         // 首页顶栏高度固定，不参与折叠；未绑定顶栏的滚动行为会吞掉聊天列表的单向滑动。
         val scrollBehavior = if (currentRoute is AppRoute.Home) null else MiuixScrollBehavior()

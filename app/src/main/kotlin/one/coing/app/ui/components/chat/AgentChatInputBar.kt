@@ -88,6 +88,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.navigationevent.NavigationEventInfo
+import androidx.navigationevent.compose.NavigationBackHandler
+import androidx.navigationevent.compose.rememberNavigationEventState
 import one.coing.app.R
 import one.coing.app.data.model.ReasoningEffort
 import one.coing.app.data.repository.SpeechSettingsRepository
@@ -230,6 +233,13 @@ internal fun AgentChatInputBar(
         pendingFileReferences.isNotEmpty()
     val wechat = LocalWeChatChat.current
     var showEmojiPanel by remember { mutableStateOf(false) }
+    // 表情面板打开时返回先关面板（注册晚于壳层微信返回处理，优先消费），
+    // 关掉后再返回才回角色库。
+    NavigationBackHandler(
+        state = rememberNavigationEventState(NavigationEventInfo.None),
+        isBackEnabled = wechat != null && showEmojiPanel,
+        onBackCompleted = { showEmojiPanel = false },
+    )
 
     LaunchedEffect(isEditingMessage, inputSyncVersion) {
         // 编辑态与排队消息撤回由外部业务状态驱动；普通输入只保留在本地，避免每个字符把聊天舞台
