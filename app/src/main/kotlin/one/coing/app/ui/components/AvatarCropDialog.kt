@@ -342,7 +342,7 @@ private fun decodeAvatarCropBitmap(context: Context, uri: Uri): Bitmap? = runCat
     resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
     if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
     var sample = 1
-    while (max(bounds.outWidth, bounds.outHeight) / (sample * 2) >= AvatarCropMaxDecodePx) {
+    while (max(bounds.outWidth, bounds.outHeight) / sample > AvatarCropMaxDecodePx) {
         sample *= 2
     }
     val decoded = resolver.openInputStream(uri)?.use { input ->
