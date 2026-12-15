@@ -43,6 +43,10 @@
   <string name="character_persona_avatar_choose">Choose avatar</string>
   <string name="character_persona_avatar_clear">Clear avatar</string>
   <string name="character_persona_avatar_hint">Shown as your avatar in chats with characters</string>
+  <string name="avatar_crop_title">Crop avatar</string>
+  <string name="avatar_crop_hint">Pinch to zoom, drag to move</string>
+  <string name="avatar_crop_loading">Loading image…</string>
+  <string name="avatar_crop_failed">Could not load this image. Go back and pick another.</string>
   <string name="character_detail_edit_persona">Edit my persona</string>
   <string name="character_detail_section_manage">Manage</string>
   <string name="character_detail_memory_summary">Story and relationship notes shared across chats with this character</string>

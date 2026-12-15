@@ -297,6 +297,18 @@ internal class CharacterLibraryStore(
         characters = io { CharacterRepository.list() }
     }
 
+    /** 更换头像（裁剪后）：裁剪页生成的正方形 PNG 直接走现有头像存储。 */
+    fun changeAvatarBytes(id: String, bytes: ByteArray) = runOperation(
+        R.string.character_error_change_avatar,
+        "头像更换失败，请换一张图片重试",
+    ) {
+        val saved = io {
+            bytes.inputStream().use { CharacterRepository.replaceAvatar(id, it) }
+        }
+        if (selected?.id == id) selected = saved
+        characters = io { CharacterRepository.list() }
+    }
+
     fun restoreDefaultCharacter() = runOperation(
         R.string.character_error_restore_default,
         "默认角色恢复失败，请重试",

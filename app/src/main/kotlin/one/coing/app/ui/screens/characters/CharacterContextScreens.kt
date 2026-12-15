@@ -13,6 +13,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -45,12 +47,22 @@ internal fun CharacterPersonaScreen(store: CharacterLibraryStore, onBack: () -> 
     val avatarScope = rememberCoroutineScope()
     val avatarVersion by PersonaAvatarStore.version.collectAsState()
     val avatarPath = remember(avatarVersion) { PersonaAvatarStore.pathIfExists(context) }
+    // 选图后先进 1:1 裁剪页，确认后才保存裁剪图；取消不改动原头像。
+    var avatarCropUri by remember { mutableStateOf<android.net.Uri?>(null) }
     val avatarPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-        if (uri != null) {
-            avatarScope.launch {
-                withContext(Dispatchers.IO) { PersonaAvatarStore.copyFromUri(context, uri) }
-            }
-        }
+        if (uri != null) avatarCropUri = uri
+    }
+    avatarCropUri?.let { cropUri ->
+        one.coing.app.ui.components.AvatarCropDialog(
+            uri = cropUri,
+            onCancel = { avatarCropUri = null },
+            onConfirm = { bytes ->
+                avatarCropUri = null
+                avatarScope.launch {
+                    withContext(Dispatchers.IO) { PersonaAvatarStore.saveBytes(context, bytes) }
+                }
+            },
+        )
     }
     ScaffoldPage(title = personaTitle, onBack = onBack, modifier = Modifier.imePadding()) {
         item(key = "avatar") {

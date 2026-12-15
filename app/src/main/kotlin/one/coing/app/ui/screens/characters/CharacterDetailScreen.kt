@@ -69,8 +69,20 @@ internal fun CharacterDetailScreen(
     val jsonExporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) {
         if (it != null) store.export(id, CharacterCardFormat.JSON, it)
     }
+    // 选图后先进 1:1 裁剪页，确认后才保存裁剪图；取消不改动原头像。
+    var avatarCropUri by remember(id) { mutableStateOf<android.net.Uri?>(null) }
     val avatarPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-        if (uri != null) store.changeAvatar(id, uri)
+        if (uri != null) avatarCropUri = uri
+    }
+    avatarCropUri?.let { cropUri ->
+        one.coing.app.ui.components.AvatarCropDialog(
+            uri = cropUri,
+            onCancel = { avatarCropUri = null },
+            onConfirm = { bytes ->
+                avatarCropUri = null
+                store.changeAvatarBytes(id, bytes)
+            },
+        )
     }
     val profile = store.profileFor(id)
     val defaultUserName = stringResource(R.string.character_default_user_name)

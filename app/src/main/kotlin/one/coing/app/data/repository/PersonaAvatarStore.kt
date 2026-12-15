@@ -51,6 +51,25 @@ internal object PersonaAvatarStore {
         return true
     }
 
+    /** 保存裁剪页生成的正方形头像图片；失败返回 false，旧头像保留。 */
+    fun saveBytes(context: Context, bytes: ByteArray): Boolean {
+        if (bytes.isEmpty()) return false
+        val dir = directory(context)
+        if (!dir.isDirectory && !dir.mkdirs()) return false
+        val target = File(dir, "avatar-${System.currentTimeMillis()}.img")
+        val saved = runCatching {
+            target.outputStream().use { it.write(bytes) }
+            target.length() > 0L
+        }.getOrDefault(false)
+        if (!saved) {
+            target.delete()
+            return false
+        }
+        dir.listFiles()?.forEach { if (it != target) it.delete() }
+        _version.value += 1
+        return true
+    }
+
     /** 清除自定义头像，恢复名字字标。 */
     fun clear(context: Context) {
         directory(context).listFiles()?.forEach { it.delete() }

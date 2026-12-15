@@ -43,6 +43,10 @@
   <string name="character_persona_avatar_choose">選擇頭像</string>
   <string name="character_persona_avatar_clear">清除頭像</string>
   <string name="character_persona_avatar_hint">與角色對話時顯示為你的頭像</string>
+  <string name="avatar_crop_title">裁剪頭像</string>
+  <string name="avatar_crop_hint">雙指縮放，拖動平移</string>
+  <string name="avatar_crop_loading">正在載入圖片…</string>
+  <string name="avatar_crop_failed">圖片載入失敗，返回換一張重試</string>
   <string name="character_detail_edit_persona">編輯我的人設</string>
   <string name="character_detail_section_manage">管理</string>
   <string name="character_detail_memory_summary">此角色各次對話共享的故事與關係記錄</string>
