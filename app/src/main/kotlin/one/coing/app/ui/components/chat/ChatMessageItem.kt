@@ -482,8 +482,7 @@ internal fun WeChatAvatar(
             onClick = {},
             onLongClick = {
                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                revealState?.lastBubbleLongPressAtMillis =
-                    android.os.SystemClock.elapsedRealtime()
+                revealState?.noteAvatarLongPress(android.os.SystemClock.elapsedRealtime())
                 if (isSelf) {
                     wechat.onLongPressUserAvatar()
                 } else {

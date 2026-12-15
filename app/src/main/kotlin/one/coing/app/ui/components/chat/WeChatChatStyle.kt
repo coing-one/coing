@@ -357,6 +357,11 @@ internal class WeChatActionRevealState {
     fun hide() {
         revealedMessageId = null
     }
+
+    /** 头像长按同样记录时刻，背景长按菜单据此避让不误弹。 */
+    fun noteAvatarLongPress(nowMillis: Long) {
+        lastBubbleLongPressAtMillis = nowMillis
+    }
 }
 
 internal val LocalWeChatActionReveal = compositionLocalOf<WeChatActionRevealState?> { null }
