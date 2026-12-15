@@ -227,7 +227,7 @@ private fun AvatarCropSurface(
     val density = LocalDensity.current
     val imageBitmap = remember(bitmap) { bitmap.asImageBitmap() }
     BoxWithConstraints(modifier = modifier) {
-        val frameDp = min(maxWidth - 32.dp, maxHeight - 32.dp).coerceAtLeast(200.dp)
+        val frameDp = (maxWidth - 32.dp).coerceAtMost(maxHeight - 32.dp).coerceAtLeast(200.dp)
         val framePx = with(density) { frameDp.toPx() }
         val areaWidthPx = with(density) { maxWidth.toPx() }
         val areaHeightPx = with(density) { maxHeight.toPx() }

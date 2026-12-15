@@ -131,9 +131,34 @@ internal fun rememberWeChatUiEnabled(characterId: String?, snapshotEnabled: Bool
 }
 
 /**
- * 气泡小尾巴，对齐 fake-world CommonBlock 的 before 伪元素：28dp 方块、top 6dp、
- * rotate-45、clip-path polygon(0% 50%, 50% 100%, 0% 100%)。把变换后的三角形
- * 顶点直接算出来绘制：相对气泡左上角，三角形为 (8,6.6) (8,26.4) (-1.9,16.5)。
+ * 气泡尾巴几何（真微信截图像素量取，图宽 921px≈412dp）：
+ * 尖三角楔形，尖端突出气泡边缘约 5dp，在气泡边缘处的纵向跨度约 11dp，
+ * 尖端距气泡顶约 21dp（对齐 40dp 头像中心/首行文字中心）。
+ *
+ * fake-world 原几何复算：28×28 方块、top 6、left -1、rotate-45、
+ * clip-path polygon(0% 50%, 50% 100%, 0% 100%)，合成后三角形顶点相对
+ * 气泡左上角为 (3.1,10.1) (3.1,29.9) (-6.8,20)，即突出 6.8dp、边缘
+ * 跨度约 13.6dp，比真微信更深更长；旧实现把横向压进 10dp 画布，
+ * 突出只剩约 1.9dp、跨度却留 19.8dp，成了浅而长的鼓包。
+ * 现以真微信测量为准：底边埋入气泡内 2dp 防接缝，底边两端按边缘跨度
+ * 11dp 的斜线延长到 (2,13.3)/(2,28.7)。
+ *
+ * 返回相对气泡上角（friend 左上 / self 右上）的三顶点：尖端、底边上、底边下。
+ */
+internal fun weChatBubbleTailPoints(isSelf: Boolean): List<Pair<Float, Float>> {
+    val tip = -WeChatMetrics.BubbleTailProtrusionDp to WeChatMetrics.BubbleTailTipTopDp
+    val halfSpan = WeChatMetrics.BubbleTailSpanDp / 2f
+    val slope = halfSpan / WeChatMetrics.BubbleTailProtrusionDp
+    val baseInset = WeChatMetrics.BubbleTailBaseInsetDp
+    val baseTop = baseInset to (WeChatMetrics.BubbleTailTipTopDp - halfSpan - slope * baseInset)
+    val baseBottom = baseInset to (WeChatMetrics.BubbleTailTipTopDp + halfSpan + slope * baseInset)
+    val points = listOf(tip, baseTop, baseBottom)
+    return if (isSelf) points.map { (x, y) -> -x to y } else points
+}
+
+/**
+ * 气泡小尾巴：画布宽 = 突出 5 + 埋入 2 = 7dp、高 30dp，调用方把画布
+ * 向外偏移 5dp 使尖端落在气泡边缘外 5dp。颜色与气泡同色，无描边。
  */
 @Composable
 internal fun WeChatBubbleTail(
@@ -141,16 +166,22 @@ internal fun WeChatBubbleTail(
     isSelf: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    Canvas(modifier = modifier.size(width = 10.dp, height = 28.dp)) {
-        val sx = size.width / 10f
-        val sy = size.height / 28f
-        // 画布原点对应气泡边缘内侧 8dp 处，尾巴尖朝外。
-        val baseX = if (isSelf) 8f * sx else 2f * sx
-        val tipX = if (isSelf) 9.9f * sx else 0.1f * sx
+    Canvas(
+        modifier = modifier.size(
+            width = (WeChatMetrics.BubbleTailProtrusionDp + WeChatMetrics.BubbleTailBaseInsetDp).dp,
+            height = 30.dp,
+        ),
+    ) {
+        val density = size.width / (WeChatMetrics.BubbleTailProtrusionDp + WeChatMetrics.BubbleTailBaseInsetDp)
+        // 画布原点：friend 侧在尖端处，self 侧在底边处；把气泡相对坐标平移进来。
+        val originX = if (isSelf) WeChatMetrics.BubbleTailBaseInsetDp else WeChatMetrics.BubbleTailProtrusionDp
+        val points = weChatBubbleTailPoints(isSelf)
         val path = Path().apply {
-            moveTo(baseX, 6.6f * sy)
-            lineTo(tipX, 16.5f * sy)
-            lineTo(baseX, 26.4f * sy)
+            points.forEachIndexed { index, (x, y) ->
+                val px = (x + originX) * density
+                val py = y * density
+                if (index == 0) moveTo(px, py) else lineTo(px, py)
+            }
             close()
         }
         drawPath(path = path, color = color)
@@ -219,11 +250,19 @@ internal object WeChatMetrics {
     const val AvatarSizeDp = 40f
     const val AvatarCornerDp = 6f
     const val AvatarBubbleGapDp = 11f
-    const val BubbleCornerDp = 8f
+    const val BubbleCornerDp = 6f
     const val BubblePaddingHorizontalDp = 12f
     const val BubblePaddingVerticalDp = 10f
     const val BubbleTextSp = 16f
-    const val BubbleLineHeightSp = 23f
+    /** 尾巴尖端突出气泡边缘（真微信量取约 5dp）；头像间距 11dp 时尖端距头像约 6dp。 */
+    const val BubbleTailProtrusionDp = 5f
+    /** 尾巴在气泡边缘处的纵向跨度（约 11dp）。 */
+    const val BubbleTailSpanDp = 11f
+    /** 尾巴尖端距气泡顶（约 21dp，对齐头像中心）。 */
+    const val BubbleTailTipTopDp = 21f
+    /** 尾巴底边埋入气泡内的深度，防接缝露白。 */
+    const val BubbleTailBaseInsetDp = 2f
+    const val BubbleLineHeightSp = 22f
     const val TimestampTextSp = 12f
     const val TopBarHorizontalPaddingDp = 16f
     const val TopBarVerticalPaddingDp = 10f

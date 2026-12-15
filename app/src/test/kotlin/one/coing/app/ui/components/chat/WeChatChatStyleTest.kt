@@ -54,7 +54,7 @@ class WeChatChatStyleTest {
         assertEquals(11f, WeChatMetrics.AvatarBubbleGapDp, 0f)
         assertEquals(12f, WeChatMetrics.BubblePaddingHorizontalDp, 0f)
         assertEquals(10f, WeChatMetrics.BubblePaddingVerticalDp, 0f)
-        assertEquals(8f, WeChatMetrics.BubbleCornerDp, 0f)
+        assertEquals(6f, WeChatMetrics.BubbleCornerDp, 0f)
         assertEquals(40f, WeChatMetrics.InputFieldMinHeightDp, 0f)
         assertEquals(28f, WeChatMetrics.InputIconDp, 0f)
         assertEquals(16f, WeChatMetrics.BubbleTextSp, 0f)
@@ -73,6 +73,36 @@ class WeChatChatStyleTest {
         // 图标圆只占视口 26.667/32，渲染 33.6dp 时视觉直径恰为 28dp。
         assertEquals(28f, WeChatMetrics.InputIconRenderDp * 26.6667f / 32f, 0.01f)
         assertEquals(32f, WeChatMetrics.InputSendButtonHeightDp, 0f)
+    }
+
+    @Test
+    fun bubbleTailGeometryMatchesWeChatReference() {
+        // 真微信量取：尖端突出 5dp、边缘跨度 11dp、尖端距气泡顶 21dp。
+        val friend = weChatBubbleTailPoints(isSelf = false)
+        assertEquals(-5f, friend[0].first, 0.01f)
+        assertEquals(21f, friend[0].second, 0.01f)
+        // 底边埋入气泡 2dp，斜线在气泡边缘（x=0）处的跨度恰为 11dp。
+        assertEquals(2f, friend[1].first, 0.01f)
+        val edgeTop = friend[0].second +
+            (friend[1].second - friend[0].second) * (5f / 7f)
+        val edgeBottom = friend[0].second +
+            (friend[2].second - friend[0].second) * (5f / 7f)
+        assertEquals(11f, edgeBottom - edgeTop, 0.01f)
+        assertEquals(21f, (edgeTop + edgeBottom) / 2f, 0.01f)
+        // self 侧镜像：x 取反、y 不变。
+        val self = weChatBubbleTailPoints(isSelf = true)
+        friend.zip(self).forEach { (f, s) ->
+            assertEquals(-f.first, s.first, 0.01f)
+            assertEquals(f.second, s.second, 0.01f)
+        }
+        // 头像间距 11 - 突出 5 = 尖端距头像约 6dp，与参考图一致。
+        assertEquals(6f, WeChatMetrics.AvatarBubbleGapDp - WeChatMetrics.BubbleTailProtrusionDp, 0.01f)
+        // 单行气泡高 = 上下内边距 10 + 行高 22 = 42dp。
+        assertEquals(
+            42f,
+            WeChatMetrics.BubblePaddingVerticalDp * 2 + WeChatMetrics.BubbleLineHeightSp,
+            0.01f,
+        )
     }
 
     @Test

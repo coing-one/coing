@@ -706,7 +706,7 @@ private fun UserMessageBubble(
                                 isSelf = true,
                                 modifier = Modifier
                                     .align(Alignment.TopEnd)
-                                    .offset(x = 2.dp),
+                                    .offset(x = WeChatMetrics.BubbleTailProtrusionDp.dp),
                             )
                         }
                     }
@@ -825,7 +825,7 @@ private fun WeChatUserMessage(
                             isSelf = true,
                             modifier = Modifier
                                 .align(Alignment.TopEnd)
-                                .offset(x = 2.dp),
+                                .offset(x = WeChatMetrics.BubbleTailProtrusionDp.dp),
                         )
                     }
                 }
@@ -1473,7 +1473,7 @@ private fun AgentMessageBlock(
                             isSelf = false,
                             modifier = Modifier
                                 .align(Alignment.TopStart)
-                                .offset(x = (-2).dp),
+                                .offset(x = (-WeChatMetrics.BubbleTailProtrusionDp).dp),
                         )
                     }
                     footerContent()
