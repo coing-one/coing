@@ -20,10 +20,12 @@ internal object AgentConversationRevisionReducer {
         val targetIndex = state.messages.indexOfFirst { it.id == targetMessageId }
         if (targetIndex < 0) return null
         val userMessageIndex = (targetIndex downTo 0).firstOrNull { index ->
-            state.messages[index] is UserMessageUi
+            (state.messages[index] as? UserMessageUi)?.displayOnly == false
         } ?: return null
         val userMessage = state.messages[userMessageIndex] as UserMessageUi
-        val userMessageIndices = state.messages.indices.filter { state.messages[it] is UserMessageUi }
+        val userMessageIndices = state.messages.indices.filter {
+            (state.messages[it] as? UserMessageUi)?.displayOnly == false
+        }
         val targetUserOrdinal = userMessageIndices.indexOf(userMessageIndex)
         if (targetUserOrdinal < 0) return null
         val turnsFromEnd = userMessageIndices.size - targetUserOrdinal

@@ -531,7 +531,7 @@ internal class AgentRunMessageProjector(
         val interactionIndex = messages.indexOfLast { it is InteractionMessageUi && it.id == targetId }
         if (interactionIndex >= 0) {
             val finalPayload = UserInteractionPayload.decode(event.command)
-            return messages.mapIndexed { index, message ->
+            val updated = messages.mapIndexed { index, message ->
                 if (index == interactionIndex && message is InteractionMessageUi) {
                     if (finalPayload != null) {
                         message.copy(
@@ -547,6 +547,31 @@ internal class AgentRunMessageProjector(
                 } else {
                     message
                 }
+            }
+            // 提问卡已答复：紧随卡片落一条用户消息展示答复原文（全局行为，
+            // 普通/微信/角色/悬浮窗一致）。答复已随工具结果回给模型，这条
+            // 标记 displayOnly，历史组装不重复计入。审批卡/未答复不落。
+            val card = messages[interactionIndex] as InteractionMessageUi
+            val answerId = "$targetId-answer"
+            return if (
+                card.kind == InteractionKind.Question &&
+                finalPayload?.status == UserInteractionPayload.STATUS_ANSWERED &&
+                finalPayload.answer.isNotBlank() &&
+                updated.none { it.id == answerId }
+            ) {
+                updated.toMutableList().apply {
+                    add(
+                        interactionIndex + 1,
+                        UserMessageUi(
+                            id = answerId,
+                            content = finalPayload.answer,
+                            createdAtMillis = System.currentTimeMillis(),
+                            displayOnly = true,
+                        ),
+                    )
+                }
+            } else {
+                updated
             }
         }
         val targetIndex = messages.indexOfLast { it is ToolActivityMessageUi && it.id == targetId }

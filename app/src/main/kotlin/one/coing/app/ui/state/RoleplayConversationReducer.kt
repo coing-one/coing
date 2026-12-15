@@ -93,7 +93,7 @@ internal object RoleplayConversationReducer {
     fun requiredOriginalContentIds(state: AgentChatUiState): Set<String> {
         if (state.roleplay == null) return emptySet()
         val visibleIds = state.messages.asSequence()
-            .filter { it is UserMessageUi || it is AgentMessageUi }
+            .filter { (it is UserMessageUi && !it.displayOnly) || it is AgentMessageUi }
             .mapTo(mutableSetOf()) { it.id }
         val relevantIds = visibleIds + state.roleplayMessages.revisions.keys + state.roleplayMessages.pendingRewrites.values
         val transcriptIds = relevantIds.mapNotNullTo(mutableSetOf()) {

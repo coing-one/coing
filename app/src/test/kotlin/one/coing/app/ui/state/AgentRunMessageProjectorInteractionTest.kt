@@ -79,10 +79,31 @@ class AgentRunMessageProjectorInteractionTest {
             ),
             messages,
         )
-        assertEquals(2, messages.size)
+        assertEquals(3, messages.size)
         val card = messages[1] as InteractionMessageUi
         assertEquals(InteractionStatus.Answered, card.status)
         assertEquals("下午", card.answer)
+        // 答复紧随卡片落一条展示用用户消息，不重复喂模型。
+        val bubble = messages[2] as UserMessageUi
+        assertEquals("下午", bubble.content)
+        assertTrue(bubble.displayOnly)
+        assertTrue(bubble.createdAtMillis > 0L)
+        // 重复 finish 不产生第二条答复消息。
+        val again = projector.finishTool(
+            "run-ask",
+            AgentEvent.ToolFinished(
+                round = 1,
+                toolCallId = "call_ask_1",
+                name = "ask_user",
+                resultSummary = "ok=true",
+                imageCount = 0,
+                imageBytes = 0,
+                success = true,
+                command = answered.encode(),
+            ),
+            messages,
+        )
+        assertEquals(3, again.size)
     }
 
     @Test
@@ -111,6 +132,8 @@ class AgentRunMessageProjectorInteractionTest {
         )
         val card = messages[1] as InteractionMessageUi
         assertEquals(InteractionStatus.Unanswered, card.status)
+        // 未答复不产生用户消息。
+        assertEquals(2, messages.size)
     }
 
     @Test

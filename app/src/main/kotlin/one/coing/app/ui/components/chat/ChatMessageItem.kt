@@ -294,7 +294,8 @@ internal fun ChatMessageItem(
         is UserMessageUi -> UserMessageBubble(
             message = message,
             assistantOverlay = assistantOverlay,
-            actionsEnabled = messageActionsEnabled,
+            // 提问卡答复展示消息不提供编辑/删除，避免破坏工具结果链。
+            actionsEnabled = messageActionsEnabled && !message.displayOnly,
             isEditing = isEditing,
             onEdit = { onEditMessage(message.id) },
             onDelete = { onDeleteMessage(message.id) },

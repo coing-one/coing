@@ -65,6 +65,11 @@ data class UserMessageUi(
     val images: List<String> = emptyList(),
     val isEdited: Boolean = false,
     override val createdAtMillis: Long = 0L,
+    /**
+     * 提问卡答复的展示消息：只进界面与持久化，答复已随工具结果回给模型，
+     * 历史重建/上下文组装不得再计入一条 user 消息。
+     */
+    val displayOnly: Boolean = false,
 ) : AgentChatMessageUi
 
 @Immutable

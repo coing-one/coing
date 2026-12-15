@@ -469,7 +469,8 @@ internal object AgentConversationStore {
                 conversationId = conversationId,
                 sortIndex = sortIndex,
                 createdAtMillis = createdAtMillis,
-                type = TYPE_USER,
+                // 提问卡答复展示消息用独立类型，历史重建时不计入 user 轮次。
+                type = if (displayOnly) TYPE_USER_ANSWER else TYPE_USER,
                 content = content,
                 imagesJson = images.toJsonArrayString(),
                 isEdited = isEdited,
@@ -614,12 +615,13 @@ internal object AgentConversationStore {
 
     private fun ConversationMessageEntity.toMessageOrNull(): AgentChatMessageUi? =
         when (type) {
-            TYPE_USER -> UserMessageUi(
+            TYPE_USER, TYPE_USER_ANSWER -> UserMessageUi(
                 id = id,
                 content = content,
                 images = imagesJson.toStringList(),
                 isEdited = isEdited,
                 createdAtMillis = createdAtMillis,
+                displayOnly = type == TYPE_USER_ANSWER,
             )
 
             TYPE_ASSISTANT -> AgentMessageUi(
@@ -819,6 +821,7 @@ internal object AgentConversationStore {
                             content = content,
                         )
                     }
+                // TYPE_USER_ANSWER 不计入：答复已在下方交互卡记录中。
                 TYPE_MEDIA -> AgentModelClient.ConversationMessage(
                     role = "assistant",
                     content = if (MediaMessagePayload.decode(message.content)?.kind ==
@@ -848,6 +851,7 @@ internal object AgentConversationStore {
         }
 
     private const val TYPE_USER = "user"
+    private const val TYPE_USER_ANSWER = "user_answer"
     private const val TYPE_ASSISTANT = "assistant"
     private const val TYPE_SYSTEM_NOTICE = "system_notice"
     private const val TYPE_THINKING = "thinking"

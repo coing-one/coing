@@ -100,6 +100,14 @@ class AgentConversationStoreTest {
                     content = "看一下当前屏幕",
                     isEdited = true,
                 ),
+                // 提问卡答复展示消息：持久化往返保留 displayOnly，
+                // 且不进入下方 history（不重复喂模型）。
+                UserMessageUi(
+                    id = "tool-ask-answer",
+                    content = "下午",
+                    createdAtMillis = 1_700_000_000_000L,
+                    displayOnly = true,
+                ),
                 ThinkingMessageUi(
                     id = "thinking-1",
                     content = "需要先观察屏幕",

@@ -2611,7 +2611,7 @@ internal class AgentAppState(
         val state = conversationsById[conversationId] ?: return
         // 消费首轮待生成标记，避免生成失败或关闭开关时在后续轮次反复触发改写。
         val pendingFallback = pendingAutoTitleFallbacks.remove(conversationId)
-        val users = state.messages.filterIsInstance<UserMessageUi>()
+        val users = state.messages.filterIsInstance<UserMessageUi>().filterNot { it.displayOnly }
         val expectedFallback = pendingFallback ?: run {
             if (state.hasEarlierMessages ||
                 users.size != 1 ||
