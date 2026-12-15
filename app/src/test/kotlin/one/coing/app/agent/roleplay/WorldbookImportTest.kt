@@ -126,6 +126,119 @@ class WorldbookImportTest {
     }
 
     @Test
+    fun keywordsConstantActiveFormat() {
+        // 用户实际格式：keywords / before_system_prompt / constantActive /
+        // injectDepth / role，关键词含「/」分隔写法。
+        val result = success(
+            """
+            {"name":"姿势","entries":[
+              {"keywords":["姿势/动作","站立"],"content":"姿势内容",
+               "position":"before_system_prompt","constantActive":true,
+               "injectDepth":2,"role":"system","order":1},
+              {"keywords":"跪坐，盘腿;侧卧","content":"第二条",
+               "position":"after_system_prompt","constantActive":false,
+               "injectDepth":0,"role":"user","order":2,"enabled":false}
+            ]}
+            """,
+        )
+        assertEquals(WorldbookImportFormat.Generic, result.format)
+        assertEquals("姿势", result.draft.name)
+        val first = result.draft.entries[0]
+        assertEquals(listOf("姿势", "动作", "站立"), first.keys)
+        assertEquals("before_char", first.position)
+        assertTrue(first.constant)
+        assertTrue(first.enabled)
+        assertEquals(1, first.insertionOrder)
+        // injectDepth/role 只作来源信息保留，不触发 unsupported 整条跳过。
+        assertTrue(CharacterWorldbookSupport.reasons(first.raw).isEmpty())
+        val extensions = first.raw["extensions"] as kotlinx.serialization.json.JsonObject
+        assertEquals(
+            "before_system_prompt",
+            (extensions["source_position"] as kotlinx.serialization.json.JsonPrimitive).content,
+        )
+        assertEquals(
+            "system",
+            (extensions["source_role"] as kotlinx.serialization.json.JsonPrimitive).content,
+        )
+        val second = result.draft.entries[1]
+        assertEquals(listOf("跪坐", "盘腿", "侧卧"), second.keys)
+        assertEquals("after_char", second.position)
+        assertEquals(false, second.constant)
+        assertEquals(false, second.enabled)
+        assertTrue(CharacterWorldbookSupport.reasons(second.raw).isEmpty())
+    }
+
+    @Test
+    fun rootArrayAndContainerNesting() {
+        val array = success(
+            """[{"keywords":["月"],"content":"月的内容","constantActive":true}]""",
+        )
+        assertEquals(WorldbookImportFormat.Generic, array.format)
+        assertEquals(listOf("月"), array.draft.entries.single().keys)
+        assertTrue(array.draft.entries.single().constant)
+
+        val container = success(
+            """
+            {"name":"外层名","worldBook":{"name":"内层书","scanDepth":4,
+              "tokenBudget":128000,"recursive":true,
+              "entries":[{"triggers":["海"],"value":"海的内容","label":"海条目",
+                          "alwaysActive":true,"priority":7,"position":"before_prompt"}]}}
+            """,
+        )
+        assertEquals("内层书", container.draft.name)
+        assertEquals(4, container.draft.scanDepth)
+        assertEquals(128000, container.draft.tokenBudget)
+        assertEquals(true, container.draft.recursiveScanning)
+        val entry = container.draft.entries.single()
+        assertEquals(listOf("海"), entry.keys)
+        assertEquals("海的内容", entry.content)
+        assertEquals("海条目", entry.name)
+        assertTrue(entry.constant)
+        assertEquals(7, entry.insertionOrder)
+        assertEquals("before_char", entry.position)
+
+        val lorebookArray = success(
+            """{"lorebook":[{"keyword":"山","entry":"山的内容","disabled":true}]}""",
+        )
+        assertEquals(listOf("山"), lorebookArray.draft.entries.single().keys)
+        assertEquals("山的内容", lorebookArray.draft.entries.single().content)
+        assertEquals(false, lorebookArray.draft.entries.single().enabled)
+    }
+
+    @Test
+    fun aliasFieldsAndRegexKeywordNotSplit() {
+        val result = success(
+            """
+            {"entries":[
+              {"primaryKeys":["/龙.*火/i","城/堡"],"secondaryKeywords":["焰"],
+               "text":"正则条目","title":"标题","isConstant":true,
+               "isSelective":true,"sortOrder":3,"position":"after"},
+              {"trigger":"单一","content":"单一内容","active":false,
+               "secondary_keywords":"次一、次二","insertorder":4}
+            ]}
+            """,
+        )
+        val first = result.draft.entries[0]
+        // 正则字面量保持原样，普通含 / 关键词拆分。
+        assertEquals(listOf("/龙.*火/i", "城", "堡"), first.keys)
+        assertEquals(listOf("焰"), first.secondaryKeys)
+        assertEquals("标题", first.name)
+        assertTrue(first.constant)
+        assertTrue(first.selective)
+        assertEquals(3, first.insertionOrder)
+        assertEquals("after_char", first.position)
+        // 正则关键字仍被 unsupported 机制检出。
+        assertTrue(
+            CharacterWorldbookSupport.reasons(first.raw).contains("正则关键字"),
+        )
+        val second = result.draft.entries[1]
+        assertEquals(listOf("单一"), second.keys)
+        assertEquals(listOf("次一", "次二"), second.secondaryKeys)
+        assertEquals(false, second.enabled)
+        assertEquals(4, second.insertionOrder)
+    }
+
+    @Test
     fun appendShiftsOrderAndReplaceKeepsMissingSettings() {
         val current = CharacterBookDraft(
             name = "现有书",
