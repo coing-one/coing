@@ -1108,9 +1108,7 @@ internal fun AgentConversationMessages(
                             ) {
                                 Text(
                                     text = "…",
-                                    fontSize = WeChatMetrics.BubbleTextSp.sp,
-                                    lineHeight = WeChatMetrics.BubbleLineHeightSp.sp,
-                                    color = wechat.palette.secondaryText,
+                                    style = weChatBubbleTextStyle(wechat.palette.secondaryText),
                                 )
                             }
                         }

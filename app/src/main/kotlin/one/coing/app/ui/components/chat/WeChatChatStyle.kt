@@ -23,6 +23,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import java.io.File
 import one.coing.app.data.model.resolveDark
 import one.coing.app.data.repository.CharacterRepository
@@ -262,7 +263,7 @@ internal object WeChatMetrics {
     const val BubbleTailTipTopDp = 21f
     /** 尾巴底边埋入气泡内的深度，防接缝露白。 */
     const val BubbleTailBaseInsetDp = 2f
-    const val BubbleLineHeightSp = 22f
+    const val BubbleLineHeightSp = 24f
     const val TimestampTextSp = 12f
     const val TopBarHorizontalPaddingDp = 16f
     const val TopBarVerticalPaddingDp = 10f
@@ -292,6 +293,20 @@ internal object WeChatMetrics {
     const val ActionRevealMillis = 3_000L
     const val TimestampGapMillis = 30L * 60L * 1_000L
 }
+
+/**
+ * 微信气泡纯文本样式：16sp、行高 24sp、字距 0，Trim.Both + 去字体内边距
+ * 使行顶距严格 24dp（与 Markdown WeChat 语气一致）。
+ */
+internal fun weChatBubbleTextStyle(color: Color): androidx.compose.ui.text.TextStyle =
+    androidx.compose.ui.text.TextStyle(
+        fontSize = WeChatMetrics.BubbleTextSp.sp,
+        lineHeight = WeChatMetrics.BubbleLineHeightSp.sp,
+        letterSpacing = 0.sp,
+        color = color,
+        lineHeightStyle = one.coing.app.ui.markdown.WeChatLineHeightStyle,
+        platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false),
+    )
 
 /** 行容器最大宽：列表内容宽的 85%。 */
 internal fun weChatRowMaxWidthDp(contentWidthDp: Float): Float =

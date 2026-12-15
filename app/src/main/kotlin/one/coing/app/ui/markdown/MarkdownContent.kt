@@ -114,7 +114,6 @@ internal fun LazyMarkdownContent(
 ) {
     val scope = remember(style) { MarkdownRenderScope(style, reveal = null) }
     val density = LocalDensity.current
-    val answer = style.tone == MarkdownTone.Answer
     LazyColumn(
         modifier = modifier,
         contentPadding = contentPadding,
@@ -133,7 +132,7 @@ internal fun LazyMarkdownContent(
                                 Spacer(Modifier.height(with(density) { blockGapSp.toDp() }))
                             }
                         } else if (prevItem != null) {
-                            Spacer(Modifier.height(listItemGap(prevItem, listItem, block.loose, answer)))
+                            Spacer(Modifier.height(listItemGap(prevItem, listItem, block.loose, style.tone)))
                         }
                         MarkdownListItemRow(
                             item = listItem,
@@ -494,24 +493,27 @@ private fun listItemGap(
     previous: MarkdownListItem,
     current: MarkdownListItem,
     loose: Boolean,
-    answer: Boolean,
+    tone: MarkdownTone,
 ): Dp = when {
-    loose -> if (answer) 11.dp else 8.dp
-    previous.hasStructuredContent() || current.hasStructuredContent() -> if (answer) 10.dp else 7.dp
-    else -> if (answer) 6.dp else 4.dp
+    // 微信气泡列表项只留小间距（项间行顶距约 26dp），不额外拉开。
+    tone == MarkdownTone.WeChat ->
+        if (previous.hasStructuredContent() || current.hasStructuredContent()) 6.dp else 2.dp
+    loose -> if (tone == MarkdownTone.Answer) 11.dp else 8.dp
+    previous.hasStructuredContent() || current.hasStructuredContent() ->
+        if (tone == MarkdownTone.Answer) 10.dp else 7.dp
+    else -> if (tone == MarkdownTone.Answer) 6.dp else 4.dp
 }
 
 @Composable
 private fun MarkdownListBlock(block: MarkdownList, scope: MarkdownRenderScope) {
     val depth = LocalListDepth.current
-    val answer = scope.style.tone == MarkdownTone.Answer
     val markerWidth = listMarkerWidth(block)
     Column(Modifier.fillMaxWidth()) {
         block.items.forEachIndexed { index, item ->
             key(item.offset) {
                 val previous = block.items.getOrNull(index - 1)
                 if (previous != null) {
-                    Spacer(Modifier.height(listItemGap(previous, item, block.loose, answer)))
+                    Spacer(Modifier.height(listItemGap(previous, item, block.loose, scope.style.tone)))
                 }
                 MarkdownListItemRow(
                     item = item,
@@ -602,7 +604,7 @@ private fun RowScope.ListMarker(
         else -> {
             val lineHeight = with(LocalDensity.current) { firstLineHeightSp.toDp() }
             val bulletColor = style.markerColor
-            val answer = style.tone == MarkdownTone.Answer
+            val answer = style.tone != MarkdownTone.Thinking
             Box(
                 modifier = markerModifier
                     .padding(top = topInset)

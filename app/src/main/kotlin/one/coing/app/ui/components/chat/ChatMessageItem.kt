@@ -814,9 +814,7 @@ private fun WeChatUserMessage(
                             if (request.isNotBlank()) {
                                 Text(
                                     text = request,
-                                    fontSize = WeChatMetrics.BubbleTextSp.sp,
-                                    lineHeight = WeChatMetrics.BubbleLineHeightSp.sp,
-                                    color = wechat.palette.text,
+                                    style = weChatBubbleTextStyle(wechat.palette.text),
                                 )
                             }
                         }
@@ -1244,9 +1242,7 @@ private fun AgentMessageBlock(
                     // 微信式对方正在输入：气泡内省略号，不露思考行
                     Text(
                         text = "…",
-                        fontSize = WeChatMetrics.BubbleTextSp.sp,
-                        lineHeight = WeChatMetrics.BubbleLineHeightSp.sp,
-                        color = wechat.palette.secondaryText,
+                        style = weChatBubbleTextStyle(wechat.palette.secondaryText),
                     )
                 } else {
                     AITypingIndicator(
@@ -1259,7 +1255,7 @@ private fun AgentMessageBlock(
                     state = streamingState,
                     content = message.content,
                     isStreaming = message.isStreaming,
-                    tone = MarkdownTone.Answer,
+                    tone = if (wechat != null) MarkdownTone.WeChat else MarkdownTone.Answer,
                     onRevealCompleteChange = { streamingRevealComplete = it },
                     modifier = if (wechat != null) Modifier else Modifier.fillMaxWidth(),
                 )
@@ -1269,7 +1265,7 @@ private fun AgentMessageBlock(
                     // 微信模式长按气泡出操作行，不走文本选择（与真微信一致，复制在操作行）
                     StaticMarkdown(
                         content = message.content,
-                        tone = MarkdownTone.Answer,
+                        tone = MarkdownTone.WeChat,
                         parsed = completedDocument,
                     )
                 } else {
@@ -1287,9 +1283,7 @@ private fun AgentMessageBlock(
                 if (wechat != null) {
                     Text(
                         text = message.content,
-                        fontSize = WeChatMetrics.BubbleTextSp.sp,
-                        lineHeight = WeChatMetrics.BubbleLineHeightSp.sp,
-                        color = wechat.palette.text,
+                        style = weChatBubbleTextStyle(wechat.palette.text),
                     )
                 } else {
                     SelectionContainer {

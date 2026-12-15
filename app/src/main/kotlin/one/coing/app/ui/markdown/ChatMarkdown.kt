@@ -99,7 +99,7 @@ internal fun StreamingMarkdown(
 ) {
     val style = rememberMarkdownStyle(tone)
     // 思考紧跟已收到的增量，避免高速思考先排版占位、再受正文逐字速度限制而积压。
-    val reveal = state.revealCoordinator.takeIf { tone == MarkdownTone.Answer }
+    val reveal = state.revealCoordinator.takeIf { tone != MarkdownTone.Thinking }
     val snapshot = state.snapshot
     val currentContent by rememberUpdatedState(content)
     val currentIsStreaming by rememberUpdatedState(isStreaming)

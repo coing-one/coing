@@ -97,12 +97,9 @@ class WeChatChatStyleTest {
         }
         // 头像间距 11 - 突出 5 = 尖端距头像约 6dp，与参考图一致。
         assertEquals(6f, WeChatMetrics.AvatarBubbleGapDp - WeChatMetrics.BubbleTailProtrusionDp, 0.01f)
-        // 单行气泡高 = 上下内边距 10 + 行高 22 = 42dp。
-        assertEquals(
-            42f,
-            WeChatMetrics.BubblePaddingVerticalDp * 2 + WeChatMetrics.BubbleLineHeightSp,
-            0.01f,
-        )
+        // 正文行高 24sp（16sp × 1.5），上下内边距各 10dp。
+        assertEquals(24f, WeChatMetrics.BubbleLineHeightSp, 0.01f)
+        assertEquals(10f, WeChatMetrics.BubblePaddingVerticalDp, 0.01f)
     }
 
     @Test
