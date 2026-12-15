@@ -1092,6 +1092,7 @@
   <string name="chat_eta_working">coing 正在执行…</string>
   <string name="chat_input_hint">交给 coing 去完成</string>
   <string name="chat_stop">停止</string>
+  <string name="chat_stop_generation">停止生成</string>
   <string name="chat_send">发送</string>
   <string name="chat_reasoning_effort">思考强度，当前为 %1$s</string>
   <string name="status_unsupported">不支持</string>

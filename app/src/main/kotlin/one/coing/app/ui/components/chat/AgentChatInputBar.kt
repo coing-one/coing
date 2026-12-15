@@ -495,6 +495,10 @@ internal fun AgentChatInputBar(
             // 思考强度点一次切到下一档（循环），压缩上下文带当前用量百分比。
             val wechatExtraOptions = if (wechat != null && !isEditingMessage) {
                 buildList {
+                    // 微信模式底部栏表面不出现停止键；流式中停止生成收进加号面板。
+                    if (isStreaming) {
+                        add(stringResource(R.string.chat_stop_generation) to onStop)
+                    }
                     if (availableReasoningEfforts.isNotEmpty() && !isStreaming) {
                         add(
                             stringResource(
@@ -652,30 +656,14 @@ internal fun AgentChatInputBar(
 
                 val showPrimaryStop = isStreaming && !showStreamingSend
                 if (wechat != null && showPrimaryStop) {
-                    // 流式中无草稿：绿色按钮变「停止」，外观仍是微信发送键形态。
-                    // 槽位高 40dp 与输入框同高居中，按钮本体高 32dp。
+                    // 微信模式底部栏不出现停止键：流式中无草稿时行布局恢复加号，
+                    // 停止生成收进加号面板。此分支仅作防御，不渲染任何按钮。
                     Box(
-                        modifier = Modifier.height(WeChatMetrics.InputFieldMinHeightDp.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .height(WeChatMetrics.InputSendButtonHeightDp.dp)
-                                .clip(RoundedCornerShape(WeChatMetrics.InputSendButtonCornerDp.dp))
-                                .background(wechat.palette.sendGreen)
-                                .clickable(onClick = onStop)
-                                .padding(
-                                    horizontal = WeChatMetrics.InputSendButtonHorizontalPaddingDp.dp,
-                                ),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(
-                                text = stringResource(R.string.chat_stop),
-                                style = MiuixTheme.textStyles.body1.copy(fontSize = 15.sp),
-                                color = Color.White,
-                            )
-                        }
-                    }
+                        modifier = Modifier.size(
+                            WeChatMetrics.InputIconDp.dp,
+                            WeChatMetrics.InputFieldMinHeightDp.dp,
+                        ),
+                    )
                 } else if (wechat != null && canSend && !showPrimaryStop) {
                     // 微信式绿色「发送」按钮；流式中长按仍是打断并发送，与原发送键一致。
                     Box(
@@ -853,8 +841,10 @@ internal fun AgentChatInputBar(
                     }
                     val hasDraftText = textFieldState.text.isNotBlank()
                     when {
-                        // 有文字：绿色发送出现、加号隐藏（真微信）；流式中长按发送打断。
-                        hasDraftText || isStreaming -> {
+                        // 有文字：绿色发送出现、加号隐藏（真微信）；流式中有草稿照常
+                        // 显示发送（点按排队、长按打断发送）。流式中无草稿走下方
+                        // 加号分支，底部栏恢复微信原样，不出现停止键。
+                        hasDraftText -> {
                             Spacer(modifier = Modifier.width(WeChatMetrics.InputBarTrailingGapDp.dp))
                             sendArea()
                         }

@@ -1108,6 +1108,7 @@
   <string name="chat_eta_working">coing is working…</string>
   <string name="chat_input_hint">Ask coing to do something</string>
   <string name="chat_stop">Stop</string>
+  <string name="chat_stop_generation">Stop generating</string>
   <string name="chat_send">Send</string>
   <string name="chat_reasoning_effort">Reasoning effort: %1$s</string>
   <string name="status_unsupported">Unsupported</string>

@@ -41,8 +41,11 @@ import top.yukonga.miuix.kmp.squircle.squircleBorder
 import top.yukonga.miuix.kmp.squircle.squircleClip
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
-/** 角色卡竖版比例与原版角色卡图一致（2:3），裁剪时保留人物上半身。 */
+/** 角色卡图竖版比例（2:3），详情页 Hero 头像用，裁剪时保留人物上半身。 */
 internal const val CharacterPortraitAspect = 2f / 3f
+
+/** 角色库网格卡框 1:1 正方形（像微信头像方框），新建格同比例保持对齐。 */
+internal const val CharacterLibraryCardAspect = 1f
 internal val CharacterPortraitCorner = 20.dp
 
 /**
@@ -59,7 +62,7 @@ internal fun CharacterPortraitCard(
     val card = profile.card
     BoxWithConstraints(
         modifier = modifier
-            .aspectRatio(CharacterPortraitAspect)
+            .aspectRatio(CharacterLibraryCardAspect)
             .squircleClip(CharacterPortraitCorner)
             .background(MiuixTheme.colorScheme.surfaceContainerHigh)
             .clickable(onClick = onClick),
@@ -75,8 +78,9 @@ internal fun CharacterPortraitCard(
             modifier = Modifier
                 .fillMaxSize()
                 .background(
+                    // 1:1 方框高度变短，渐暗从中部开始，名字/标签区仍可读且不遮主体。
                     Brush.verticalGradient(
-                        0.45f to Color.Transparent,
+                        0.5f to Color.Transparent,
                         1f to Color.Black.copy(alpha = 0.72f),
                     ),
                 ),
@@ -162,7 +166,7 @@ internal fun CharacterAddTile(
     val colors = MiuixTheme.colorScheme
     Column(
         modifier = modifier
-            .aspectRatio(CharacterPortraitAspect)
+            .aspectRatio(CharacterLibraryCardAspect)
             .squircleClip(CharacterPortraitCorner)
             .background(colors.surfaceContainer)
             .squircleBorder(0.5.dp, colors.outline.copy(alpha = 0.5f), CharacterPortraitCorner),
