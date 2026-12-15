@@ -111,6 +111,8 @@ internal class CharacterLibraryStore(
 
     fun dismissNotice() { notice = null }
 
+    fun showNotice(message: String) { notice = message }
+
     fun profileFor(id: String): CharacterProfile? =
         selected?.takeIf { it.id == id } ?: characters.firstOrNull { it.id == id }
 

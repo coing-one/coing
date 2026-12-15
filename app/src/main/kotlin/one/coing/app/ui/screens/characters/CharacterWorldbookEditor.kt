@@ -145,15 +145,17 @@ internal fun CharacterWorldbookSection(
             }
             val text = read.getOrNull()
             when {
-                read.isFailure -> store.notice = errorRead
-                text == null -> store.notice = errorTooLarge
+                read.isFailure -> store.showNotice(errorRead)
+                text == null -> store.showNotice(errorTooLarge)
                 else -> when (val result = WorldbookImportParser.parse(text)) {
                     is WorldbookImportResult.Success -> pendingImport = result
-                    is WorldbookImportResult.Failure -> store.notice = when (result.reason) {
-                        WorldbookImportResult.Reason.InvalidJson -> errorInvalid
-                        WorldbookImportResult.Reason.Unsupported -> errorUnsupported
-                        WorldbookImportResult.Reason.EmptyEntries -> errorEmpty
-                    }
+                    is WorldbookImportResult.Failure -> store.showNotice(
+                        when (result.reason) {
+                            WorldbookImportResult.Reason.InvalidJson -> errorInvalid
+                            WorldbookImportResult.Reason.Unsupported -> errorUnsupported
+                            WorldbookImportResult.Reason.EmptyEntries -> errorEmpty
+                        },
+                    )
                 }
             }
         }
