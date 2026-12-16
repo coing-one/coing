@@ -8,10 +8,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import one.coing.app.R
-import one.coing.app.ui.state.description
-import one.coing.app.ui.state.rememberDeviceCapabilities
+import one.coing.app.ui.components.FooterHint
 import one.coing.app.ui.components.ScaffoldPage
 import one.coing.app.ui.model.AgentSystemEnhanceAction
+import one.coing.app.ui.state.description
+import one.coing.app.ui.state.rememberDeviceCapabilities
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.SmallTitle
@@ -68,18 +69,6 @@ fun SystemEnhanceScreen(
                 )
             }
         }
-        item(key = "framework-help") {
-            Card(
-                modifier = Modifier
-                    .padding(horizontal = 12.dp)
-                    .padding(bottom = 12.dp),
-            ) {
-                BasicComponent(
-                    title = stringResource(R.string.capability_xposed_help),
-                    summary = stringResource(R.string.capability_xposed_help_summary),
-                )
-            }
-        }
         item(key = "root-features") {
             SmallTitle(stringResource(R.string.capability_root_features))
             Card(
@@ -113,10 +102,22 @@ fun SystemEnhanceScreen(
                     summary = stringResource(R.string.capability_hook_google_summary),
                 )
                 BasicComponent(
+                    title = stringResource(R.string.capability_hook_breeno_memory),
+                    summary = stringResource(R.string.capability_hook_breeno_memory_summary),
+                )
+                BasicComponent(
                     title = stringResource(R.string.capability_hook_accessibility),
                     summary = stringResource(R.string.capability_hook_accessibility_summary),
                 )
+                BasicComponent(
+                    title = stringResource(R.string.capability_hook_virtual_display),
+                    summary = stringResource(R.string.capability_hook_virtual_display_summary),
+                )
             }
+            FooterHint(
+                text = stringResource(R.string.capability_xposed_help_summary),
+                modifier = Modifier.padding(horizontal = 12.dp),
+            )
         }
     }
 }

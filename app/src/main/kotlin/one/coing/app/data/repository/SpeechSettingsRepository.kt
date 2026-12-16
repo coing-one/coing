@@ -9,6 +9,7 @@ import one.coing.app.data.datastore.SettingsDataStore
 import one.coing.app.data.model.AsrProvider
 import one.coing.app.data.model.DeepSeekAsrConfig
 import one.coing.app.data.model.DeepSeekTtsConfig
+import one.coing.app.data.model.SpeechCredentialField
 import one.coing.app.data.model.SpeechCredentials
 import one.coing.app.data.model.SpeechSettings
 import one.coing.app.data.model.TtsProvider
@@ -61,20 +62,13 @@ internal object SpeechSettingsRepository {
                 settings.deepseekTts
             },
         )
-        val resolvedCredentials = SpeechCredentials(
-            qwenAsr = credentials.qwenAsr,
-            qwenTts = credentials.qwenTts,
-            doubaoAsr = credentials.doubaoAsr,
-            doubaoTts = credentials.doubaoTts,
-            ossAccessKeyId = credentials.ossAccessKeyId,
-            ossAccessKeySecret = credentials.ossAccessKeySecret,
-            geminiTts = credentials.geminiTts,
-            minimaxTts = credentials.minimaxTts,
-            mimoAsr = credentials.mimoAsr,
-            mimoTts = credentials.mimoTts,
-            deepseekAsr = if (needAsrKey) provider.first else credentials.deepseekAsr,
-            deepseekTts = if (needTtsKey) provider.first else credentials.deepseekTts,
-        )
+        var resolvedCredentials = credentials
+        if (needAsrKey) {
+            resolvedCredentials = resolvedCredentials.withValue(SpeechCredentialField.DEEPSEEK_ASR, provider.first)
+        }
+        if (needTtsKey) {
+            resolvedCredentials = resolvedCredentials.withValue(SpeechCredentialField.DEEPSEEK_TTS, provider.first)
+        }
         return resolvedSettings to resolvedCredentials
     }
 

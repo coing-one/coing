@@ -11,20 +11,22 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import one.coing.app.agent.browser.BrowserSessionRegistry
+import one.coing.app.ui.components.LocalAgentBrowserSession
+import one.coing.app.ui.components.LocalRoleplayChat
 import one.coing.app.ui.components.chat.AgentChatBody
 import one.coing.app.ui.components.chat.AgentConversationLoadState
+import one.coing.app.ui.components.chat.LocalCompactionHistorySummaries
 import one.coing.app.ui.components.chat.LocalWeChatChat
 import one.coing.app.ui.components.chat.WeChatChatUi
+import one.coing.app.ui.components.chat.chatConversationCompositionKey
+import one.coing.app.ui.components.chat.extractCompactionHistoryIndex
 import one.coing.app.ui.components.chat.rememberWeChatPalette
 import one.coing.app.ui.components.chat.rememberWeChatUiEnabled
-import one.coing.app.ui.components.LocalRoleplayChat
-import one.coing.app.ui.components.LocalAgentBrowserSession
-import one.coing.app.agent.browser.BrowserSessionRegistry
-import one.coing.app.ui.components.chat.chatConversationCompositionKey
 import one.coing.app.ui.model.AgentChatHomeUiState
-import one.coing.app.ui.model.ConversationHistoryLoadState
 import one.coing.app.ui.model.AgentHomeAction
 import one.coing.app.ui.model.AgentModelPickerUiState
+import one.coing.app.ui.model.ConversationHistoryLoadState
 import one.coing.app.ui.model.roleplayChatUi
 
 /**
@@ -48,6 +50,9 @@ internal fun AgentHomeScreen(
     onOpenCharacterEditor: (String) -> Unit = {},
     onOpenPersonaEditor: () -> Unit = {},
     topInset: Dp = 0.dp,
+    onBrowserCompanionVisibilityChanged: (Boolean) -> Unit = {},
+    emptyContent: (@Composable (Modifier) -> Unit)? = null,
+    inputPlaceholderOverride: String? = null,
     modifier: Modifier = Modifier,
 ) {
     // key 内保持完整分支，避免提前返回遗留无法转换为 DEX 的编译器标记。
@@ -93,10 +98,14 @@ internal fun AgentHomeScreen(
             } else {
                 null
             }
+            val compactionHistorySummaries = remember(state.history) {
+                extractCompactionHistoryIndex(state.history)
+            }
             CompositionLocalProvider(
                 LocalRoleplayChat provides roleplayUi,
                 LocalWeChatChat provides wechatUi,
                 LocalAgentBrowserSession provides browser,
+                LocalCompactionHistorySummaries provides compactionHistorySummaries,
             ) {
                 AgentChatBody(
                     messages = state.messages,
@@ -146,12 +155,17 @@ internal fun AgentHomeScreen(
                     onRunTraceClick = { onAction(AgentHomeAction.ExpandRunTrace) },
                     onOpenBrowser = { onAction(AgentHomeAction.OpenBrowser) },
                     conversationCreatedAtMillis = state.conversationCreatedAtMillis,
+                    onBrowserCompanionVisibilityChanged = onBrowserCompanionVisibilityChanged,
                     hasEarlierMessages = state.hasEarlierMessages,
                     messageStartIndex = state.messageStartIndex,
+                    earlierStatsPrefix = state.earlierStatsPrefix,
+                    liveTurnUsage = state.liveTurnUsage,
                     historyLoadState = historyLoadState,
                     onLoadEarlierMessages = { onAction(AgentHomeAction.LoadEarlierMessages) },
                     onHistoryViewportChanged = { onAction(AgentHomeAction.HistoryViewportChanged(it)) },
                     isDrawerOpen = isDrawerOpen,
+                    emptyContent = emptyContent,
+                    inputPlaceholderOverride = inputPlaceholderOverride,
                     modifier = modifier,
                 )
             }

@@ -4,37 +4,46 @@ import android.content.Context
 import android.util.JsonReader
 import android.util.JsonToken
 import androidx.room.withTransaction
+import one.coing.app.agent.interaction.UserInteractionPayload
+import one.coing.app.agent.media.MediaMessagePayload
 import one.coing.app.agent.model.AgentConversationCodec
 import one.coing.app.agent.model.provider.AgentModelClient
 import one.coing.app.agent.roleplay.RoleplayBinding
 import one.coing.app.agent.roleplay.RoleplayMessageState
-import one.coing.app.data.db.ConversationContextCheckpointEntity
-import one.coing.app.data.db.ConversationEntity
-import one.coing.app.data.db.ConversationMetadata
-import one.coing.app.data.db.ConversationDao
-import one.coing.app.data.db.ConversationMessageEntity
-import one.coing.app.data.db.ConversationStateEntity
-import one.coing.app.data.db.EtaDatabase
-import one.coing.app.data.db.openTextStream
-import one.coing.app.data.model.ReasoningEffort
-import one.coing.app.data.repository.ConversationSearchRepository
+import one.coing.app.agent.runtime.AgentTokenUsage
+import one.coing.app.agent.subagent.AgentSubagentToolCatalog
+import one.coing.app.agent.subagent.SubagentActivitySnapshot
+import one.coing.app.agent.terminal.files.FileActivityPayload
 import one.coing.app.core.AndroidAgentLogger
 import one.coing.app.core.safeLogType
 import one.coing.app.core.safeStackTrace
+import one.coing.app.data.db.ChunkedTextDao
+import one.coing.app.data.db.ConversationContextCheckpointEntity
+import one.coing.app.data.db.ConversationDao
+import one.coing.app.data.db.ConversationEntity
+import one.coing.app.data.db.ConversationMessageEntity
+import one.coing.app.data.db.ConversationMetadata
+import one.coing.app.data.db.ConversationStateEntity
+import one.coing.app.data.db.EtaDatabase
+import one.coing.app.data.db.openTextStream
+import one.coing.app.data.model.Project
+import one.coing.app.data.model.ReasoningEffort
+import one.coing.app.data.model.toDomain
+import one.coing.app.data.repository.ConversationSearchRepository
 import one.coing.app.ui.model.AgentChatHomeUiState
 import one.coing.app.ui.model.AgentChatMessageUi
 import one.coing.app.ui.model.AgentMessageUi
-import one.coing.app.agent.interaction.UserInteractionPayload
-import one.coing.app.agent.media.MediaMessagePayload
 import one.coing.app.ui.model.InteractionKind
 import one.coing.app.ui.model.InteractionMessageUi
 import one.coing.app.ui.model.InteractionStatus
 import one.coing.app.ui.model.MediaKind
 import one.coing.app.ui.model.MediaMessageUi
 import one.coing.app.ui.model.MessageSourceUi
-import one.coing.app.ui.model.ThinkingMessageUi
+import one.coing.app.ui.model.SessionStatsFold
+import one.coing.app.ui.model.SessionStatsPrefixState
 import one.coing.app.ui.model.SystemNoticeCode
 import one.coing.app.ui.model.SystemNoticeMessageUi
+import one.coing.app.ui.model.ThinkingMessageUi
 import one.coing.app.ui.model.TokenUsageUi
 import one.coing.app.ui.model.ToolActivityMessageUi
 import one.coing.app.ui.model.ToolActivityStatusUi
@@ -49,6 +58,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import org.json.JSONArray
+import org.json.JSONObject
 
 internal object AgentConversationStore {
     private val json = Json {
@@ -62,6 +72,8 @@ internal object AgentConversationStore {
         val titles: Map<String, String>,
         val updatedAt: Map<String, Long>,
         val pinnedIds: Set<String> = emptySet(),
+        val projectIds: Map<String, String> = emptyMap(),
+        val projects: List<Project> = emptyList(),
         /**
          * 加载后列表下标与库中 sort_index 不一致的会话。流式占位等未入库消息会在排序中留下空洞，
          * 重启后列表被压紧；增量保存按下标截断后缀，这些会话必须先整段重写一次。
@@ -69,11 +81,26 @@ internal object AgentConversationStore {
         val unalignedConversationIds: Set<String> = emptySet(),
     )
 
+    /** 启动或重载会话快照时的初始选区策略。 */
+    sealed interface InitialSelection {
+        /** 恢复库中持久化的上次选中会话；无选区记录（如退出前新建了空对话）时保持空白新对话。 */
+        data object Persisted : InitialSelection
+
+        /** 直接进入空白新对话，跳过历史会话正文与上下文反序列化。 */
+        data object Blank : InitialSelection
+
+        /** 恢复指定会话（用于系统后台回收重建），不存在时回到空白新对话。 */
+        data class Specific(val conversationId: String) : InitialSelection
+    }
+
     private val saveMutex = Mutex()
 
-    fun load(context: Context): Snapshot =
+    fun load(
+        context: Context,
+        initialSelection: InitialSelection = InitialSelection.Persisted,
+    ): Snapshot =
         runBlocking(Dispatchers.IO) {
-            loadSnapshot(context.applicationContext)
+            loadSnapshot(context.applicationContext, initialSelection)
         }
 
     suspend fun save(
@@ -83,8 +110,9 @@ internal object AgentConversationStore {
         titles: Map<String, String>,
         updatedAt: Map<String, Long>,
         pinnedIds: Set<String> = emptySet(),
+        projectIds: Map<String, String> = emptyMap(),
     ) = AgentConversationPersistence().save(
-        context, Snapshot(selectedConversationId, conversationsById, titles, updatedAt, pinnedIds),
+        context, Snapshot(selectedConversationId, conversationsById, titles, updatedAt, pinnedIds, projectIds),
     )
 
     internal suspend fun saveChanges(
@@ -120,8 +148,10 @@ internal object AgentConversationStore {
                         for ((id, state) in current) {
                             if (!state.isConversationLoaded) {
                                 val row = stored[id] ?: continue
-                                if (row.title != state.title || row.updatedAt != state.updatedAt || row.isPinned != state.isPinned) {
-                                    dao.updateConversationTitle(id, state.title, state.updatedAt, state.isPinned)
+                                if (row.title != state.title || row.updatedAt != state.updatedAt ||
+                                    row.isPinned != state.isPinned || row.projectId != state.projectId
+                                ) {
+                                    dao.updateConversationTitle(id, state.title, state.updatedAt, state.isPinned, state.projectId)
                                 }
                                 continue
                             }
@@ -139,6 +169,7 @@ internal object AgentConversationStore {
                                     updatedAt = state.updatedAt.takeIf { it != 0L } ?: System.currentTimeMillis(),
                                     modelId = state.modelId,
                                     isPinned = state.isPinned,
+                                    projectId = state.projectId,
                                 )
                                 phase = "write_metadata"
                                 dao.insertConversations(listOf(row))
@@ -189,8 +220,9 @@ internal object AgentConversationStore {
                             }
                         }
                         phase = "write_selection"
+                        // selectedConversationId == null 代表用户主动停在未落盘的新建空对话；
+                        // 清空 conversation_state 而非回写最近历史会话，既能记住空对话也符合备份校验约束。
                         val selected = selectedConversationId?.takeIf { it in current }
-                            ?: current.maxByOrNull { it.value.updatedAt }?.key
                         if (selected == null) dao.deleteState()
                         else dao.insertState(ConversationStateEntity(selectedConversationId = selected))
                     }
@@ -206,8 +238,14 @@ internal object AgentConversationStore {
         }
     }
 
-    private suspend fun loadSnapshot(context: Context): Snapshot {
-        val dao = EtaDatabase.get(context).conversationDao()
+    private suspend fun loadSnapshot(
+        context: Context,
+        initialSelection: InitialSelection,
+    ): Snapshot {
+        val database = EtaDatabase.get(context)
+        val dao = database.conversationDao()
+        val projects = database.projectDao().projects().map { it.toDomain() }
+        val validProjectIds = projects.mapTo(mutableSetOf()) { it.id }
         val conversations = dao.conversationIndex()
         if (conversations.isEmpty()) {
             return Snapshot(
@@ -215,6 +253,7 @@ internal object AgentConversationStore {
                 conversationsById = emptyMap(),
                 titles = emptyMap(),
                 updatedAt = emptyMap(),
+                projects = projects,
             )
         }
 
@@ -222,6 +261,7 @@ internal object AgentConversationStore {
         val titles = mutableMapOf<String, String>()
         val updatedAt = mutableMapOf<String, Long>()
         val pinnedIds = mutableSetOf<String>()
+        val projectIds = mutableMapOf<String, String>()
         conversations.forEach { conversation ->
             val effort = ReasoningEffort.fromWireValue(conversation.reasoningEffort) ?: ReasoningEffort.DEFAULT
             val character = if (conversation.hasRoleplay) loadCharacterSummary(dao, conversation.id) else null
@@ -241,23 +281,31 @@ internal object AgentConversationStore {
             titles[conversation.id] = conversation.title.takeUnless { it == LEGACY_UNNAMED_TITLE }.orEmpty()
             updatedAt[conversation.id] = conversation.updatedAt
             if (conversation.isPinned) pinnedIds += conversation.id
+            conversation.projectId?.takeIf { it in validProjectIds }?.let { projectIds[conversation.id] = it }
         }
 
-        val selected = dao.state()?.selectedConversationId
-            ?.takeIf { it in states }
-            ?: states.keys.first()
-        val loaded = loadConversation(context, selected)
-        if (loaded != null) states[selected] = loaded
-        val unaligned = if (loaded != null &&
-            dao.nextMessageIndex(selected) != loaded.messageStartIndex + loaded.messages.size
-        ) setOf(selected) else emptySet()
+        val selected = when (initialSelection) {
+            InitialSelection.Blank -> null
+            InitialSelection.Persisted -> dao.state()?.selectedConversationId?.takeIf { it in states }
+            is InitialSelection.Specific -> initialSelection.conversationId.takeIf { it in states }
+        }
+        val loaded = selected?.let { loadConversation(context, it) }
+        if (selected != null && loaded != null) {
+            states[selected] = loaded
+        }
+        val effectiveSelected = selected.takeIf { loaded != null }
+        val unaligned = if (effectiveSelected != null && loaded != null &&
+            dao.nextMessageIndex(effectiveSelected) != loaded.messageStartIndex + loaded.messages.size
+        ) setOf(effectiveSelected) else emptySet()
 
         return Snapshot(
-            selectedConversationId = selected,
+            selectedConversationId = effectiveSelected,
             conversationsById = states,
             titles = titles,
             updatedAt = updatedAt,
             pinnedIds = pinnedIds,
+            projectIds = projectIds,
+            projects = projects,
             unalignedConversationIds = unaligned,
         )
     }
@@ -266,6 +314,7 @@ internal object AgentConversationStore {
         val messages: List<AgentChatMessageUi>,
         val startIndex: Int,
         val hasEarlierMessages: Boolean,
+        val earlierStatsPrefix: SessionStatsPrefixState = SessionStatsPrefixState.Empty,
     )
 
     suspend fun loadConversation(context: Context, conversationId: String): AgentChatHomeUiState? = withContext(Dispatchers.IO) {
@@ -277,7 +326,7 @@ internal object AgentConversationStore {
             val checkpoint = dao.contextCheckpointRow(conversationId)
             val journal = decodeCheckpoint(dao, conversationId, "journal", checkpoint?.journalJson)
             val history = if (checkpoint != null && checkpoint.historyJson == checkpoint.journalJson &&
-                !checkpoint.historyJson.startsWith(one.coing.app.data.db.ChunkedTextDao.REFERENCE_PREFIX)
+                !checkpoint.historyJson.startsWith(ChunkedTextDao.REFERENCE_PREFIX)
             ) journal else decodeCheckpoint(dao, conversationId, "history", checkpoint?.historyJson)
             val state = AgentChatHomeUiState(
                 roleplay = conversation.roleplayJson.takeIf(String::isNotBlank)?.let { json.decodeFromString<RoleplayBinding>(it) },
@@ -295,6 +344,7 @@ internal object AgentConversationStore {
                 conversationCreatedAtMillis = conversation.createdAt,
                 messageStartIndex = page.startIndex,
                 hasEarlierMessages = page.hasEarlierMessages,
+                earlierStatsPrefix = page.earlierStatsPrefix,
             )
             RoleplayConversationReducer.decorate(state.copy(roleplayOriginalContents =
                 loadRoleplayMessageContents(dao, conversationId, RoleplayConversationReducer.requiredOriginalContentIds(state))))
@@ -330,7 +380,118 @@ internal object AgentConversationStore {
     private suspend fun loadMessagePage(dao: ConversationDao, conversationId: String, before: Int): MessagePage {
         val rows = dao.messagesBefore(conversationId, before, MESSAGE_LOAD_PAGE_SIZE)
         val startIndex = rows.firstOrNull()?.sortIndex ?: 0
-        return MessagePage(rows.mapNotNull { it.toMessageOrNull() }, startIndex, dao.hasMessagesBefore(conversationId, startIndex))
+        val hasEarlier = dao.hasMessagesBefore(conversationId, startIndex)
+        val earlierStatsPrefix = if (hasEarlier) {
+            loadEarlierStatsPrefix(dao, conversationId, startIndex)
+        } else {
+            SessionStatsPrefixState.Empty
+        }
+        return MessagePage(
+            messages = rows.mapNotNull { it.toMessageOrNull() },
+            startIndex = startIndex,
+            hasEarlierMessages = hasEarlier,
+            earlierStatsPrefix = earlierStatsPrefix,
+        )
+    }
+
+    private suspend fun loadEarlierStatsPrefix(
+        dao: ConversationDao,
+        conversationId: String,
+        before: Int,
+    ): SessionStatsPrefixState {
+        if (before <= 0) return SessionStatsPrefixState.Empty
+        val fold = SessionStatsFold()
+        var after = Int.MIN_VALUE
+        while (true) {
+            val rows = dao.statsRowsPage(conversationId, after, before, STATS_LOAD_PAGE_SIZE)
+            if (rows.isEmpty()) break
+            for (row in rows) {
+                when (row.type) {
+                    TYPE_ASSISTANT -> {
+                        val usage = TokenUsageUi(
+                            contextTokens = row.contextTokens,
+                            inputTokens = row.inputTokens,
+                            outputTokens = row.outputTokens,
+                            reasoningTokens = row.reasoningTokens,
+                            cachedTokens = row.cachedTokens,
+                            cacheWriteTokens = row.cacheWriteTokens,
+                            stepCount = row.stepCount,
+                            llmMs = row.llmMs,
+                            toolMs = row.toolMs,
+                            ttftMs = row.ttftMs,
+                            ttftSteps = row.ttftSteps,
+                            decodeMs = row.decodeMs,
+                            decodeTokens = row.decodeTokens,
+                        ).takeUnless { it.isEmpty }
+                        usage?.let { fold.acceptMainUsage(it) }
+                    }
+
+                    TYPE_SYSTEM_NOTICE -> {
+                        val code = SystemNoticeCode.fromWireValue(row.content) ?: continue
+                        val noticeUsage = TokenUsageUi(
+                            contextTokens = if (code == SystemNoticeCode.ContextCompaction) null else row.contextTokens,
+                            inputTokens = row.inputTokens,
+                            outputTokens = row.outputTokens,
+                            reasoningTokens = row.reasoningTokens,
+                            cachedTokens = row.cachedTokens,
+                            cacheWriteTokens = row.cacheWriteTokens,
+                            requestKind = if (code == SystemNoticeCode.ContextCompaction) {
+                                AgentTokenUsage.REQUEST_KIND_COMPACTION
+                            } else {
+                                null
+                            },
+                            stepCount = row.stepCount,
+                            llmMs = row.llmMs,
+                            toolMs = row.toolMs,
+                            ttftMs = row.ttftMs,
+                            ttftSteps = row.ttftSteps,
+                            decodeMs = row.decodeMs,
+                            decodeTokens = row.decodeTokens,
+                        ).takeUnless { it.isEmpty }
+                        if (code == SystemNoticeCode.ContextCompaction) {
+                            val storedBefore = if (noticeUsage != null) row.contextTokens else null
+                            fold.acceptCompaction(
+                                archiveId = row.compactionArchiveId.orEmpty(),
+                                detail = row.resultSummary,
+                                tokensBefore = storedBefore,
+                                usage = noticeUsage,
+                                running = false,
+                            )
+                        } else {
+                            noticeUsage?.let { fold.acceptMainUsage(it) }
+                        }
+                    }
+
+                    TYPE_TOOL -> {
+                        if (row.toolName == AgentSubagentToolCatalog.TOOL_NAME) {
+                            if (row.inputTokens != null || row.outputTokens != null || row.cachedTokens != null) {
+                                fold.acceptSubagent(
+                                    inputTokens = row.inputTokens ?: 0,
+                                    cachedTokens = row.cachedTokens ?: 0,
+                                    outputTokens = row.outputTokens ?: 0,
+                                )
+                            } else if (row.content.isNotBlank()) {
+                                val raw = if (row.content.startsWith(ChunkedTextDao.REFERENCE_PREFIX)) {
+                                    dao.restoreText("conversation_messages", row.id, "content", row.content)
+                                } else {
+                                    row.content
+                                }
+                                SubagentActivitySnapshot.decode(raw)?.usage?.let { subUsage ->
+                                    fold.acceptSubagent(
+                                        inputTokens = subUsage.inputTokens,
+                                        cachedTokens = subUsage.cachedTokens,
+                                        outputTokens = subUsage.outputTokens,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            if (rows.size < STATS_LOAD_PAGE_SIZE) break
+            after = rows.last().sortIndex
+        }
+        return fold.toPrefixState()
     }
 
     suspend fun loadAllMessages(context: Context, conversationId: String): List<AgentChatMessageUi> =
@@ -362,13 +523,25 @@ internal object AgentConversationStore {
             is AgentMessageUi -> message.copy(content = message.content.take(256), sources = emptyList())
             is ThinkingMessageUi -> message.copy(content = message.content.take(256))
             is ToolActivityMessageUi -> message.copy(
-                argumentsSummary = message.argumentsSummary.take(256), command = message.command?.take(256),
+                argumentsSummary = message.argumentsSummary.take(256),
+                command = message.command?.let { raw ->
+                    if (FileActivityPayload.isEncoded(raw)) {
+                        FileActivityPayload.sanitizeForWire(raw, 512)
+                    } else {
+                        raw.take(256)
+                    }
+                },
                 resultSummary = message.resultSummary?.take(256),
+            )
+            is SystemNoticeMessageUi -> message.copy(
+                detail = message.detail?.take(256),
+                summaryText = null,
             )
             else -> message
         } }),
         history = emptyList(), journal = emptyList(), roleplay = null, roleplayMessages = RoleplayMessageState(),
         appliedRuntimeRunIds = emptyList(), isConversationLoaded = false, messageStartIndex = 0, hasEarlierMessages = false,
+        earlierStatsPrefix = SessionStatsPrefixState.Empty, liveTurnUsage = null,
         conversationCharacterId = state.roleplay?.characterId ?: state.conversationCharacterId,
         conversationCharacterName = state.roleplay?.characterName ?: state.conversationCharacterName,
         conversationCharacterAvatarPath = state.roleplay?.avatarPath ?: state.conversationCharacterAvatarPath,
@@ -484,7 +657,7 @@ internal object AgentConversationStore {
                         id = id,
                         conversationId = conversationId,
                         sortIndex = sortIndex,
-                createdAtMillis = createdAtMillis,
+                        createdAtMillis = createdAtMillis,
                         type = TYPE_ASSISTANT,
                         content = content,
                         renderMarkdown = renderMarkdown,
@@ -513,8 +686,10 @@ internal object AgentConversationStore {
                 createdAtMillis = createdAtMillis,
                 type = TYPE_SYSTEM_NOTICE,
                 content = code.wireValue,
+                // 系统通知复用空闲的 argumentsSummary 列持久化压缩摘要与覆盖轮数，无需数据库迁移。
+                argumentsSummary = encodeCompactionPayload(summaryText, coveredUserTurns),
                 resultSummary = detail,
-                contextTokens = contextTokens ?: tokensBefore,
+                contextTokens = contextTokens ?: tokensBefore ?: if (code == SystemNoticeCode.ContextCompaction) null else usage?.contextTokens,
                 inputTokens = usage?.inputTokens,
                 outputTokens = usage?.outputTokens,
                 reasoningTokens = usage?.reasoningTokens,
@@ -541,19 +716,34 @@ internal object AgentConversationStore {
                 elapsedSeconds = elapsedSeconds,
             )
 
-            is ToolActivityMessageUi -> ConversationMessageEntity(
-                id = id,
-                conversationId = conversationId,
-                sortIndex = sortIndex,
-                createdAtMillis = createdAtMillis,
-                type = TYPE_TOOL,
-                content = command.orEmpty(),
-                toolName = toolName,
-                toolStatus = status.name,
-                argumentsSummary = argumentsSummary,
-                resultSummary = resultSummary,
-                imageCount = imageCount,
-            )
+            is ToolActivityMessageUi -> {
+                val subUsage = if (toolName == AgentSubagentToolCatalog.TOOL_NAME && !command.isNullOrBlank()) {
+                    SubagentActivitySnapshot.decode(command)?.usage?.takeIf {
+                        it.inputTokens > 0 || it.outputTokens > 0 || it.cachedTokens > 0
+                    }
+                } else {
+                    null
+                }
+                ConversationMessageEntity(
+                    id = id,
+                    conversationId = conversationId,
+                    sortIndex = sortIndex,
+                    createdAtMillis = createdAtMillis,
+                    type = TYPE_TOOL,
+                    content = command.orEmpty(),
+                    inputTokens = subUsage?.inputTokens,
+                    outputTokens = subUsage?.outputTokens,
+                    reasoningTokens = subUsage?.reasoningTokens,
+                    cachedTokens = subUsage?.cachedTokens,
+                    cacheWriteTokens = subUsage?.cacheWriteTokens,
+                    llmMs = subUsage?.llmMs,
+                    toolName = toolName,
+                    toolStatus = status.name,
+                    argumentsSummary = argumentsSummary,
+                    resultSummary = resultSummary,
+                    imageCount = imageCount,
+                )
+            }
 
             is ToolSummaryMessageUi -> ConversationMessageEntity(
                 id = id,
@@ -650,13 +840,14 @@ internal object AgentConversationStore {
 
             TYPE_SYSTEM_NOTICE -> SystemNoticeCode.fromWireValue(content)?.let { code ->
                 val noticeUsage = TokenUsageUi(
+                    contextTokens = if (code == SystemNoticeCode.ContextCompaction) null else contextTokens,
                     inputTokens = inputTokens,
                     outputTokens = outputTokens,
                     reasoningTokens = reasoningTokens,
                     cachedTokens = cachedTokens,
                     cacheWriteTokens = cacheWriteTokens,
                     requestKind = if (code == SystemNoticeCode.ContextCompaction) {
-                        one.coing.app.agent.runtime.AgentTokenUsage.REQUEST_KIND_COMPACTION
+                        AgentTokenUsage.REQUEST_KIND_COMPACTION
                     } else null,
                     stepCount = stepCount,
                     llmMs = llmMs,
@@ -669,15 +860,26 @@ internal object AgentConversationStore {
                 val storedBefore = if (code == SystemNoticeCode.ContextCompaction && noticeUsage != null) {
                     contextTokens
                 } else null
+                val (storedSummary, storedCoveredTurns) = if (code == SystemNoticeCode.ContextCompaction) {
+                    decodeCompactionPayload(argumentsSummary)
+                } else {
+                    null to null
+                }
                 SystemNoticeMessageUi(
                     id = id,
                     code = code,
                     detail = resultSummary,
-                    contextTokens = if (storedBefore != null) null else contextTokens,
+                    contextTokens = if (storedBefore != null || (code != SystemNoticeCode.ContextCompaction && noticeUsage != null)) {
+                        null
+                    } else {
+                        contextTokens
+                    },
                     usage = noticeUsage,
                     archiveId = compactionArchiveId.orEmpty(),
                     tokensBefore = storedBefore,
                     createdAtMillis = createdAtMillis,
+                    summaryText = storedSummary,
+                    coveredUserTurns = storedCoveredTurns,
                 )
             }
 
@@ -850,6 +1052,32 @@ internal object AgentConversationStore {
             }
         }
 
+    private fun encodeCompactionPayload(summaryText: String?, coveredUserTurns: Int?): String? {
+        val cleaned = summaryText?.trim().orEmpty()
+        val turns = coveredUserTurns?.takeIf { it > 0 }
+        if (cleaned.isEmpty() && turns == null) return null
+        return JSONObject().apply {
+            put("schema", COMPACTION_PAYLOAD_SCHEMA_V1)
+            if (cleaned.isNotEmpty()) put("summary", cleaned)
+            if (turns != null) put("covered_turns", turns)
+        }.toString()
+    }
+
+    private fun decodeCompactionPayload(raw: String?): Pair<String?, Int?> {
+        val text = raw?.trim().orEmpty()
+        if (text.isEmpty()) return null to null
+        if (text.startsWith("{") && text.contains("\"$COMPACTION_PAYLOAD_SCHEMA_V1\"")) {
+            val parsed = runCatching { JSONObject(text) }.getOrNull()
+            if (parsed != null && parsed.optString("schema") == COMPACTION_PAYLOAD_SCHEMA_V1) {
+                val summary = parsed.optString("summary").takeIf(String::isNotBlank)
+                val turns = parsed.optInt("covered_turns", 0).takeIf { it > 0 }
+                return summary to turns
+            }
+        }
+        return text to null
+    }
+
+    private const val COMPACTION_PAYLOAD_SCHEMA_V1 = "eta_compaction_v1"
     private const val TYPE_USER = "user"
     private const val TYPE_USER_ANSWER = "user_answer"
     private const val TYPE_ASSISTANT = "assistant"
@@ -860,5 +1088,6 @@ internal object AgentConversationStore {
     private const val TYPE_MEDIA = "media"
     private const val TYPE_INTERACTION = "interaction"
     private const val MESSAGE_LOAD_PAGE_SIZE = 128
+    private const val STATS_LOAD_PAGE_SIZE = 256
     private const val LEGACY_UNNAMED_TITLE = "新对话"
 }

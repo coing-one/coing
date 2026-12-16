@@ -23,11 +23,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.DeleteOutline
-import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -46,14 +41,14 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import one.coing.app.R
-import one.coing.app.agent.terminal.linux.AlpineEnvironmentPaths
 import one.coing.app.agent.terminal.LinuxDistribution
-import one.coing.app.agent.terminal.linux.LinuxEnvironmentPaths
-import one.coing.app.agent.terminal.linux.SharedFolderMount
-import one.coing.app.agent.terminal.linux.SharedFolderMounts
 import one.coing.app.agent.terminal.ShellProcessSupervisor
 import one.coing.app.agent.terminal.TerminalEnvironment
 import one.coing.app.agent.terminal.TerminalRuntime
+import one.coing.app.agent.terminal.linux.AlpineEnvironmentPaths
+import one.coing.app.agent.terminal.linux.LinuxEnvironmentPaths
+import one.coing.app.agent.terminal.linux.SharedFolderMount
+import one.coing.app.agent.terminal.linux.SharedFolderMounts
 import one.coing.app.agent.terminal.runOneShotShell
 import one.coing.app.agent.terminal.shellQuote
 import one.coing.app.ui.components.DialogActions
@@ -73,6 +68,12 @@ import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.glass.GlassDialog
 import top.yukonga.miuix.kmp.glass.GlassTextField
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.Add
+import top.yukonga.miuix.kmp.icon.symbol.Close1
+import top.yukonga.miuix.kmp.icon.symbol.Delete
+import top.yukonga.miuix.kmp.icon.symbol.Folder
+import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Composable
@@ -86,13 +87,7 @@ internal fun SharedFoldersScreen(
         onDispose { shellSupervisor.beginClosing() }
     }
     val rootfsPaths = remember(context.applicationContext) {
-        listOf(
-            AlpineEnvironmentPaths.rootfsDir(context.applicationContext).absolutePath,
-            LinuxEnvironmentPaths.rootfsDir(
-                context.applicationContext,
-                LinuxDistribution.DEBIAN,
-            ).absolutePath,
-        )
+        SharedFolderMounts.environmentForbiddenRoots(context.applicationContext)
     }
 
     var mounts by remember { mutableStateOf(SharedFolderMounts.current()) }
@@ -244,7 +239,7 @@ internal fun SharedFoldersScreen(
                         endActions = {
                             IconButton(onClick = { removeTarget = mount }) {
                                 Icon(
-                                    imageVector = Icons.Rounded.DeleteOutline,
+                                    painter = rememberSymbolPainter(MiuixIcons.Symbol.Delete),
                                     contentDescription = stringResource(R.string.action_delete),
                                     modifier = Modifier.size(20.dp),
                                     tint = MiuixTheme.colorScheme.onSurfaceVariantActions,
@@ -258,7 +253,7 @@ internal fun SharedFoldersScreen(
                     titleColor = BasicComponentDefaults.titleColor(color = MiuixTheme.colorScheme.primary),
                     startAction = {
                         Icon(
-                            imageVector = Icons.Rounded.Add,
+                            painter = rememberSymbolPainter(MiuixIcons.Symbol.Add),
                             contentDescription = null,
                             tint = MiuixTheme.colorScheme.primary,
                             modifier = Modifier.padding(end = 8.dp),
@@ -282,7 +277,7 @@ internal fun SharedFoldersScreen(
                         endActions = {
                             IconButton(onClick = { notice = null }) {
                                 Icon(
-                                    imageVector = Icons.Rounded.Close,
+                                    painter = rememberSymbolPainter(MiuixIcons.Symbol.Close1),
                                     contentDescription = stringResource(R.string.action_close),
                                     modifier = Modifier.size(18.dp),
                                     tint = MiuixTheme.colorScheme.onSurfaceVariantActions,
@@ -544,7 +539,7 @@ private fun PickerRow(label: String, onClick: () -> Unit) {
             .padding(vertical = 10.dp, horizontal = 6.dp),
     ) {
         Icon(
-            imageVector = Icons.Rounded.Folder,
+            painter = rememberSymbolPainter(MiuixIcons.Symbol.Folder),
             contentDescription = null,
             modifier = Modifier.size(18.dp),
             tint = MiuixTheme.colorScheme.primary,

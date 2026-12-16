@@ -11,9 +11,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowForwardIos
-import androidx.compose.material.icons.rounded.Info
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -42,6 +39,10 @@ import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Switch
 import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.ChevronForward
+import top.yukonga.miuix.kmp.icon.symbol.Info
+import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Composable
@@ -71,31 +72,10 @@ internal fun ToolSwitchRow(
         AgentToolsAction.OpenEnhancements -> null
         else -> null
     }
-    val iconVector = iconForTool(tool.id)
-
     BasicComponent(
         modifier = modifier,
         onClick = { onCheckedChange(!checked) },
         role = Role.Switch,
-        startAction = {
-            Box(
-                modifier = Modifier
-                    .padding(end = 4.dp)
-                    .size(24.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = iconVector,
-                    contentDescription = null,
-                    modifier = Modifier.size(20.dp),
-                    tint = if (checked) {
-                        MiuixTheme.colorScheme.primary
-                    } else {
-                        MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.65f)
-                    },
-                )
-            }
-        },
         endActions = {
             Box(
                 modifier = Modifier
@@ -106,10 +86,10 @@ internal fun ToolSwitchRow(
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
-                    imageVector = Icons.Rounded.Info,
+                    painter = rememberSymbolPainter(MiuixIcons.Symbol.Info),
                     contentDescription = stringResource(R.string.ui_description_named, tool.title),
                     modifier = Modifier.size(16.dp),
-                    tint = MiuixTheme.colorScheme.onSurfaceVariantActions.copy(alpha = 0.7f),
+                    tint = MiuixTheme.colorScheme.onSurfaceVariantActions,
                 )
             }
             Spacer(Modifier.width(8.dp))
@@ -176,7 +156,7 @@ internal fun ToolSwitchRow(
                     maxLines = 1,
                 )
                 Icon(
-                    imageVector = Icons.AutoMirrored.Rounded.ArrowForwardIos,
+                    painter = rememberSymbolPainter(MiuixIcons.Symbol.ChevronForward),
                     contentDescription = null,
                     modifier = Modifier.size(10.dp),
                     tint = MiuixTheme.colorScheme.primary,

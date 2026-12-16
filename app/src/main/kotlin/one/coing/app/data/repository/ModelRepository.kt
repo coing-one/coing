@@ -1,12 +1,14 @@
 package one.coing.app.data.repository
 
 import one.coing.app.R
+import one.coing.app.agent.auth.ProviderAuthException
+import one.coing.app.agent.model.provider.ProviderUrls
 import one.coing.app.core.AppStrings
+import one.coing.app.data.model.ApiProtocol
 import one.coing.app.data.model.Model
 import one.coing.app.data.model.ModelSource
 import one.coing.app.data.model.ProviderAuthModes
 import one.coing.app.data.model.ProviderSetting
-import one.coing.app.agent.auth.ProviderAuthException
 import java.util.UUID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -53,11 +55,31 @@ internal object ModelRepository {
                 "上下文长度必须是正整数",
             )
         }
+        require(draft.maxOutputTokensOverride == null || draft.maxOutputTokensOverride > 0) {
+            AppStrings.get(
+                R.string.provider_i18n_max_output_tokens_invalid,
+                "最大输出长度必须是正整数",
+            )
+        }
         require(
             models.none { existing ->
                 existing.id != draft.id && existing.modelId.trim().equals(modelId, ignoreCase = true)
             }
         ) { AppStrings.get(R.string.repo_err_model_id_exists, "Model ID 已存在") }
+        val rawProtocolOverride = draft.apiProtocolOverride?.trim()?.takeIf(String::isNotEmpty)
+        val protocolOverride = rawProtocolOverride?.let { wire ->
+            requireNotNull(ApiProtocol.normalizeOverride(wire)) {
+                AppStrings.get(R.string.repo_err_model_protocol_invalid, "不支持的模型接口协议")
+            }.wireId
+        }
+        val baseUrlOverride = draft.normalizedBaseUrlOverride?.also { url ->
+            require(ProviderUrls.isValidHttpBaseUrl(url)) {
+                AppStrings.get(
+                    R.string.page_base_url_must_be_a_valid_http_s_address_0e7d58,
+                    "Base URL 必须是有效的 http/https 地址",
+                )
+            }
+        }
 
         val existing = models.firstOrNull { it.id == draft.id }
         val saved = if (existing == null) {
@@ -65,6 +87,8 @@ internal object ModelRepository {
                 id = draft.id.ifBlank(::newId),
                 modelId = modelId,
                 displayName = displayName,
+                apiProtocolOverride = protocolOverride,
+                baseUrlOverride = baseUrlOverride,
                 isBuiltIn = false,
                 sortOrder = (models.maxOfOrNull { it.sortOrder } ?: -1) + 1,
                 source = ModelSource.MANUAL,
@@ -74,6 +98,8 @@ internal object ModelRepository {
                 id = existing.id,
                 modelId = modelId,
                 displayName = displayName,
+                apiProtocolOverride = protocolOverride,
+                baseUrlOverride = baseUrlOverride,
                 isBuiltIn = existing.isBuiltIn,
                 sortOrder = existing.sortOrder,
                 source = existing.source,

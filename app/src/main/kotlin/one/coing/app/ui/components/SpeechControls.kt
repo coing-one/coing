@@ -25,6 +25,10 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -38,10 +42,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -110,8 +110,13 @@ import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.Close1
+import top.yukonga.miuix.kmp.icon.symbol.Mic
+import top.yukonga.miuix.kmp.icon.symbol.Ok
 import top.yukonga.miuix.kmp.squircle.squircleBorder
 import top.yukonga.miuix.kmp.squircle.squircleSurface
+import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
@@ -517,25 +522,41 @@ internal fun SpeechDictationButton(
             },
             label = "mic_glyph_transition",
         ) { targetGlyph ->
-            Icon(
-                imageVector = when (targetGlyph) {
-                    MicGlyphState.HOLD_CANCEL -> Icons.Rounded.Close
-                    MicGlyphState.TAP_FINISH -> Icons.Rounded.Check
-                    MicGlyphState.IDLE -> idleIcon ?: Icons.Rounded.Mic
-                    MicGlyphState.HOLD_TALKING, MicGlyphState.RECOGNIZING -> Icons.Rounded.Mic
-                },
-                contentDescription = null,
-                modifier = if (targetGlyph == MicGlyphState.IDLE && idleIcon != null) {
-                    Modifier.requiredSize(idleIconRenderSize)
-                } else {
-                    Modifier.size(20.dp)
-                },
-                tint = if (targetGlyph == MicGlyphState.IDLE && idleIconTint != null) {
-                    idleIconTint
-                } else {
-                    iconTint
-                },
-            )
+            // idleIcon 非空即微信语音图标，整组字形保持微信原样；非微信走上游 Symbol 图标。
+            if (idleIcon != null) {
+                Icon(
+                    imageVector = when (targetGlyph) {
+                        MicGlyphState.HOLD_CANCEL -> Icons.Rounded.Close
+                        MicGlyphState.TAP_FINISH -> Icons.Rounded.Check
+                        MicGlyphState.IDLE -> idleIcon
+                        MicGlyphState.HOLD_TALKING, MicGlyphState.RECOGNIZING -> Icons.Rounded.Mic
+                    },
+                    contentDescription = null,
+                    modifier = if (targetGlyph == MicGlyphState.IDLE) {
+                        Modifier.requiredSize(idleIconRenderSize)
+                    } else {
+                        Modifier.size(20.dp)
+                    },
+                    tint = if (targetGlyph == MicGlyphState.IDLE && idleIconTint != null) {
+                        idleIconTint
+                    } else {
+                        iconTint
+                    },
+                )
+            } else {
+                Icon(
+                    painter = rememberSymbolPainter(
+                        when (targetGlyph) {
+                            MicGlyphState.HOLD_CANCEL -> MiuixIcons.Symbol.Close1
+                            MicGlyphState.TAP_FINISH -> MiuixIcons.Symbol.Ok
+                            MicGlyphState.IDLE, MicGlyphState.HOLD_TALKING, MicGlyphState.RECOGNIZING -> MiuixIcons.Symbol.Mic
+                        },
+                    ),
+                    contentDescription = null,
+                    modifier = Modifier.size(20.dp),
+                    tint = iconTint,
+                )
+            }
         }
     }
 }
@@ -679,7 +700,7 @@ internal fun SpeechInputFeedback(
             } else if (isHold && state.phase == EtaSpeechPhase.RECOGNIZING) {
                 IconButton(onClick = controller::cancel, minWidth = 28.dp, minHeight = 28.dp) {
                     Icon(
-                        imageVector = Icons.Rounded.Close,
+                        painter = rememberSymbolPainter(MiuixIcons.Symbol.Close1),
                         contentDescription = stringResource(R.string.action_cancel),
                         modifier = Modifier.size(15.dp),
                         tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
@@ -695,7 +716,7 @@ internal fun SpeechInputFeedback(
                 }
                 IconButton(onClick = controller::cancel, minWidth = 28.dp, minHeight = 28.dp) {
                     Icon(
-                        imageVector = Icons.Rounded.Close,
+                        painter = rememberSymbolPainter(MiuixIcons.Symbol.Close1),
                         contentDescription = stringResource(R.string.action_cancel),
                         modifier = Modifier.size(15.dp),
                         tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
@@ -831,7 +852,7 @@ internal fun SpeechPlaybackHost(content: @Composable () -> Unit) {
             context = context,
             scope = scope,
             beforePlayback = { ReadAloudPlaybackService.start(appContext) { created.stop() } },
-            afterPlayback = { ReadAloudPlaybackService.stop(appContext) },
+            afterPlayback = { ReadAloudPlaybackService.stop() },
             interruptOnScreenOff = false,
         )
         created

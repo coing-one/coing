@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 视频生成（generate_video）文案移植/改编自 BLACK-BIRTHDAY/Eta（GPL-3.0），出处见 docs/THIRD_PARTY_NOTICES.md。 -->
+<!-- 视频生成（generate_video）文案移植/改编自 BLACK-BIRTHDAY/coing（GPL-3.0），出处见 docs/THIRD_PARTY_NOTICES.md。 -->
 <resources>
     <string name="tool_generate_video">AI 视频</string>
     <string name="tool_generate_video_description">使用已配置的 Gemini 视频模型根据文字提示词生成、编辑或续写 AI 视频，结果以独立视频消息展示。</string>
