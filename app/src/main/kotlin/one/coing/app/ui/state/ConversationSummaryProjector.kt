@@ -45,6 +45,8 @@ internal class ConversationSummaryProjector(
         persistedSearchMatches: Set<String>,
         projectIds: Map<String, String> = emptyMap(),
         projectNames: Map<String, String> = emptyMap(),
+        // 会话 id -> (Model.modelId, 服务商 sourceType)，供非角色会话默认头像取模型图标。
+        modelBrands: Map<String, Pair<String?, String?>> = emptyMap(),
     ): List<ConversationSummaryUi> {
         val summaries = conversationsById.entries
             .sortedWith(
@@ -99,6 +101,8 @@ internal class ConversationSummaryProjector(
                     isPinned = id in pinnedIds,
                     characterName = state.roleplay?.characterName ?: state.conversationCharacterName,
                     characterAvatarPath = state.roleplay?.avatarPath ?: state.conversationCharacterAvatarPath,
+                    modelBrandModelId = modelBrands[id]?.first,
+                    modelBrandSourceType = modelBrands[id]?.second,
                     projectId = projectIds[id],
                     projectName = projectIds[id]?.let(projectNames::get),
                     isActiveRun = state.isStreaming,

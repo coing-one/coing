@@ -122,6 +122,7 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 import one.coing.app.ui.components.CharacterAvatar
+import one.coing.app.ui.components.ModelBrandMark
 import one.coing.app.ui.components.TopLayer
 import one.coing.app.ui.components.captureGlassBackdrop
 import one.coing.app.ui.components.color
@@ -179,6 +180,7 @@ internal fun ConversationPanePanel(
     onConversationsMoveToProject: (List<ConversationSummaryUi>, () -> Unit) -> Unit = { _, _ -> },
     onOpenSettings: () -> Unit,
     onOpenModelProviders: () -> Unit,
+    onOpenCharacters: () -> Unit = {},
     onOpenScheduledTasks: () -> Unit = {},
     onOpenPermissions: () -> Unit,
     showEdgeBorder: Boolean = true,
@@ -372,6 +374,7 @@ internal fun ConversationPanePanel(
                                         enabled = !selectionMode,
                                         selectionProgress = selectionProgressProvider,
                                         onOpenModelProviders = onOpenModelProviders,
+                                        onOpenCharacters = onOpenCharacters,
                                         onOpenScheduledTasks = onOpenScheduledTasks,
                                     )
                                 }
@@ -721,6 +724,7 @@ private fun PaneShortcutsSection(
     enabled: Boolean,
     selectionProgress: () -> Float,
     onOpenModelProviders: () -> Unit,
+    onOpenCharacters: () -> Unit,
     onOpenScheduledTasks: () -> Unit,
 ) {
     val colors = MiuixTheme.colorScheme
@@ -729,6 +733,11 @@ private fun PaneShortcutsSection(
             icon = MiuixIcons.Symbol.Processor,
             title = stringResource(R.string.conversation_dock_models),
             onClick = onOpenModelProviders,
+        ),
+        PaneShortcutEntry(
+            icon = MiuixIcons.Symbol.Contacts,
+            title = stringResource(R.string.conversation_dock_characters),
+            onClick = onOpenCharacters,
         ),
         PaneShortcutEntry(
             icon = MiuixIcons.Symbol.Waiting,
@@ -1381,8 +1390,16 @@ private fun ConversationHistoryRow(
                     borderWidth = 0.5.dp,
                     borderColor = avatarBorderColor,
                 )
-                Spacer(Modifier.width(ConversationPanelMetrics.CharacterAvatarGap))
+            } else {
+                // 非角色会话无头像：默认用该会话对应模型的品牌图标占同一头像槽位，
+                // 与角色行标题左边缘对齐；无模型信息时 ModelBrandMark 自带兜底图标。
+                ModelBrandMark(
+                    modelId = conversation.modelBrandModelId,
+                    sourceType = conversation.modelBrandSourceType,
+                    size = ConversationPanelMetrics.CharacterAvatarSize,
+                )
             }
+            Spacer(Modifier.width(ConversationPanelMetrics.CharacterAvatarGap))
 
             Column(
                 modifier = Modifier

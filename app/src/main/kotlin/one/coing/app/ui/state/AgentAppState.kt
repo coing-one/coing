@@ -45,6 +45,7 @@ import one.coing.app.data.model.ProviderSetting
 import one.coing.app.data.model.ReasoningEffort
 import one.coing.app.data.model.ScheduledTaskSessionMode
 import one.coing.app.data.model.enabledModel
+import one.coing.app.data.provider.ProviderSourceRegistry
 import one.coing.app.data.repository.CharacterRepository
 import one.coing.app.data.repository.ConversationBranchUnavailable
 import one.coing.app.data.repository.ProjectRepository
@@ -239,6 +240,8 @@ internal class AgentAppState(
                         defaultProviderId = providerId
                         defaultModelId = modelId
                         refreshConversationModel()
+                        // 服务商/默认模型变化会影响侧栏非角色会话的默认模型图标。
+                        refreshConversationSummaries()
                     }
                 }
         }
@@ -3127,6 +3130,16 @@ internal class AgentAppState(
     }
 
     private fun refreshConversationSummaries() {
+        // 非角色会话默认头像：按会话绑定模型（未绑定跟随默认模型）解析品牌图标标识；
+        // 模型已被删除/停用也保留图标，故不按启用状态过滤，查不到则留空走兜底图标。
+        val brandByLocalModelId = providers.flatMap { provider ->
+            val sourceType = ProviderSourceRegistry.resolve(provider)
+            provider.models.map { model -> model.id to (model.modelId to sourceType) }
+        }.toMap()
+        val defaultBrand = defaultModelId?.let(brandByLocalModelId::get)
+        val modelBrands = conversationsById.mapValues { (_, state) ->
+            state.modelId?.let(brandByLocalModelId::get) ?: defaultBrand ?: (null to null)
+        }
         val projectNames = projects.associate { it.id to it.name }
         val conversationCounts = conversationProjectIds.values.groupingBy { it }.eachCount()
         val projectSummaries = projects.map { project ->
@@ -3151,6 +3164,7 @@ internal class AgentAppState(
                 persistedSearchMatches = persistedSearchMatches,
                 projectIds = conversationProjectIds,
                 projectNames = projectNames,
+                modelBrands = modelBrands,
             ),
         )
     }

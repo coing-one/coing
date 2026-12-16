@@ -33,6 +33,9 @@ data class ConversationSummaryUi(
     val runStatus: String? = null,
     val characterName: String? = null,
     val characterAvatarPath: String? = null,
+    /** 非角色会话默认头像用的模型品牌标识：Model.modelId 与服务商 sourceType，null 时走兜底图标。 */
+    val modelBrandModelId: String? = null,
+    val modelBrandSourceType: String? = null,
     val projectId: String? = null,
     val projectName: String? = null,
 )

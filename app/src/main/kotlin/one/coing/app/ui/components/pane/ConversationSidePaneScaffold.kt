@@ -69,7 +69,7 @@ internal val LocalConversationPaneProgress = staticCompositionLocalOf<(() -> Flo
 
 private object ConversationPaneMetrics {
     val PaneMaxWidth = 340.dp
-    val PaneWidthFraction = 0.84f
+    val PaneWidthFraction = 0.70f
     val DockedPaneMinWidth = 280.dp
     val DockedPaneMaxWidth = 320.dp
     const val DockedPaneWidthFraction = 0.28f
@@ -105,6 +105,7 @@ fun ConversationSidePaneScaffold(
     onConversationsMoveToProject: (List<ConversationSummaryUi>, () -> Unit) -> Unit = { _, _ -> },
     onOpenSettings: () -> Unit,
     onOpenModelProviders: () -> Unit,
+    onOpenCharacters: () -> Unit = {},
     onOpenScheduledTasks: () -> Unit = {},
     onOpenPermissions: () -> Unit,
     modifier: Modifier = Modifier,
@@ -258,6 +259,7 @@ fun ConversationSidePaneScaffold(
                             onConversationsMoveToProject = onConversationsMoveToProject,
                             onOpenSettings = onOpenSettings,
                             onOpenModelProviders = onOpenModelProviders,
+                            onOpenCharacters = onOpenCharacters,
                             onOpenScheduledTasks = onOpenScheduledTasks,
                             onOpenPermissions = onOpenPermissions,
                             showEdgeBorder = !isDocked,
