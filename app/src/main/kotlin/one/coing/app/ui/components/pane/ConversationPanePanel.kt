@@ -737,7 +737,7 @@ private fun PaneShortcutsSection(
         ),
         PaneShortcutEntry(
             icon = MiuixIcons.Symbol.Contacts,
-            title = stringResource(R.string.conversation_dock_characters),
+            title = stringResource(R.string.conversation_pane_characters),
             onClick = onOpenCharacters,
         ),
         PaneShortcutEntry(

@@ -264,6 +264,7 @@
   <string name="conversation_section_history">History</string>
   <string name="conversation_section_today">Today</string>
   <string name="conversation_dock_models">Models</string>
+  <string name="conversation_pane_characters">Characters</string>
   <string name="conversation_preview_reasoning">coing is reasoning</string>
   <string name="conversation_preview_tool_call">Tool call: %1$s</string>
   <string name="conversation_preview_empty">Ask anything. coing can operate your device when needed</string>

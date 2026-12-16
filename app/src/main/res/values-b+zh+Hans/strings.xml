@@ -342,6 +342,7 @@
   <string name="conversation_section_history">历史对话</string>
   <string name="conversation_section_today">今天</string>
   <string name="conversation_dock_models">模型</string>
+  <string name="conversation_pane_characters">角色</string>
   <string name="conversation_preview_reasoning">coing 正在思考</string>
   <string name="conversation_preview_tool_call">调用工具：%1$s</string>
   <string name="conversation_preview_empty">直接输入问题，必要时 coing 会操作手机</string>
