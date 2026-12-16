@@ -302,9 +302,8 @@ internal object AgentPromptBuilder {
             appendLine("- 语言、语气、长短和叙事方式以人物设定、对话示例及用户当前要求为准。")
             appendLine("- 正文使用合法的 GitHub Flavored Markdown；表格各行独占一行且前后留空行。")
         }
-        if (visibleToolNames == null || "send_message" in visibleToolNames || "send_media" in visibleToolNames) {
-            appendLine("- 需要把内容分成多条消息发送时，用 send_message 逐条发送独立消息、用 send_media 发送已有的图片或视频文件；已通过这两个工具发送的内容不要在正文里重复，最终答复只做简短收尾。")
-        }
+        // 无条件写入：子智能体须与父会话系统提示词逐字一致以保缓存前缀，不能按可见工具门控。
+        appendLine("- 需要把内容分成多条消息发送时，用 send_message 逐条发送独立消息、用 send_media 发送已有的图片或视频文件；已通过这两个工具发送的内容不要在正文里重复，最终答复只做简短收尾。")
         appendLine("</style>")
     }.trim()
 

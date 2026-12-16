@@ -72,7 +72,7 @@ class McpServerDispatcherTest {
         val result = McpHttpClient(setting, token).use { it.callTool(tool, JSONObject().put("detail", true)) }
         assertEquals("complete", result.getString("resultType"))
         assertEquals(false, result.getBoolean("isError"))
-        assertEquals("Eta", calls.single().first)
+        assertEquals("coing", calls.single().first)
         assertEquals(true, calls.single().second.getBoolean("detail"))
     }
 
