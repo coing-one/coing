@@ -6,7 +6,6 @@ import one.coing.app.agent.model.provider.AgentModelClient
 import one.coing.app.agent.model.provider.AgentModelExecutionException
 import one.coing.app.agent.model.provider.AgentModelFailure
 import one.coing.app.agent.model.provider.AgentProviderClient
-import one.coing.app.agent.model.provider.AnthropicEphemeralState
 import one.coing.app.agent.model.provider.AssistantBlockKind
 import one.coing.app.agent.model.provider.AssistantStopReason
 import one.coing.app.agent.model.provider.EndpointKind
@@ -15,7 +14,6 @@ import one.coing.app.agent.model.provider.ProviderEvent
 import one.coing.app.agent.model.provider.ProviderRequest
 import one.coing.app.agent.model.provider.ProviderRequestPurpose
 import one.coing.app.agent.model.provider.ProviderResponse
-import one.coing.app.agent.model.provider.openai.ResponsesEphemeralState
 import one.coing.app.agent.runtime.AgentRunController
 import one.coing.app.agent.runtime.AgentRuntimeRunExecutor
 import one.coing.app.agent.runtime.AgentTokenUsage

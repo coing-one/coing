@@ -11,7 +11,6 @@ import one.coing.app.agent.model.provider.AgentModelExecutionException
 import one.coing.app.agent.model.provider.AgentModelFailure
 import one.coing.app.agent.model.provider.AgentModelRetry
 import one.coing.app.agent.model.provider.AgentProviderClient
-import one.coing.app.agent.model.provider.AnthropicEphemeralState
 import one.coing.app.agent.model.provider.AssistantBlockKind
 import one.coing.app.agent.model.provider.AssistantStopReason
 import one.coing.app.agent.model.provider.EndpointKind

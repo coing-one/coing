@@ -23,7 +23,6 @@ import one.coing.app.data.provider.BuiltinProviders
 import one.coing.app.ui.screens.providers.ProviderConfigDraft
 import one.coing.app.ui.screens.providers.providerAccountAuthMode
 import one.coing.app.ui.screens.providers.toProvider
-import one.coing.app.ui.screens.providers.withGeminiEndpointMode
 import one.coing.app.ui.screens.providers.withProtocol
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream

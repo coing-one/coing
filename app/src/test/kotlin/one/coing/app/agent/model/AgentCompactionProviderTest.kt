@@ -27,7 +27,6 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import one.coing.app.agent.model.provider.AnthropicMessagesProvider
 
 class AgentCompactionProviderTest {
     @Test

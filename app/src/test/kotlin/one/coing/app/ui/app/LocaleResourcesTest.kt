@@ -3,7 +3,6 @@ package one.coing.app.ui.app
 import android.content.Context
 import android.content.res.Configuration
 import one.coing.app.R
-import one.coing.app.agent.subagent.SubagentProfile
 import one.coing.app.core.AppStrings
 import one.coing.app.data.provider.BuiltinProviders
 import java.util.Locale
