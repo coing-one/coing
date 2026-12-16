@@ -110,6 +110,8 @@ internal object ConversationPanelMetrics {
     val BottomDockGap = 8.dp
     val DockButtonSize = 44.dp
     val DockIconSize = 20.dp
+    val BrandBadgeSize = 26.dp
+    val BrandIconSize = 16.dp
     val NewChatIconSize = 19.dp
 
     val ShortcutRowHeight = 48.dp

@@ -40,7 +40,6 @@ import one.coing.app.agent.model.AssistantScreenContextProjection
 import one.coing.app.agent.model.catalog.AgentToolCatalog
 import one.coing.app.agent.model.format.AgentTraceFormatter
 import one.coing.app.agent.model.format.CitationSource
-import one.coing.app.agent.model.provider.gemini.GeminiEphemeralState
 import one.coing.app.agent.subagent.SubagentActivitySnapshot
 
 internal object AgentModelClient {

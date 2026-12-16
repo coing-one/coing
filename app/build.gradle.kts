@@ -173,6 +173,7 @@ dependencies {
     implementation(libs.miuix.glass)
     implementation(libs.miuix.icons.symbol)
     implementation(libs.miuix.material)
+    implementation(libs.material.icons.extended)
     implementation(libs.miuix.nav)
     implementation(libs.miuix.preference)
     implementation(libs.androidx.navigationevent)

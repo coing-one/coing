@@ -114,11 +114,6 @@ internal object ProviderUrls {
         return appendPath(normalizeGeminiApiBase(baseUrl), "models/$cleanModel:generateContent")
     }
 
-    fun geminiStreamGenerateContentUrl(baseUrl: String, model: String): String {
-        val cleanModel = model.trim().removePrefix("models/")
-        return appendPath(normalizeGeminiApiBase(baseUrl), "models/$cleanModel:streamGenerateContent?alt=sse")
-    }
-
     fun geminiPredictLongRunningUrl(baseUrl: String, model: String): String {
         val cleanModel = model.trim().removePrefix("models/")
         return appendPath(normalizeGeminiApiBase(baseUrl), "models/$cleanModel:predictLongRunning")

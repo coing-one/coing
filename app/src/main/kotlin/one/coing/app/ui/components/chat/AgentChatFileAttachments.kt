@@ -85,13 +85,13 @@ import one.coing.app.ui.components.TopLayer
 import one.coing.app.ui.components.color
 import one.coing.app.ui.components.currentGlassOverlayBackdrop
 import one.coing.app.ui.components.label
-import top.yukonga.miuix.kmp.icon.glass.Tune
 import top.yukonga.miuix.kmp.icon.symbol.Add
 import top.yukonga.miuix.kmp.icon.symbol.Close1
 import top.yukonga.miuix.kmp.icon.symbol.Edit
 import top.yukonga.miuix.kmp.icon.symbol.File
 import top.yukonga.miuix.kmp.icon.symbol.Folder
 import top.yukonga.miuix.kmp.icon.symbol.Image
+import top.yukonga.miuix.kmp.icon.symbol.Tune
 import top.yukonga.miuix.kmp.squircle.squircleBorder
 import top.yukonga.miuix.kmp.squircle.squircleSurface
 import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
@@ -315,6 +315,7 @@ internal fun AgentAttachmentPickerButton(
             rememberSymbolVector(MiuixIcons.Symbol.Folder),
             rememberSymbolVector(MiuixIcons.Symbol.Edit),
         )
+        val extraOptionIcon = rememberSymbolVector(MiuixIcons.Symbol.Tune)
         TopLayer {
             GlassTransformPopup(
                 show = showPopup,
@@ -355,7 +356,7 @@ internal fun AgentAttachmentPickerButton(
                 extraOptions.forEach { (label, action) ->
                     GlassPopupItem(
                         text = label,
-                        icon = MiuixIcons.Glass.Tune,
+                        icon = extraOptionIcon,
                         onClick = {
                             showPopup = false
                             action()

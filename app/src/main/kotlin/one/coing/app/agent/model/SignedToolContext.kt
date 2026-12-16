@@ -1,10 +1,7 @@
 package one.coing.app.agent.model
 
 import one.coing.app.agent.model.provider.AgentModelFailure
-import one.coing.app.agent.model.provider.AnthropicEphemeralState
 import one.coing.app.agent.model.provider.EndpointKind
-import one.coing.app.agent.model.provider.gemini.GeminiEphemeralState
-import org.json.JSONArray
 
 /** 签名工具链完成前保持请求前缀，避免压缩或目录刷新破坏下一轮回传。 */
 internal object SignedToolContext {

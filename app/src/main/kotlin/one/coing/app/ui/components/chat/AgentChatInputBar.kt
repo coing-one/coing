@@ -115,7 +115,6 @@ import top.yukonga.miuix.kmp.glass.glassPopupAnchor
 import top.yukonga.miuix.kmp.glass.glassPress
 import top.yukonga.miuix.kmp.glass.rememberGlassPopupAnchor
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.glass.Close
 import top.yukonga.miuix.kmp.icon.symbol.Close1
 import top.yukonga.miuix.kmp.icon.symbol.Send
 import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
@@ -617,7 +616,7 @@ internal fun AgentChatInputBar(
             ) {
                 if (wechat != null) {
                     Icon(
-                        imageVector = MiuixIcons.Glass.Close,
+                        painter = rememberSymbolPainter(MiuixIcons.Symbol.Close1),
                         contentDescription = stringResource(R.string.ui_cancel_edit_c698df),
                         modifier = Modifier.size(ChatInputActionIconSize),
                         tint = wechat.palette.iconTint,

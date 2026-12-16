@@ -589,7 +589,14 @@ internal object GeminiVideoClient {
         streamClient: OkHttpClient,
         downloadClient: OkHttpClient,
     ): List<GeminiDownloadedVideo> {
-        val url = parseRequiredUrl(ProviderUrls.geminiStreamGenerateContentUrl(connection.baseUrl, params.model))
+        // 上游 geminiStreamGenerateContentUrl 只给空路径补 /v1beta；视频端点统一先走
+        // normalizeGeminiApiBase，与 predictLongRunning/operation/file 等端点保持同一 base 口径。
+        val url = parseRequiredUrl(
+            ProviderUrls.geminiStreamGenerateContentUrl(
+                ProviderUrls.normalizeGeminiApiBase(connection.baseUrl),
+                params.model,
+            ),
+        )
         val bodyJson = buildEditOrExtendBody(params, fileUri).toString()
         val request = Request.Builder()
             .url(url)

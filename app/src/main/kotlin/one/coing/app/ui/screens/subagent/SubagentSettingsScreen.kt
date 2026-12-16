@@ -16,8 +16,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.Dispatchers
 import one.coing.app.EtaApp
 import one.coing.app.R
-import one.coing.app.agent.subagent.SubagentProfile
-import one.coing.app.agent.subagent.SubagentProfileCatalog
 import one.coing.app.config.Prefs
 import one.coing.app.data.model.ReasoningEffort
 import one.coing.app.data.model.SubagentSettings

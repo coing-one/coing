@@ -42,7 +42,7 @@ internal class AgentImageTools internal constructor(
     fun readImage(args: JSONObject): AgentModelClient.ToolResult {
         val rawPath = parseReadImagePath(args) ?: ""
         if (rawPath.isEmpty()) {
-            return sensitive(
+            return result(
                 error("INVALID_ARGUMENTS", "read_image 缺少必填参数 path（图片的绝对路径、file URI 或已授权的 content URI）"),
             )
         }

@@ -15,7 +15,6 @@ import one.coing.app.agent.model.catalog.AgentTerminalToolCatalog
 import one.coing.app.agent.model.provider.AgentModelClient
 import one.coing.app.agent.subagent.AgentSubagentToolCatalog
 import one.coing.app.agent.subagent.SubagentActivitySnapshot
-import one.coing.app.agent.subagent.SubagentProfile
 import one.coing.app.agent.terminal.files.FileActivityPayload
 import one.coing.app.agent.tool.AgentConsolidatedTools
 import one.coing.app.core.AppStrings

@@ -5,14 +5,10 @@ import one.coing.app.agent.model.catalog.AgentConversationToolCatalog
 import one.coing.app.agent.model.provider.AgentModelClient
 import one.coing.app.agent.model.provider.AgentModelFailure
 import one.coing.app.agent.model.provider.AgentProviderClient
-import one.coing.app.agent.model.provider.AnthropicEphemeralState
-import one.coing.app.agent.model.provider.gemini.GeminiEphemeralState
-import one.coing.app.agent.model.provider.openai.ResponsesEphemeralState
 import one.coing.app.agent.runtime.AgentRunController
 import one.coing.app.agent.runtime.AgentTokenUsage
 import one.coing.app.core.AppStrings
 import org.json.JSONArray
-import org.json.JSONObject
 import org.json.JSONTokener
 
 /** 只在完整工具交换之间生成候选摘要；全部验证通过后由会话一次性提交。 */

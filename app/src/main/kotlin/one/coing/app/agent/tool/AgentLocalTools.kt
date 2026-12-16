@@ -12,7 +12,6 @@ import one.coing.app.agent.device.RootAccess
 import one.coing.app.agent.device.RootShellDeviceController
 import one.coing.app.agent.media.ModelImageBudget
 import one.coing.app.agent.model.AgentScreenObservationContract
-import one.coing.app.agent.model.AgentSensitiveToolPolicy
 import one.coing.app.agent.model.catalog.AgentFileToolCatalog
 import one.coing.app.agent.model.catalog.AgentPhoneToolCatalog
 import one.coing.app.agent.model.catalog.AgentTerminalToolCatalog

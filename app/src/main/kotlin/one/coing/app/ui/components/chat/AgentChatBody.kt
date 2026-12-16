@@ -1662,74 +1662,73 @@ internal fun AgentChatBottomBar(
         } else {
             Box(modifier = Modifier.fillMaxWidth()) {
                 // 底部以连续垂直渐隐承接悬浮输入胶囊，上方灵动浏览器舞台保持玻璃通透悬浮。
-            Box(
-                modifier = Modifier
-                    .matchParentSize()
-                    .background(
-                        Brush.verticalGradient(
-                            0.0f to Color.Transparent,
-                            0.26f to surface.copy(alpha = 0.86f),
-                            0.55f to surface.copy(alpha = 0.98f),
-                            1.0f to surface,
-                        ),
-                    ),
-                )
-            )
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalCutoutPadding(),
-            ) {
-                Column(
+                Box(
                     modifier = Modifier
-                        .widthIn(max = MaxChatContentWidth)
+                        .matchParentSize()
+                        .background(
+                            Brush.verticalGradient(
+                                0.0f to Color.Transparent,
+                                0.26f to surface.copy(alpha = 0.86f),
+                                0.55f to surface.copy(alpha = 0.98f),
+                                1.0f to surface,
+                            ),
+                        ),
+                )
+                Box(
+                    modifier = Modifier
                         .fillMaxWidth()
-                        .align(Alignment.BottomCenter)
-                        .windowInsetsPadding(bottomBarInsets)
-                        .padding(top = 12.dp, start = 14.dp, end = 14.dp, bottom = 10.dp),
+                        .horizontalCutoutPadding(),
                 ) {
-                    AgentChatInputBar(
-                        input = input,
-                        isCompacting = isCompacting,
-                        contextUsage = contextUsage,
-                        showContextUsage = showContextUsage,
-                        isStreaming = isStreaming,
-                        reasoningEffort = reasoningEffort,
-                        availableReasoningEfforts = availableReasoningEfforts,
-                        pendingImages = pendingImages,
-                        pendingFileReferences = pendingFileReferences,
-                        queuedMessages = queuedMessages,
-                        commands = commands,
-                        modelGroups = modelGroups,
-                        onModelSelected = onModelSelected,
-                        inputSyncVersion = inputSyncVersion,
-                        focusInputOnSync = focusInputOnSync,
-                        isEditingMessage = messageEdit != null,
-                        editHasLaterTurns = messageEdit?.hasLaterTurns == true,
-                        preserveFollowingMessages = messageEdit?.preserveFollowingMessages == true,
-                        onSubmit = onSubmit,
-                        onInterruptAndSubmit = onInterruptAndSubmit,
-                        onSteerQueuedMessage = onSteerQueuedMessage,
-                        onRecallQueuedMessage = onRecallQueuedMessage,
-                        onRemoveQueuedMessage = onRemoveQueuedMessage,
-                        onReasoningEffortChange = onReasoningEffortChange,
-                        onCompactContext = onCompactContext,
-                        canCompactContext = canCompactContext,
-                        onStop = onStop,
-                        onAttachImage = onAttachImage,
-                        onAttachVideo = onAttachVideo,
-                        onRemoveImage = onRemoveImage,
-                        onAttachFiles = onAttachFiles,
-                        onAttachFolder = onAttachFolder,
-                        onAttachFilePath = onAttachFilePath,
-                        onRemoveFileReference = onRemoveFileReference,
-                        onCancelMessageEdit = onCancelMessageEdit,
-                        glassBackdrop = glassBackdrop,
-                        placeholderOverride = placeholderOverride,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
+                    Column(
+                        modifier = Modifier
+                            .widthIn(max = MaxChatContentWidth)
+                            .fillMaxWidth()
+                            .align(Alignment.BottomCenter)
+                            .windowInsetsPadding(bottomBarInsets)
+                            .padding(top = 12.dp, start = 14.dp, end = 14.dp, bottom = 10.dp),
+                    ) {
+                        AgentChatInputBar(
+                            input = input,
+                            isCompacting = isCompacting,
+                            contextUsage = contextUsage,
+                            showContextUsage = showContextUsage,
+                            isStreaming = isStreaming,
+                            reasoningEffort = reasoningEffort,
+                            availableReasoningEfforts = availableReasoningEfforts,
+                            pendingImages = pendingImages,
+                            pendingFileReferences = pendingFileReferences,
+                            queuedMessages = queuedMessages,
+                            commands = commands,
+                            modelGroups = modelGroups,
+                            onModelSelected = onModelSelected,
+                            inputSyncVersion = inputSyncVersion,
+                            focusInputOnSync = focusInputOnSync,
+                            isEditingMessage = messageEdit != null,
+                            editHasLaterTurns = messageEdit?.hasLaterTurns == true,
+                            preserveFollowingMessages = messageEdit?.preserveFollowingMessages == true,
+                            onSubmit = onSubmit,
+                            onInterruptAndSubmit = onInterruptAndSubmit,
+                            onSteerQueuedMessage = onSteerQueuedMessage,
+                            onRecallQueuedMessage = onRecallQueuedMessage,
+                            onRemoveQueuedMessage = onRemoveQueuedMessage,
+                            onReasoningEffortChange = onReasoningEffortChange,
+                            onCompactContext = onCompactContext,
+                            canCompactContext = canCompactContext,
+                            onStop = onStop,
+                            onAttachImage = onAttachImage,
+                            onAttachVideo = onAttachVideo,
+                            onRemoveImage = onRemoveImage,
+                            onAttachFiles = onAttachFiles,
+                            onAttachFolder = onAttachFolder,
+                            onAttachFilePath = onAttachFilePath,
+                            onRemoveFileReference = onRemoveFileReference,
+                            onCancelMessageEdit = onCancelMessageEdit,
+                            glassBackdrop = glassBackdrop,
+                            placeholderOverride = placeholderOverride,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
                 }
-            }
             }
         }
     }

@@ -3,8 +3,6 @@ package one.coing.app.ui.screens.voice
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import one.coing.app.R
-import one.coing.app.data.model.GeminiTtsModel
-import one.coing.app.data.model.MiniMaxTtsModel
 import one.coing.app.data.model.SpeechCredentialField
 import one.coing.app.data.model.TtsProvider
 import one.coing.app.data.provider.ResolvedTtsModel
