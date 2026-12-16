@@ -23,7 +23,19 @@ Benchmarked against built-in OEM system assistants, coing integrates deeply with
 
 Bring your own **API key (BYOK)** or sign in with a **Codex (ChatGPT) / Grok subscription**—you choose the model. Requires **Android 14+** across phone brands, with core features available without root; Root and LSPosed unlock the background virtual display, deep personal context, and ROM entry points.
 
-[Download APK](https://github.com/coing-one/coing/releases) · [Use Cases](#what-you-can-ask-coing) · [Capabilities](#core-capabilities) · [Permissions](#permissions--device-support) · [Getting Started](#getting-started) · [Why I Built Eta](docs/WHY_ETA_EN.md)
+[Download APK](https://github.com/coing-one/coing/releases) · [Highlights](#coing-highlights) · [Use Cases](#what-you-can-ask-coing) · [Capabilities](#core-capabilities) · [Permissions](#permissions--device-support) · [Getting Started](#getting-started) · [Why I Built Eta](docs/WHY_ETA_EN.md)
+
+## coing Highlights
+
+On top of Eta, coing adds:
+
+- **WeChat-style chat mode**: switch character chats to a faithful WeChat interface in one tap — bubbles, input bar, and top bar aligned pixel-for-pixel with the real WeChat, with WeChat-style timestamps, persona avatars, keyboard-anchored scrolling, and long-press avatar editing.
+- **Multi-format worldbook import**: SillyTavern, character-card-embedded, standalone worldbooks, and NovelAI formats, ready to use on import.
+- **Messages like a real person**: the agent can send consecutive messages (`send_message`), send images as standalone chat bubbles (`send_media`, with a self-healing inbox and no-root fallback), send and play video messages in place, and generate video with `generate_video` (Gemini / Veo) straight into the chat.
+- **In-chat interaction cards**: `ask_user` question cards and `request_approval` approval cards land directly in the conversation and wait for your answer; replies show as your messages without being fed back to the model twice.
+- **Slash commands**: `/model` to switch models, skill command expansion, and a command palette, fully localized.
+- **On-device usage stats**: a date × model ledger with a stats view in Settings, no need to reconcile across provider dashboards.
+- **Pixel sail branding**: the double-C sail pixel logo across the whole app, from launcher icon to in-app brand headers.
 
 ## What You Can Ask coing
 
@@ -64,14 +76,14 @@ Bring your own **API key (BYOK)** or sign in with a **Codex (ChatGPT) / Grok sub
 - **Parallel Subagents**: Runs multiple isolated Subagents concurrently (built-in `explore`, `coder`, `plan`, plus custom templates), with optional lighter Secondary Model selection and live step inspection in chat.
 - **Scheduled Tasks**: Supports one-time, recurring, and Cron background execution with change-only alerts or silent archiving—creatable and manageable directly in conversation.
 - **Mobile Terminal, Linux & Vibe Coding**: Delivers full desktop-grade Coding Agent capabilities—file editing, search, and shell execution—backed by a complete Alpine / Debian Linux environment (rootless PRoot or root chroot) so you can write code and build projects freely on your phone; also includes a PTY console independently redesigned and built for mobile touch devices that runs TUIs such as Claude Code and Codex, alongside background daemons and file management.
-- **Web Browser & AI Image Generation**: Web search plus a takeover-ready built-in browser; native text-to-image and image editing across 6 providers (Gemini, OpenAI, xAI, Doubao, Qwen, SiliconFlow) with chat cards and a gallery.
+- **Web Browser & AI Image Generation**: Web search plus a takeover-ready built-in browser; native text-to-image and image editing across 6 providers (Gemini, OpenAI, xAI, Doubao, Qwen, SiliconFlow) with chat cards and a gallery; plus video generation (Gemini / Veo), video messages, consecutive agent messages, and standalone image bubbles in chat.
 
 ### Models, Extensions & Daily UX
 
 - **Model Ecosystem**: Supports OpenAI (Chat Completions / Responses), Anthropic, and Gemini (including Google Cloud Vertex AI) protocols; includes 12 built-in providers, custom endpoints, `models.dev` catalog import, and **Codex (ChatGPT) / Grok subscription sign-in**.
-- **Emotional Companionship & Tavern Ecosystem**: Create custom characters and stay compatible with the SillyTavern ecosystem—supporting PNG / JSON character card import & export, user personas, embedded worldbooks, isolated story memory, and in-place editing/regeneration—while still accessing your phone's personal context and tools.
+- **Emotional Companionship & Tavern Ecosystem**: Create custom characters and stay compatible with the SillyTavern ecosystem—supporting PNG / JSON character card import & export, user personas, multi-format worldbook import (SillyTavern / embedded / standalone / NovelAI), isolated story memory, in-place editing/regeneration, and a WeChat-style chat mode—while still accessing your phone's personal context and tools.
 - **Memory & Extensions**: Local `MEMORY.md` long-term memory, Skills from GitHub or ZIP, and remote Streamable HTTP MCP tools.
-- **Native Polish**: Mid-run queuing and steering, conversation branching, native LaTeX math rendering, a native **Miuix** UI, and English / Simplified / Traditional Chinese localization.
+- **Native Polish**: Mid-run queuing and steering, conversation branching, slash commands with a command palette, in-chat question / approval cards, on-device usage stats, native LaTeX math rendering, a native **Miuix** UI, and English / Simplified / Traditional Chinese localization.
 
 ## Where coing Fits
 
