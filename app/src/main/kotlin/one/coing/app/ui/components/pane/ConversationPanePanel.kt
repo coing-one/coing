@@ -102,6 +102,7 @@ import top.yukonga.miuix.kmp.icon.symbol.AddFolder
 import top.yukonga.miuix.kmp.icon.symbol.Bookmark
 import top.yukonga.miuix.kmp.icon.symbol.ChevronForward
 import top.yukonga.miuix.kmp.icon.symbol.Computer
+import top.yukonga.miuix.kmp.icon.symbol.Contacts
 import top.yukonga.miuix.kmp.icon.symbol.Delete
 import top.yukonga.miuix.kmp.icon.symbol.Download
 import top.yukonga.miuix.kmp.icon.symbol.Edit
