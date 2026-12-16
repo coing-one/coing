@@ -1,12 +1,6 @@
 package one.coing.app.agent.model
 
 import one.coing.app.R
-import one.coing.app.agent.runtime.AgentRunController
-import one.coing.app.agent.runtime.AgentTokenUsage
-import one.coing.app.agent.runtime.AgentUsageLedger
-import one.coing.app.core.AppStrings
-import org.json.JSONArray
-import org.json.JSONObject
 import one.coing.app.agent.model.provider.AgentModelClient
 import one.coing.app.agent.model.provider.AgentModelFailure
 import one.coing.app.agent.model.provider.AgentProviderClient
@@ -16,6 +10,12 @@ import one.coing.app.agent.model.provider.EndpointKind
 import one.coing.app.agent.model.provider.ProviderEvent
 import one.coing.app.agent.model.provider.ProviderRequest
 import one.coing.app.agent.model.provider.ProviderRequestPurpose
+import one.coing.app.agent.runtime.AgentRunController
+import one.coing.app.agent.runtime.AgentTokenUsage
+import one.coing.app.agent.runtime.AgentUsageLedger
+import one.coing.app.core.AppStrings
+import org.json.JSONArray
+import org.json.JSONObject
 
 /** 摘要只有完整成功后才能替换历史；失败时保留原文，不细分重放请求。 */
 internal class AgentContextSummarizer(
@@ -23,8 +23,8 @@ internal class AgentContextSummarizer(
     private val provider: AgentProviderClient,
     private val controller: AgentRunController,
     private val roleplay: Boolean,
-    private val mainPrefixMessages: JSONArray? = null,
-    private val mainTools: JSONArray? = null,
+    private val mainPrefixMessages: List<AgentMessage>? = null,
+    private val mainTools: List<AgentToolDefinition>? = null,
     private val mainSessionId: String? = null,
     private val hasProtectedUser: Boolean = false,
 ) {
@@ -45,7 +45,7 @@ internal class AgentContextSummarizer(
             return try {
                 runSummaryRequest(
                     messages = buildIsolatedMessages(history, instructions),
-                    tools = JSONArray(),
+                    tools = emptyList(),
                     sessionId = mainSessionId ?: java.util.UUID.randomUUID().toString(),
                 )
             } catch (failure: AgentModelFailure) {
@@ -54,26 +54,21 @@ internal class AgentContextSummarizer(
             }
         }
 
-        val cachedMessages = JSONArray().apply {
-            for (index in 0 until prefix.length()) {
-                put(JSONObject(prefix.getJSONObject(index).toString()))
-            }
-            put(
-                AgentConversationCodec.userTextMessage(
-                    buildString {
-                        append("请仅根据以上对话历史生成摘要，不要调用任何工具，也不要继续执行任务。")
-                        if (hasProtectedUser) {
-                            append("注意：最新一条用户请求将在摘要后原样保留，请重点概括此前已完成操作、真实结果、关键线索与后续所需事实。")
-                        }
-                        append('\n').append(instructions)
-                    },
-                ).put("_eta_compaction_prompt", true),
-            )
-        }
+        val compactionPrompt = AgentMessage.userText(
+            text = buildString {
+                append("请仅根据以上对话历史生成摘要，不要调用任何工具，也不要继续执行任务。")
+                if (hasProtectedUser) {
+                    append("注意：最新一条用户请求将在摘要后原样保留，请重点概括此前已完成操作、真实结果、关键线索与后续所需事实。")
+                }
+                append('\n').append(instructions)
+            },
+            origin = AgentUserTurnOrigin.COMPACTION_PROMPT,
+        )
+        val cachedMessages = prefix + compactionPrompt
         return try {
             runSummaryRequest(
                 messages = cachedMessages,
-                tools = mainTools ?: JSONArray(),
+                tools = mainTools.orEmpty(),
                 sessionId = mainSessionId ?: java.util.UUID.randomUUID().toString(),
             )
         } catch (failure: AgentModelFailure) {
@@ -83,7 +78,7 @@ internal class AgentContextSummarizer(
             try {
                 runSummaryRequest(
                     messages = buildIsolatedMessages(history, instructions),
-                    tools = JSONArray(),
+                    tools = emptyList(),
                     sessionId = mainSessionId ?: java.util.UUID.randomUUID().toString(),
                 )
             } catch (fallbackFailure: AgentModelFailure) {
@@ -94,8 +89,8 @@ internal class AgentContextSummarizer(
     }
 
     private fun runSummaryRequest(
-        messages: JSONArray,
-        tools: JSONArray,
+        messages: List<AgentMessage>,
+        tools: List<AgentToolDefinition>,
         sessionId: String,
     ): SummaryResult {
         var latestUsage: AgentTokenUsage? = null
@@ -131,15 +126,14 @@ internal class AgentContextSummarizer(
         }
         controller.throwIfCancelled()
         val elapsedMs = ((System.nanoTime() / 1_000_000L) - startedAtMs).coerceAtLeast(0L)
-        if (response.stopReason != AssistantStopReason.END_TURN ||
-            AgentConversationCodec.parseToolCalls(response.assistantMessage).isNotEmpty()
-        ) {
-            if (AgentConversationCodec.parseToolCalls(response.assistantMessage).isNotEmpty()) {
+        val calls = response.assistantMessage.toolCalls
+        if (response.stopReason != AssistantStopReason.END_TURN || calls.isNotEmpty()) {
+            if (calls.isNotEmpty()) {
                 throw toolAttemptFailure()
             }
             throw invalidSummary()
         }
-        val summary = response.assistantMessage.optString("content").trim()
+        val summary = response.assistantMessage.textContent.trim()
         if (summary.isBlank() || summary == "null" || summary.length > MAX_SUMMARY_CHARS) {
             throw invalidSummary()
         }
@@ -173,12 +167,15 @@ internal class AgentContextSummarizer(
     private fun buildIsolatedMessages(
         history: List<AgentModelClient.ConversationMessage>,
         instructions: String,
-    ): JSONArray =
-        JSONArray().put(JSONObject().put("role", "system").put("content", instructions))
-            .put(AgentConversationCodec.userTextMessage(buildString {
+    ): List<AgentMessage> = listOf(
+        AgentMessage.system(instructions),
+        AgentMessage.userText(
+            buildString {
                 append("待整理的历史：\n")
-                history.forEach { append(AgentConversationCodec.toJsonObject(it)).append('\n') }
-            }))
+                history.forEach { append(AgentConversationCodec.toHistoryEntryJson(it)).append('\n') }
+            },
+        ),
+    )
 
     private fun invalidSummary() = AgentModelFailure(
         "CONTEXT_SUMMARY_INVALID",

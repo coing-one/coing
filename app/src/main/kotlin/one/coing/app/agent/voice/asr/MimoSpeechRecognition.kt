@@ -2,6 +2,7 @@ package one.coing.app.agent.voice.asr
 
 import one.coing.app.R
 import one.coing.app.core.AppStrings
+import one.coing.app.data.model.DEFAULT_MIMO_ASR_MODEL_ID
 import one.coing.app.data.model.MimoAsrConfig
 import java.util.Base64
 import okhttp3.Request
@@ -27,7 +28,7 @@ internal fun mimoAsrRequest(config: MimoAsrConfig, key: String, wav: ByteArray):
         "input_audio", JSONObject().put("data", "data:audio/wav;base64," + Base64.getEncoder().encodeToString(wav)),
     )
     val body = JSONObject()
-        .put("model", "mimo-v2.5-asr")
+        .put("model", config.model.trim().ifEmpty { DEFAULT_MIMO_ASR_MODEL_ID })
         .put("stream", false)
         .put("messages", JSONArray().put(JSONObject().put("role", "user").put("content", JSONArray().put(audio))))
         .put("asr_options", JSONObject().put("language", config.language.apiId))

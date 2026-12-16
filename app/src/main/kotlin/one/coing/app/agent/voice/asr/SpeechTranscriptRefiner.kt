@@ -1,7 +1,7 @@
 package one.coing.app.agent.voice.asr
 
 import one.coing.app.R
-import one.coing.app.agent.model.AgentConversationCodec
+import one.coing.app.agent.model.AgentMessage
 import one.coing.app.agent.model.provider.AgentModelClient
 import one.coing.app.agent.model.provider.AgentProviderClient
 import one.coing.app.agent.model.provider.AssistantBlockKind
@@ -22,8 +22,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withTimeout
-import org.json.JSONArray
-import org.json.JSONObject
 import one.coing.app.agent.voice.audio.SpeechErrorCode
 import one.coing.app.agent.voice.audio.SpeechFailure
 
@@ -49,15 +47,16 @@ internal class SpeechTranscriptRefiner(
 
     private suspend fun request(config: AgentModelClient.ModelConfig, input: String): String = coroutineScope {
         val controller = AgentRunController()
-        val messages = JSONArray()
-            .put(JSONObject().put("role", "system").put("content", SYSTEM_PROMPT))
-            .put(AgentConversationCodec.userTextMessage(input))
+        val messages = listOf(
+            AgentMessage.system(SYSTEM_PROMPT),
+            AgentMessage.userText(input),
+        )
         // Provider 调用阻塞在 HTTP 上，不响应协程取消；等待方被取消或超时时由这里取消底层调用。
         val work = async(Dispatchers.IO) {
             val provider = providerFor(config)
             var usage: AgentTokenUsage? = null
             val response = provider.complete(
-                ProviderRequest(config, messages, JSONArray(), purpose = ProviderRequestPurpose.TRANSCRIPT_REFINE),
+                ProviderRequest(config = config, messages = messages, purpose = ProviderRequestPurpose.TRANSCRIPT_REFINE),
                 controller,
             ) { event ->
                 if (event is ProviderEvent.Usage) usage = event.usage
@@ -82,7 +81,7 @@ internal class SpeechTranscriptRefiner(
                     AppStrings.get(R.string.voice_i18n_refiner_incomplete_response, "纠错模型未完整返回"),
                 )
             }
-            response.assistantMessage.optString("content").trim()
+            response.assistantMessage.textContent.trim()
         }
         try {
             work.await()

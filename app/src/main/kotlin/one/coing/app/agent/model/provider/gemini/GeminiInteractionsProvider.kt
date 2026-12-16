@@ -9,6 +9,7 @@ import one.coing.app.agent.model.provider.AgentHttpClient
 import one.coing.app.agent.model.provider.AgentModelFailure
 import one.coing.app.agent.model.provider.AgentProviderClient
 import one.coing.app.agent.model.provider.EndpointKind
+import one.coing.app.agent.model.provider.ProtocolCompat
 import one.coing.app.agent.model.provider.ProviderCapabilities
 import one.coing.app.agent.model.provider.ProviderEvent
 import one.coing.app.agent.model.provider.ProviderRequest
@@ -22,12 +23,7 @@ internal object GeminiInteractionsProvider : AgentProviderClient {
     override val id: String = "gemini_interactions"
     override val capabilities = ProviderCapabilities(
         endpoint = EndpointKind.GEMINI_INTERACTIONS,
-        streamingText = true,
-        streamingToolCalls = true,
-        imageInput = true,
         toolResultImages = false,
-        strictTools = false,
-        parallelToolCalls = true,
     )
 
     override fun complete(
@@ -59,8 +55,11 @@ internal object GeminiInteractionsProvider : AgentProviderClient {
                 if (!response.isSuccessful) throw AgentModelFailure.http(
                     response.code, response.peekBody(16_384).string(), includeParameterDetails = true,
                 )
-                val assistant = GeminiInteractionsStream(onEvent).read(response.body.byteStream(), runController)
-                onEvent(ProviderEvent.Completed(assistant.optString("finish_reason")))
+                val assistant = GeminiInteractionsStream(
+                    onEvent = onEvent,
+                    origin = ProtocolCompat.replayOrigin(EndpointKind.GEMINI_INTERACTIONS, config),
+                ).read(response.body.byteStream(), runController)
+                onEvent(ProviderEvent.Completed(assistant.rawStopReason.ifBlank { null }))
                 return ProviderResponse(assistant)
             }
         } catch (failure: Throwable) {

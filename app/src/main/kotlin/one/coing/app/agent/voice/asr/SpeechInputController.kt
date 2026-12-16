@@ -7,6 +7,7 @@ import one.coing.app.core.AppStrings
 import one.coing.app.data.model.AsrProvider
 import one.coing.app.data.model.SpeechCredentials
 import one.coing.app.data.model.SpeechSettings
+import one.coing.app.data.provider.SpeechModelCatalog
 import one.coing.app.data.repository.SpeechSettingsRepository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -158,7 +159,7 @@ internal class SpeechInputController(
                         Unit
                     }
                     try {
-                        if (config.asr == AsrProvider.QWEN_REALTIME || config.asr == AsrProvider.DOUBAO) {
+                        if (SpeechModelCatalog.asrCapabilities(config.asr).streaming) {
                             recognizeStream(
                                 config,
                                 secrets,

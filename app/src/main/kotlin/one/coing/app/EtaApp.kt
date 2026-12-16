@@ -7,6 +7,7 @@ import android.os.Looper
 import io.github.libxposed.service.XposedService
 import io.github.libxposed.service.XposedServiceHelper
 import one.coing.app.agent.browser.BrowserSessionRegistry
+import one.coing.app.agent.mcp.server.McpServerHostSettingsRepository
 import one.coing.app.agent.runtime.AgentUsageLedger
 import one.coing.app.config.Prefs
 import one.coing.app.core.AppStrings
@@ -37,6 +38,7 @@ class EtaApp : Application(), XposedServiceHelper.OnServiceListener {
             return
         }
         container = AppContainer(this).also(AppContainer::initialize)
+        McpServerHostSettingsRepository.init(this)
         XposedServiceHelper.registerListener(this)
     }
 

@@ -2,6 +2,7 @@ package one.coing.app.agent.runtime
 
 import android.content.SharedPreferences
 import one.coing.app.agent.model.provider.AgentModelClient
+import one.coing.app.agent.model.provider.CustomBodyFilter
 import one.coing.app.config.Prefs
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -106,18 +107,5 @@ internal object AgentRuntimePolicy {
             else -> this
         }
 
-    private fun String.isThinkingKey(): Boolean =
-        lowercase().replace('-', '_') in THINKING_OVERRIDE_KEYS
-
-    private val THINKING_OVERRIDE_KEYS = setOf(
-        "thinking",
-        "thinking_budget",
-        "thinking_level",
-        "thinking_summaries",
-        "reasoning",
-        "reasoning_effort",
-        "reasoning_budget",
-        "reasoning_max_tokens",
-        "enable_thinking",
-    )
+    private fun String.isThinkingKey(): Boolean = CustomBodyFilter.isThinkingKey(this)
 }

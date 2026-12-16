@@ -26,7 +26,7 @@ internal object ProviderRequestHeaders {
                 "订阅连接的认证、Cookie 与路由请求头由 coing 管理，不能自定义覆盖"
             }
         }
-        builder.set("User-Agent", "Eta")
+        builder.set("User-Agent", "coing")
         CustomHeaderFilter.mergeInto(builder, customHeaders)
         if (profile == ProviderConnectionProfile.XAI_GROK) {
             builder.set("X-XAI-Token-Auth", "xai-grok-cli")
@@ -42,6 +42,15 @@ internal object ProviderRequestHeaders {
             // 会话头由 Runtime 持有，避免固定自定义值把所有对话合并到同一路由。
             builder.set(
                 "x-opencode-session",
+                UUID.nameUUIDFromBytes(sessionId.toByteArray(Charsets.UTF_8)).toString(),
+            )
+        }
+        if (baseUrl.toHttpUrlOrNull()?.host.equals("openrouter.ai", ignoreCase = true) &&
+            builder["x-session-id"] == null
+        ) {
+            // OpenRouter 通过 x-session-id 将同一会话路由至相同上游副本以提高缓存命中率。
+            builder.set(
+                "x-session-id",
                 UUID.nameUUIDFromBytes(sessionId.toByteArray(Charsets.UTF_8)).toString(),
             )
         }

@@ -1,5 +1,7 @@
 package one.coing.app.agent.model.provider
 
+import one.coing.app.agent.model.AgentMessage
+import one.coing.app.agent.model.AgentToolDefinition
 import one.coing.app.agent.model.format.CitationSource
 import one.coing.app.agent.runtime.AgentRunController
 import one.coing.app.agent.runtime.AgentTokenUsage
@@ -20,12 +22,7 @@ internal interface AgentProviderClient {
 
 internal data class ProviderCapabilities(
     val endpoint: EndpointKind,
-    val streamingText: Boolean,
-    val streamingToolCalls: Boolean,
-    val imageInput: Boolean,
-    val toolResultImages: Boolean,
-    val strictTools: Boolean,
-    val parallelToolCalls: Boolean
+    val toolResultImages: Boolean = false,
 )
 
 internal enum class EndpointKind {
@@ -33,6 +30,7 @@ internal enum class EndpointKind {
     RESPONSES,
     ANTHROPIC_MESSAGES,
     GEMINI_INTERACTIONS,
+    GEMINI_GENERATE_CONTENT,
     VERTEX_GENERATE_CONTENT,
 }
 
@@ -44,8 +42,8 @@ internal enum class ProviderRequestPurpose {
 
 internal data class ProviderRequest(
     val config: AgentModelClient.ModelConfig,
-    val messages: JSONArray,
-    val tools: JSONArray,
+    val messages: List<AgentMessage>,
+    val tools: List<AgentToolDefinition> = emptyList(),
     val sessionId: String = java.util.UUID.randomUUID().toString(),
     val purpose: ProviderRequestPurpose = ProviderRequestPurpose.CHAT,
     val toolResultImages: Map<String, List<AgentModelClient.ModelImage>> = emptyMap(),
@@ -64,15 +62,16 @@ internal data class ProviderRequest(
             connected.copy(hostedWebSearchEnabled = false, extraBodyJson = "", customBody = emptyList())
         } else connected
     }
-    val effectiveTools: JSONArray get() =
-        if (purpose.allowsTools || purpose == ProviderRequestPurpose.COMPACTION) tools else JSONArray()
+
+    val effectiveTools: List<AgentToolDefinition> get() =
+        if (purpose.allowsTools || purpose == ProviderRequestPurpose.COMPACTION) tools else emptyList()
 }
 
 internal data class ProviderResponse(
-    val assistantMessage: JSONObject
+    val assistantMessage: AgentMessage.Assistant,
 ) {
     val stopReason: AssistantStopReason
-        get() = AssistantStopReason.fromWireValue(assistantMessage.optString("finish_reason"))
+        get() = assistantMessage.stopReason
 }
 
 internal enum class AssistantStopReason {

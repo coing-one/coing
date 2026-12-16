@@ -1,20 +1,23 @@
 package one.coing.app.agent.model.catalog
 
 import one.coing.app.agent.context.PersonalSearchTools
+import one.coing.app.agent.tool.AgentConsolidatedTools
 import org.json.JSONArray
 import org.json.JSONObject
 
 internal object AgentPersonalSearchToolCatalog {
     fun appendTo(tools: JSONArray) {
-        PersonalSearchTools.searches.forEach { spec ->
-            tools.put(
-                function(
-                    spec.name,
-                    spec.description + "结果来自历史索引，可能延迟；返回 ref 可读取详情。",
-                    searchProperties(),
+        PersonalSearchTools.searches
+            .filterNot { it.name in AgentConsolidatedTools.legacyToolNames }
+            .forEach { spec ->
+                tools.put(
+                    function(
+                        spec.name,
+                        spec.description + "结果来自历史索引，可能延迟；返回 ref 可读取详情。",
+                        searchProperties(),
+                    )
                 )
-            )
-        }
+            }
         tools.put(
             function(
                 "read_personal_item",
