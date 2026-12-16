@@ -31,7 +31,7 @@ class ProviderRequestHeadersTest {
         val headers = builder.build()
         assertEquals("xai-grok-cli", headers["X-XAI-Token-Auth"])
         assertEquals("grok-fixture", headers["x-grok-model-override"])
-        assertEquals("Eta", headers["User-Agent"])
+        assertEquals("coing", headers["User-Agent"])
         assertEquals("1.0.77", headers["x-grok-client-version"])
     }
 
@@ -81,14 +81,36 @@ class ProviderRequestHeadersTest {
         val next = headers("https://opencode.ai/zen/go/v1", "conversation-2")
         assertEquals(first["x-opencode-session"], retry["x-opencode-session"])
         assertNotEquals(first["x-opencode-session"], next["x-opencode-session"])
-        assertEquals("Eta", first["User-Agent"])
+        assertEquals("coing", first["User-Agent"])
     }
 
     @Test
     fun sessionHeaderDoesNotLeakToUnrelatedHosts() {
         listOf("https://example.com/v1", "https://opencode.ai.example.com/v1").forEach {
-            assertNull(headers(it, "conversation-1")["x-opencode-session"])
+            val built = headers(it, "conversation-1")
+            assertNull(built["x-opencode-session"])
+            assertNull(built["x-session-id"])
         }
+    }
+
+    @Test
+    fun openRouterSessionAffinityHeaderIsStableAndRespectsExplicitCustomOverride() {
+        val first = headers("https://openrouter.ai/api/v1", "conversation-1")
+        val retry = headers("https://openrouter.ai/api/v1", "conversation-1")
+        val next = headers("https://openrouter.ai/api/v1", "conversation-2")
+        assertNotEquals(null, first["x-session-id"])
+        assertEquals(first["x-session-id"], retry["x-session-id"])
+        assertNotEquals(first["x-session-id"], next["x-session-id"])
+
+        val custom = Headers.Builder().also {
+            ProviderRequestHeaders.mergeInto(
+                it,
+                "https://openrouter.ai/api/v1",
+                listOf(CustomHeader("X-Session-Id", "custom-affinity")),
+                "conversation-1",
+            )
+        }.build()
+        assertEquals(listOf("custom-affinity"), custom.values("x-session-id"))
     }
 
     @Test

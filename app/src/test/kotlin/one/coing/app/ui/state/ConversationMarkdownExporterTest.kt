@@ -3,6 +3,9 @@ package one.coing.app.ui.state
 import one.coing.app.agent.model.AgentFileReference
 import one.coing.app.agent.model.AgentFileReferenceKind
 import one.coing.app.agent.model.AgentFileReferencePromptCodec
+import one.coing.app.agent.terminal.files.DiffLine
+import one.coing.app.agent.terminal.files.DiffLineKind
+import one.coing.app.agent.terminal.files.FileActivityPayload
 import one.coing.app.ui.model.AgentMessageUi
 import one.coing.app.ui.model.RunTraceMessageUi
 import one.coing.app.ui.model.SuggestionChipsMessageUi
@@ -224,5 +227,35 @@ class ConversationMarkdownExporterTest {
         val match = Regex("^coing-(.+)-\\d{8}-\\d{4}\\.md$").matchEntire(name)
         assertTrue(match != null)
         assertEquals(40, match!!.groupValues[1].length)
+    }
+
+    @Test
+    fun exportFormatsFileActivityPayloadAsReadableDiffInsteadOfRawJson() {
+        val payload = FileActivityPayload(
+            tool = "edit_file",
+            path = "/workspace/Demo.kt",
+            addedLines = 1,
+            removedLines = 1,
+            diffLines = listOf(
+                DiffLine(DiffLineKind.REMOVE, 3, null, "val x = 1"),
+                DiffLine(DiffLineKind.ADD, null, 3, "val x = 2"),
+            ),
+        )
+        val message = ToolActivityMessageUi(
+            id = "file-1",
+            toolName = "edit_file",
+            status = ToolActivityStatusUi.Success,
+            argumentsSummary = "精确编辑文件",
+            command = payload.encodeForWire(),
+            resultSummary = "已替换 1 处",
+        )
+
+        val exported = ConversationMarkdownExporter.export("t", listOf(message), labels)
+
+        assertTrue(exported.contains("`/workspace/Demo.kt`"))
+        assertTrue(exported.contains("+1 -1"))
+        assertTrue(exported.contains("```diff"))
+        assertTrue(exported.contains("+ val x = 2"))
+        assertFalse(exported.contains(FileActivityPayload.SCHEMA_V1))
     }
 }

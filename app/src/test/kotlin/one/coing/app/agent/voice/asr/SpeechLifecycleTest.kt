@@ -220,8 +220,9 @@ class SpeechLifecycleTest {
                         request: one.coing.app.agent.model.provider.ProviderRequest,
                         runController: one.coing.app.agent.runtime.AgentRunController,
                         onEvent: (one.coing.app.agent.model.provider.ProviderEvent) -> Unit,
-                    ) = one.coing.app.agent.model.provider.ProviderResponse(org.json.JSONObject()
-                        .put("role", "assistant").put("content", reply()).put("finish_reason", "stop"))
+                    ) = one.coing.app.agent.model.provider.ProviderResponse(
+                        one.coing.app.agent.model.AgentMessage.assistant(content = reply(), rawStopReason = "stop"),
+                    )
                 }
             },
         )

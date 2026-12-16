@@ -1,24 +1,25 @@
 package one.coing.app.data.repository.backup
 
-import one.coing.app.data.datastore.SettingsDataStore
-import one.coing.app.data.db.ConversationContextCheckpointEntity
-import one.coing.app.data.db.ConversationEntity
-import one.coing.app.data.db.ConversationMessageEntity
-import one.coing.app.data.db.ConversationStateEntity
-import one.coing.app.data.db.EtaDatabase
-import one.coing.app.data.model.ModelSource
-import one.coing.app.data.model.ProviderAuthModes
-import one.coing.app.data.model.OpenAiCompatibleProviderSetting
-import one.coing.app.data.model.Model
-import one.coing.app.data.model.withApiKey
-import one.coing.app.data.provider.BuiltinProviders
-import one.coing.app.data.provider.OfficialModelCatalog
 import one.coing.app.agent.roleplay.CharacterCardCodec
 import one.coing.app.agent.roleplay.RoleplayBinding
 import one.coing.app.agent.roleplay.RoleplayMessageLink
 import one.coing.app.agent.roleplay.RoleplayMessageState
 import one.coing.app.agent.roleplay.RoleplayReplyRevision
 import one.coing.app.agent.roleplay.UserPersona
+import one.coing.app.data.datastore.SettingsDataStore
+import one.coing.app.data.db.ConversationContextCheckpointEntity
+import one.coing.app.data.db.ConversationEntity
+import one.coing.app.data.db.ConversationMessageEntity
+import one.coing.app.data.db.ConversationStateEntity
+import one.coing.app.data.db.EtaDatabase
+import one.coing.app.data.db.ProjectEntity
+import one.coing.app.data.model.Model
+import one.coing.app.data.model.ModelSource
+import one.coing.app.data.model.OpenAiCompatibleProviderSetting
+import one.coing.app.data.model.ProviderAuthModes
+import one.coing.app.data.model.withApiKey
+import one.coing.app.data.provider.BuiltinProviders
+import one.coing.app.data.provider.OfficialModelCatalog
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import java.util.Base64
@@ -424,5 +425,56 @@ class EtaBackupRepositoryTest {
             assertTrue(failed)
             assertEquals(listOf("original"), dao.conversationEntities().map { it.id })
         }
+    }
+
+    @Test
+    fun backupRoundTripPreservesProjectsAndConversationProjectAssignments() = runBlocking {
+        val database = EtaDatabase.get(context)
+        val project = ProjectEntity(
+            id = "proj-roundtrip",
+            name = "移动端开发",
+            instructions = "偏向 Kotlin 与 Compose",
+            workingDirKind = "workspace",
+            workingDirPath = "mobile-app",
+            createdAt = 100L,
+            updatedAt = 200L,
+        )
+        database.projectDao().upsert(project)
+        database.conversationDao().insertConversations(
+            listOf(
+                ConversationEntity(
+                    id = "conv-in-project",
+                    title = "重构项目页面",
+                    thinkingEnabled = false,
+                    createdAt = 110L,
+                    updatedAt = 210L,
+                    projectId = project.id,
+                ),
+                ConversationEntity(
+                    id = "conv-standalone",
+                    title = "日常问答",
+                    thinkingEnabled = false,
+                    createdAt = 120L,
+                    updatedAt = 220L,
+                    projectId = null,
+                ),
+            ),
+        )
+        val output = ByteArrayOutputStream()
+        val exportedSummary = EtaBackupRepository.export(context, output)
+        assertEquals(1, exportedSummary.projectCount)
+
+        database.projectDao().deleteAndDetach(project.id)
+        database.conversationDao().deleteConversations()
+        assertTrue(database.projectDao().projects().isEmpty())
+
+        val importedSummary = EtaBackupRepository.import(
+            context,
+            ByteArrayInputStream(output.toByteArray()),
+        )
+        assertEquals(1, importedSummary.projectCount)
+        assertEquals(listOf(project), database.projectDao().projects())
+        assertEquals(project.id, database.conversationDao().conversationProjectId("conv-in-project"))
+        assertEquals(null, database.conversationDao().conversationProjectId("conv-standalone"))
     }
 }

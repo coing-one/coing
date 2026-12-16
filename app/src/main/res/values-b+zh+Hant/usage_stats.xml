@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 用量統計文案移植自 ByteJuno/Eta「Theta」（GPL-3.0），出處見 docs/THIRD_PARTY_NOTICES.md。 -->
+<!-- 用量統計文案移植自 ByteJuno/coing「Theta」（GPL-3.0），出處見 docs/THIRD_PARTY_NOTICES.md。 -->
 <resources>
     <string name="usage_stats_title">用量統計</string>
     <string name="usage_stats_summary">本機記錄的模型 token 用量，按日期和模型彙總</string>

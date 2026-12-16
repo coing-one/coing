@@ -1,10 +1,19 @@
 package one.coing.app.data.repository.catalog
 
+import com.sun.net.httpserver.HttpServer
+import java.net.InetSocketAddress
+import java.util.Collections
+import okhttp3.OkHttpClient
+import one.coing.app.agent.auth.ProviderCredentialBinding
+import one.coing.app.agent.model.provider.AgentModelFailure
+import one.coing.app.agent.runtime.AgentRunController
+import one.coing.app.data.model.AnthropicProviderSetting
 import one.coing.app.data.model.Model
 import one.coing.app.data.model.ModelSource
 import one.coing.app.data.model.OpenAiCompatibleProviderSetting
 import one.coing.app.data.model.ProviderSourceTypes
 import one.coing.app.data.model.ReasoningEffort
+import one.coing.app.data.provider.BuiltinProviders
 import one.coing.app.data.provider.OfficialModelCatalog
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -523,6 +532,84 @@ class RemoteModelFetcherTest {
     fun modelWithoutTextOutputIsNotChatCapable() {
         val imageOnly = modelWithId("custom-model").copy(outputModalities = listOf("image"))
         assertFalse(RemoteModelFetcher.isChatCapableModel(imageOnly))
+    }
+
+    @Test
+    fun anthropicCatalogFallsBackToOpenAiModelsEndpointOnlyOn404() {
+        val requests = Collections.synchronizedList(mutableListOf<Pair<String, String?>>())
+        var anthropicStatus = 404
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        server.createContext("/") { exchange ->
+            val path = exchange.requestURI.path
+            requests += path to exchange.requestHeaders.getFirst("Authorization")
+            val (status, payload) = when (path) {
+                "/anthropic/v1/models" -> anthropicStatus to """{"error":{"message":"not found"}}"""
+                "/v1/models" -> 200 to """{"data":[{"id":"deepseek-flash","owned_by":"deepseek"}]}"""
+                else -> 500 to "{}"
+            }
+            val bytes = payload.toByteArray()
+            exchange.sendResponseHeaders(status, bytes.size.toLong())
+            exchange.responseBody.use { it.write(bytes) }
+        }
+        server.start()
+        val unusedCredentials = object : RemoteModelFetcher.Credentials {
+            override fun binding(providerId: String, authMode: String): ProviderCredentialBinding = error("unused")
+            override fun isCurrent(binding: ProviderCredentialBinding): Boolean = error("unused")
+            override fun accessToken(providerId: String, authMode: String, controller: AgentRunController, rejected: String?): String = error("unused")
+        }
+        try {
+            val base = "http://127.0.0.1:${server.address.port}"
+            val provider = AnthropicProviderSetting(
+                id = BuiltinProviders.DEEPSEEK_ID,
+                name = "DeepSeek",
+                baseUrl = "$base/anthropic",
+                sourceType = ProviderSourceTypes.DEEPSEEK,
+                apiKey = "test-key",
+                isBuiltIn = true,
+            )
+            val fetched = RemoteModelFetcher.fetchAnthropic(
+                provider = provider,
+                controller = AgentRunController(),
+                client = OkHttpClient(),
+                credentials = unusedCredentials,
+                fallbackBaseUrlResolver = { "$base/v1" },
+            )
+            assertEquals(listOf("deepseek-flash"), fetched.map { it.modelId })
+            assertEquals(
+                listOf("/anthropic/v1/models" to null, "/v1/models" to "Bearer test-key"),
+                requests,
+            )
+
+            requests.clear()
+            anthropicStatus = 401
+            val authFailure = assertThrows(AgentModelFailure::class.java) {
+                RemoteModelFetcher.fetchAnthropic(
+                    provider = provider,
+                    controller = AgentRunController(),
+                    client = OkHttpClient(),
+                    credentials = unusedCredentials,
+                    fallbackBaseUrlResolver = { "$base/v1" },
+                )
+            }
+            assertEquals("HTTP_401", authFailure.code)
+            assertEquals(listOf("/anthropic/v1/models" to null), requests)
+        } finally {
+            server.stop(0)
+        }
+    }
+
+    @Test
+    fun parsesRemoteMaxOutputTokensFromOpenAiAndAnthropicCatalogs() {
+        val openAi = RemoteModelFetcher.parseOpenAiModels(
+            """{"data":[{"id":"m-openai","max_output_tokens":32768}]}""",
+        ).single()
+        val anthropic = RemoteModelFetcher.parseAnthropicModels(
+            """{"data":[{"id":"m-anthropic","display_name":"M","max_input_tokens":200000,"max_tokens":64000}]}""",
+        ).single()
+
+        assertEquals(32_768, openAi.maxOutputTokens)
+        assertEquals(200_000, anthropic.contextWindow)
+        assertEquals(64_000, anthropic.maxOutputTokens)
     }
 
     private fun modelWithId(modelId: String): Model =

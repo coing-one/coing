@@ -1,9 +1,11 @@
 package one.coing.app.ui.state
 
 import android.content.Context
+import one.coing.app.agent.model.AgentMessage
 import one.coing.app.agent.model.ConversationTitleGenerator
 import one.coing.app.agent.model.provider.AgentModelClient
 import one.coing.app.agent.model.provider.AgentProviderClient
+import one.coing.app.agent.model.provider.AssistantStopReason
 import one.coing.app.agent.model.provider.ProviderEvent
 import one.coing.app.agent.model.provider.ProviderRequest
 import one.coing.app.agent.model.provider.ProviderResponse
@@ -435,11 +437,13 @@ class AgentAppStateConversationTitleTest {
                     ): ProviderResponse {
                         calls.incrementAndGet()
                         val title = nextTitle()
+                        val stop = if (title == null) "length" else "stop"
                         return ProviderResponse(
-                            JSONObject()
-                                .put("role", "assistant")
-                                .put("content", title.orEmpty())
-                                .put("finish_reason", if (title == null) "length" else "stop"),
+                            AgentMessage.assistant(
+                                content = title.orEmpty(),
+                                stopReason = AssistantStopReason.fromWireValue(stop),
+                                rawStopReason = stop,
+                            ),
                         )
                     }
                 }

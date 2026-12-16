@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 用量统计文案移植自 ByteJuno/Eta「Theta」（GPL-3.0），出处见 docs/THIRD_PARTY_NOTICES.md。 -->
+<!-- 用量统计文案移植自 ByteJuno/coing「Theta」（GPL-3.0），出处见 docs/THIRD_PARTY_NOTICES.md。 -->
 <resources>
     <string name="usage_stats_title">Usage</string>
     <string name="usage_stats_summary">Token usage by day and model, recorded on this device</string>

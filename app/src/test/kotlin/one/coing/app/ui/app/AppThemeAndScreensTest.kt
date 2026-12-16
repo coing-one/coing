@@ -36,8 +36,7 @@ import one.coing.app.agent.overlay.AgentOverlayStatus
 import one.coing.app.agent.overlay.ui.AgentResultCard
 import one.coing.app.data.model.AppearanceSettings
 import one.coing.app.data.model.AppearanceThemeMode
-import one.coing.app.ui.screens.settings.AppearanceSettingsScreen
-import one.coing.app.ui.screens.settings.SettingsScreen
+import one.coing.app.data.model.normalizeAppearanceDensityScale
 import one.coing.app.ui.model.AgentMemoryUiState
 import one.coing.app.ui.model.AgentSkillsUiState
 import one.coing.app.ui.model.AgentToolsUiState
@@ -48,9 +47,6 @@ import one.coing.app.ui.model.SkillItemUi
 import one.coing.app.ui.model.ToolGroupUi
 import one.coing.app.ui.model.ToolItemUi
 import one.coing.app.ui.navigation.NewProviderType
-import one.coing.app.ui.screens.providers.CommunityCatalogScreen
-import one.coing.app.ui.screens.providers.ModelProviderDetailScreen
-import one.coing.app.ui.screens.providers.ModelProviderListScreen
 import one.coing.app.ui.screens.backup.DataBackupScreen
 import one.coing.app.ui.screens.browser.AgentBrowserScreen
 import one.coing.app.ui.screens.characters.CharacterLibraryScreen
@@ -60,8 +56,13 @@ import one.coing.app.ui.screens.enhance.SystemEnhanceScreen
 import one.coing.app.ui.screens.mcp.McpServersScreen
 import one.coing.app.ui.screens.memory.AgentMemoryScreen
 import one.coing.app.ui.screens.permissions.PermissionHealthScreen
+import one.coing.app.ui.screens.providers.CommunityCatalogScreen
+import one.coing.app.ui.screens.providers.ModelProviderDetailScreen
+import one.coing.app.ui.screens.providers.ModelProviderListScreen
+import one.coing.app.ui.screens.settings.AppearanceSettingsScreen
 import one.coing.app.ui.screens.settings.AssistantOverlaySettingsScreen
 import one.coing.app.ui.screens.settings.ConversationTitleSettingsScreen
+import one.coing.app.ui.screens.settings.SettingsScreen
 import one.coing.app.ui.screens.skills.AgentSkillsScreen
 import one.coing.app.ui.screens.subagent.SubagentSettingsScreen
 import one.coing.app.ui.screens.terminal.LinuxEnvironmentScreen
@@ -137,6 +138,7 @@ class AppThemeAndScreensTest {
             view.setContent {
                 AgentAppTheme(
                     appearance = appearance,
+                    provideGlassHost = true,
                     onResolvedDarkModeChange = { resolvedDark = it },
                 ) {
                     var draftText by rememberSaveable { mutableStateOf("initial-draft") }
@@ -171,6 +173,17 @@ class AppThemeAndScreensTest {
             assertEquals("edited-draft-1", latestDraft)
             assertEquals(baseDensity, pageDensity, 0.001f)
             assertEquals(baseDensity, activity.resources.displayMetrics.density, 0.001f)
+
+            appearance = appearance.copy(densityScale = 0.9f)
+            settle()
+
+            assertEquals(1, mountCount)
+            assertEquals("edited-draft-1", latestDraft)
+            assertEquals(baseDensity * 0.9f, pageDensity, 0.001f)
+            assertEquals(baseDensity, activity.resources.displayMetrics.density, 0.001f)
+            assertEquals(0.8f, normalizeAppearanceDensityScale(0.5f), 0.001f)
+            assertEquals(1.1f, normalizeAppearanceDensityScale(1.5f), 0.001f)
+            assertEquals(1f, normalizeAppearanceDensityScale(Float.NaN), 0.001f)
         } finally {
             recomposer.cancel()
             scope.cancel()

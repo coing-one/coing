@@ -1,10 +1,5 @@
 package one.coing.app.agent.model
 
-import one.coing.app.agent.runtime.AgentRunController
-import org.json.JSONArray
-import org.json.JSONObject
-import org.junit.Assert.assertTrue
-import org.junit.Test
 import one.coing.app.agent.model.provider.AgentModelClient
 import one.coing.app.agent.model.provider.AgentProviderClient
 import one.coing.app.agent.model.provider.EndpointKind
@@ -12,6 +7,11 @@ import one.coing.app.agent.model.provider.ProviderCapabilities
 import one.coing.app.agent.model.provider.ProviderEvent
 import one.coing.app.agent.model.provider.ProviderRequest
 import one.coing.app.agent.model.provider.ProviderResponse
+import one.coing.app.agent.runtime.AgentRunController
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.Assert.assertTrue
+import org.junit.Test
 
 class SkillInstallModelToolGateTest {
     @Test
@@ -53,12 +53,7 @@ class SkillInstallModelToolGateTest {
         override val id: String = "capturing"
         override val capabilities = ProviderCapabilities(
             endpoint = EndpointKind.CHAT_COMPLETIONS,
-            streamingText = false,
-            streamingToolCalls = false,
-            imageInput = false,
             toolResultImages = false,
-            strictTools = false,
-            parallelToolCalls = false,
         )
         var toolNames: Set<String> = emptySet()
 
@@ -67,18 +62,8 @@ class SkillInstallModelToolGateTest {
             runController: AgentRunController,
             onEvent: (ProviderEvent) -> Unit,
         ): ProviderResponse {
-            toolNames = request.tools.toolNames()
-            return ProviderResponse(
-                JSONObject()
-                    .put("role", "assistant")
-                    .put("content", "完成")
-                    .put("finish_reason", "stop"),
-            )
+            toolNames = request.tools.mapTo(mutableSetOf()) { it.name }
+            return ProviderResponse(AgentMessage.assistant(content = "完成", rawStopReason = "stop"))
         }
-
-        private fun JSONArray.toolNames(): Set<String> =
-            (0 until length()).mapTo(mutableSetOf()) { index ->
-                getJSONObject(index).getJSONObject("function").getString("name")
-            }
     }
 }

@@ -1,5 +1,14 @@
 package one.coing.app.agent.model
 
+import one.coing.app.agent.model.provider.AgentModelClient
+import one.coing.app.agent.model.provider.AgentProviderClient
+import one.coing.app.agent.model.provider.AssistantBlockKind
+import one.coing.app.agent.model.provider.AssistantStopReason
+import one.coing.app.agent.model.provider.ProviderEvent
+import one.coing.app.agent.model.provider.ProviderRequest
+import one.coing.app.agent.model.provider.ProviderRequestPurpose
+import one.coing.app.agent.model.provider.ProviderResponse
+import one.coing.app.agent.model.provider.openai.OpenAiChatCompletionsProvider
 import one.coing.app.agent.runtime.AgentRunController
 import one.coing.app.data.model.ModelReasoningCapabilities
 import one.coing.app.data.model.ReasoningEffort
@@ -7,19 +16,10 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.runBlocking
-import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import one.coing.app.agent.model.provider.AgentModelClient
-import one.coing.app.agent.model.provider.AgentProviderClient
-import one.coing.app.agent.model.provider.AssistantBlockKind
-import one.coing.app.agent.model.provider.ProviderEvent
-import one.coing.app.agent.model.provider.ProviderRequest
-import one.coing.app.agent.model.provider.ProviderRequestPurpose
-import one.coing.app.agent.model.provider.ProviderResponse
-import one.coing.app.agent.model.provider.openai.OpenAiChatCompletionsProvider
 
 class ConversationTitleGeneratorTest {
     private val requests = mutableListOf<ProviderRequest>()
@@ -55,10 +55,11 @@ class ConversationTitleGeneratorTest {
     )
 
     private fun textReply(text: String, finish: String = "stop") = ProviderResponse(
-        JSONObject()
-            .put("role", "assistant")
-            .put("content", text)
-            .put("finish_reason", finish),
+        AgentMessage.assistant(
+            content = text,
+            stopReason = AssistantStopReason.fromWireValue(finish),
+            rawStopReason = finish,
+        ),
     )
 
     @Test
@@ -83,12 +84,12 @@ class ConversationTitleGeneratorTest {
         assertEquals("崩溃日志原因分析", title)
         val request = requests.single()
         assertEquals(ProviderRequestPurpose.TITLE_GENERATION, request.purpose)
-        assertEquals(0, request.effectiveTools.length())
+        assertEquals(0, request.effectiveTools.size)
         assertEquals(
             ConversationTitleGenerator.SYSTEM_PROMPT,
-            request.messages.getJSONObject(0).getString("content"),
+            (request.messages[0] as AgentMessage.System).content,
         )
-        val userPayload = request.messages.getJSONObject(1).getString("content")
+        val userPayload = (request.messages[1] as AgentMessage.User).plainText()
         assertTrue(userPayload.contains("帮我分析这个崩溃日志的原因"))
         assertTrue(!userPayload.contains("/sdcard/Download/crash.txt"))
     }
@@ -123,7 +124,7 @@ class ConversationTitleGeneratorTest {
         val title = generator { _, _ -> textReply("植物品种识别") }
             .generate(userPrompt = "", assistantReply = "这张照片里的植物是龟背竹。")
         assertEquals("植物品种识别", title)
-        val userPayload = requests.single().messages.getJSONObject(1).getString("content")
+        val userPayload = (requests.single().messages[1] as AgentMessage.User).plainText()
         assertTrue(userPayload.contains("[Sent image attachment]"))
         assertTrue(userPayload.contains("龟背竹"))
     }

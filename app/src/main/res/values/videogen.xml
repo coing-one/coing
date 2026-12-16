@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 视频生成（generate_video）文案移植/改编自 BLACK-BIRTHDAY/Eta（GPL-3.0），出处见 docs/THIRD_PARTY_NOTICES.md。 -->
+<!-- 视频生成（generate_video）文案移植/改编自 BLACK-BIRTHDAY/coing（GPL-3.0），出处见 docs/THIRD_PARTY_NOTICES.md。 -->
 <resources>
     <string name="tool_generate_video">AI Video</string>
     <string name="tool_generate_video_description">Generate, edit or extend AI videos from a text prompt with the configured Gemini video model; results appear as standalone video messages.</string>

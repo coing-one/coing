@@ -1,6 +1,7 @@
 package one.coing.app.agent.scheduler
 
 import one.coing.app.agent.model.provider.AgentModelClient
+import one.coing.app.data.model.ReasoningEffort
 import one.coing.app.data.model.ScheduledTask
 import one.coing.app.data.model.ScheduledTaskCapabilities
 import one.coing.app.data.model.ScheduledTaskMisfirePolicy
@@ -143,7 +144,7 @@ class ScheduledTaskScheduleCalculatorTest {
         val resolved = ScheduledTaskRunner.applyTaskPolicyToModelConfig(
             base = base,
             task = task,
-            globalThinkingEnabled = true,
+            defaultReasoningEffort = ReasoningEffort.DEFAULT,
             globalBrowserTools = true,
             globalTerminalTools = true,
             globalDeviceDirectTools = true,

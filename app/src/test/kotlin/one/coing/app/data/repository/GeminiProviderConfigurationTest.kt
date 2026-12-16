@@ -1,11 +1,12 @@
 package one.coing.app.data.repository
 
-import one.coing.app.agent.model.provider.gemini.GeminiInteractionsProvider
 import one.coing.app.agent.model.provider.ProviderClientFactory
+import one.coing.app.agent.model.provider.gemini.GeminiInteractionsProvider
 import one.coing.app.agent.model.provider.gemini.VertexGenerateContentProvider
 import one.coing.app.agent.runtime.ipc.AgentRuntimeWire
 import one.coing.app.data.datastore.SettingsDataStore
 import one.coing.app.data.db.EtaDatabase
+import one.coing.app.data.model.ApiProtocol
 import one.coing.app.data.model.CustomBody
 import one.coing.app.data.model.CustomHeader
 import one.coing.app.data.model.CustomProviderSetting
@@ -13,16 +14,17 @@ import one.coing.app.data.model.GeminiEndpointMode
 import one.coing.app.data.model.GeminiProviderSetting
 import one.coing.app.data.model.Model
 import one.coing.app.data.model.ModelReasoningCapabilities
-import one.coing.app.data.model.withModels
 import one.coing.app.data.model.ProviderSetting
 import one.coing.app.data.model.ProviderSourceTypes
 import one.coing.app.data.model.ProviderTypes
 import one.coing.app.data.model.ReasoningEffort
+import one.coing.app.data.model.withModels
 import one.coing.app.data.provider.BuiltinProviders
 import one.coing.app.ui.screens.providers.ProviderConfigDraft
 import one.coing.app.ui.screens.providers.providerAccountAuthMode
 import one.coing.app.ui.screens.providers.toProvider
 import one.coing.app.ui.screens.providers.withGeminiEndpointMode
+import one.coing.app.ui.screens.providers.withProtocol
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import kotlinx.coroutines.runBlocking
@@ -146,14 +148,14 @@ class GeminiProviderConfigurationTest {
         ProviderRepository.ensureBuiltInsMerged()
         val providers = ProviderRepository.allProviders()
         assertEquals(source, providers.first())
-        assertTrue(providers.last() is GeminiProviderSetting)
-        assertEquals(BuiltinProviders.GEMINI_ID, providers.last().id)
+        val gemini = providers.first { it.id == BuiltinProviders.GEMINI_ID }
+        assertTrue(gemini is GeminiProviderSetting)
         assertEquals(source.id, SettingsDataStore.settings().selectedProviderId)
         assertEquals(source.models.single().id, SettingsDataStore.settings().selectedModelId)
-        assertEquals(6, providers.last().models.size)
-        assertTrue(providers.last().models.any { it.modelId == "gemini-4-neon" })
-        assertTrue(providers.last().models.any { it.modelId == "gemini-4-hydrogen" })
-        assertTrue(providers.last().models.any { it.modelId == "gemini-4-carbon" })
+        assertEquals(6, gemini.models.size)
+        assertTrue(gemini.models.any { it.modelId == "gemini-4-neon" })
+        assertTrue(gemini.models.any { it.modelId == "gemini-4-hydrogen" })
+        assertTrue(gemini.models.any { it.modelId == "gemini-4-carbon" })
     }
 
     @Test
@@ -166,15 +168,15 @@ class GeminiProviderConfigurationTest {
         val updated = draft.toProvider(source)
         assertTrue(updated is GeminiProviderSetting)
         assertEquals(draft, ProviderConfigDraft.from(updated))
-        assertEquals(GeminiEndpointMode.AI_STUDIO, draft.endpointMode)
+        assertEquals(ApiProtocol.GEMINI_INTERACTIONS, draft.protocol)
         assertNull(providerAccountAuthMode(updated))
 
-        val switchedVertex = ProviderConfigDraft.from(source).withGeminiEndpointMode(GeminiEndpointMode.VERTEX_AI)
-        assertEquals(GeminiEndpointMode.VERTEX_AI, switchedVertex.endpointMode)
+        val switchedVertex = ProviderConfigDraft.from(source).withProtocol(ApiProtocol.GEMINI_VERTEX_AI)
+        assertEquals(ApiProtocol.GEMINI_VERTEX_AI, switchedVertex.protocol)
         assertEquals(GeminiProviderSetting.DEFAULT_VERTEX_BASE_URL, switchedVertex.baseUrl)
         assertEquals(GeminiProviderSetting.DEFAULT_VERTEX_LOCATION, switchedVertex.vertexLocation)
 
-        val customProxySwitched = draft.withGeminiEndpointMode(GeminiEndpointMode.VERTEX_AI)
+        val customProxySwitched = draft.withProtocol(ApiProtocol.GEMINI_VERTEX_AI)
         assertEquals("https://proxy.example/v1beta", customProxySwitched.baseUrl)
     }
 

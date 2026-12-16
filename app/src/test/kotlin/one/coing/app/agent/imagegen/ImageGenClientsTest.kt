@@ -1,6 +1,8 @@
 package one.coing.app.agent.imagegen
 
 import one.coing.app.agent.model.AgentConversationCodec
+import one.coing.app.agent.model.AgentMessage
+import one.coing.app.agent.model.provider.AgentModelClient
 import one.coing.app.data.model.CustomHeader
 import one.coing.app.data.model.GeminiEndpointMode
 import one.coing.app.data.model.ImageGenAspectRatio
@@ -445,36 +447,25 @@ class ImageGenClientsTest {
 
     @Test
     fun transcriptSanitizesInlineDataAndLocalPathInGenerateImageArgs() {
-        val messages = JSONArray().put(
-            JSONObject()
-                .put("role", "assistant")
-                .put("content", "")
-                .put(
-                    "tool_calls",
-                    JSONArray().put(
-                        JSONObject()
-                            .put("id", "call_1")
-                            .put("type", "function")
+        val messages = listOf(
+            AgentMessage.assistant(
+                toolCalls = listOf(
+                    AgentModelClient.ToolCall(
+                        id = "call_1",
+                        name = "generate_image",
+                        argumentsJson = JSONObject()
+                            .put("prompt", "edit")
                             .put(
-                                "function",
-                                JSONObject()
-                                    .put("name", "generate_image")
-                                    .put(
-                                        "arguments",
-                                        JSONObject()
-                                            .put("prompt", "edit")
-                                            .put(
-                                                "reference_images",
-                                                JSONArray()
-                                                    .put("data:image/png;base64,iVBORw0KGgo=")
-                                                    .put("/data/user/0/one.coing.app/files/secret.png")
-                                                    .put("latest_generated_image"),
-                                            )
-                                            .toString(),
-                                    ),
-                            ),
+                                "reference_images",
+                                JSONArray()
+                                    .put("data:image/png;base64,iVBORw0KGgo=")
+                                    .put("/data/user/0/one.coing.app/files/secret.png")
+                                    .put("latest_generated_image"),
+                            )
+                            .toString(),
                     ),
                 ),
+            ),
         )
         val transcript = AgentConversationCodec.transcript(messages, startIndex = 0)
         assertEquals(1, transcript.size)
