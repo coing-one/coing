@@ -310,7 +310,6 @@ private fun AgentTopBar(
                 palette = wechatPalette,
                 isCurrentRoute = isCurrentRoute,
                 onOpenConversationPane = onOpenConversationPane,
-                onNewConversation = onNewConversation,
                 onOpenTerminal = onOpenTerminal,
                 onOpenBrowser = onOpenBrowser,
                 onEditCurrentProject = onEditCurrentProject,
@@ -366,7 +365,6 @@ private fun WeChatTopBar(
     palette: WeChatPalette,
     isCurrentRoute: Boolean,
     onOpenConversationPane: () -> Unit,
-    onNewConversation: () -> Unit,
     onOpenTerminal: () -> Unit,
     onOpenBrowser: () -> Unit,
     onEditCurrentProject: (() -> Unit)? = null,
@@ -416,7 +414,6 @@ private fun WeChatTopBar(
             TopBarOverflowMenu(
                 backdrop = null,
                 isCurrentRoute = isCurrentRoute,
-                onNewConversation = onNewConversation,
                 onOpenTerminal = onOpenTerminal,
                 onOpenBrowser = onOpenBrowser,
                 wechatPalette = palette,
@@ -707,6 +704,7 @@ private fun titleForRoute(route: AppRoute?): String = when (route) {
         if (route.taskId.isNullOrBlank()) R.string.route_scheduled_task_new else R.string.route_scheduled_task_edit,
     )
     is AppRoute.Subagents -> stringResource(R.string.ui_misc_route_subagents)
+    is AppRoute.RemoteAgents -> stringResource(R.string.route_remote_agents)
     is AppRoute.ConversationTitleSettings -> stringResource(R.string.conversation_title_settings_title)
     is AppRoute.AssistantOverlaySettings -> stringResource(R.string.assistant_overlay_settings_title)
     is AppRoute.Characters -> stringResource(R.string.conversation_dock_characters)
