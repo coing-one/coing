@@ -112,7 +112,7 @@ internal class AgentModelFailure(
                 null
             }
             authenticationFailure(error)?.let { return it }
-            if (isContextOverflow(error, status)) return AgentModelFailure(
+            if (isContextOverflow(error)) return AgentModelFailure(
                 "CONTEXT_OVERFLOW",
                 false,
                 AppStrings.get(R.string.model_err_context_overflow, "模型上下文超过容量限制。"),
@@ -235,8 +235,9 @@ internal class AgentModelFailure(
             else -> null
         }
 
-        private fun isContextOverflow(error: JSONObject?, status: Int? = null): Boolean {
-            if (status == 413) return true
+        private fun isContextOverflow(error: JSONObject?): Boolean {
+            // HTTP 413 只按响应体内容判断：网关 HTML 页或空响应体保留 HTTP_413 与
+            // 响应体摘要语义（网关页标题/未返回正文），不能一律吞成 CONTEXT_OVERFLOW。
             if (error == null) return false
             val code = error.optString("code").trim().lowercase()
             val type = error.optString("type").trim().lowercase()

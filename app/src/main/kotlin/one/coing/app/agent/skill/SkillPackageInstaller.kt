@@ -160,6 +160,7 @@ class SkillPackageInstaller internal constructor(
         isCancelled: () -> Boolean = { false },
     ): SkillInstallResult {
         val scanRoot = directory.canonicalFile
+        var operation: ArchiveOperation? = null
         return try {
             val candidates = discoverCandidates(scanRoot, scanRoot, isCancelled)
             when {
@@ -211,16 +212,182 @@ class SkillPackageInstaller internal constructor(
                     SkillInstallErrorCode.IO_ERROR,
                     AppStrings.get(R.string.skill_i18n_create_install_dir_failed, "无法创建安装工作目录"),
                 )
+            val currentOperation = ArchiveOperation(directory = operationDir)
+            operation = currentOperation
+            // 先把源目录复制进私有暂存区，提交阶段只移动暂存副本，用户原目录保持原样。
+            val stagedCandidate = candidate.copy(
+                directory = stageLocalDirectoryCandidate(candidate, operationDir, isCancelled),
+            )
             installCandidates(
-                operation = ArchiveOperation(directory = operationDir),
-                candidates = candidates,
+                operation = currentOperation,
+                candidates = listOf(stagedCandidate),
                 replaceUserSkills = replaceUserSkill,
                 isCancelled = isCancelled,
                 conflictArchiveSha256 = null,
             )
         } catch (e: SkillInstallException) {
             SkillInstallResult.Failure(e.error)
+        } catch (_: SkillRecoveryRequiredException) {
+            SkillInstallResult.Failure(
+                error = SkillInstallError(
+                    SkillInstallErrorCode.COMMIT_FAILED,
+                    AppStrings.get(
+                        R.string.skill_i18n_pending_recovery_detected,
+                        "检测到未完成的 Skill 恢复，已停止安装",
+                    ),
+                ),
+                recoveryRequired = true,
+            )
+        } catch (_: IOException) {
+            SkillInstallResult.Failure(
+                SkillInstallError(
+                    SkillInstallErrorCode.IO_ERROR,
+                    AppStrings.get(
+                        R.string.skill_i18n_zip_read_or_stage_failed,
+                        "读取或暂存 ZIP 失败",
+                    ),
+                ),
+            )
+        } catch (_: SecurityException) {
+            SkillInstallResult.Failure(
+                SkillInstallError(
+                    SkillInstallErrorCode.IO_ERROR,
+                    AppStrings.get(
+                        R.string.skill_i18n_zip_permission_denied,
+                        "没有读取该 ZIP 的权限",
+                    ),
+                ),
+            )
+        } finally {
+            operation?.let {
+                if (!it.preserveForRecovery) {
+                    deleteSkillPathWithoutFollowingLinks(workRoot, it.directory)
+                }
+            }
         }
+    }
+
+    /**
+     * 本地目录安装/替换必须先把源目录复制进私有暂存区：直接把 candidate.directory 移进
+     * Skills 根会删掉用户的源目录，替换失败时也无法回滚到用户原目录。
+     */
+    private fun stageLocalDirectoryCandidate(
+        candidate: PreparedCandidate,
+        operationDirectory: File,
+        isCancelled: () -> Boolean,
+    ): File {
+        val stagedRoot = File(operationDirectory, "local-source")
+        if (!stagedRoot.mkdir() && !stagedRoot.isDirectory) {
+            fail(
+                SkillInstallErrorCode.IO_ERROR,
+                AppStrings.get(R.string.skill_i18n_create_zip_staging_dir_failed, "无法创建 ZIP 暂存目录"),
+            )
+        }
+        var entryCount = 0
+        var totalBytes = 0L
+        fun copyTree(source: File, target: File, depth: Int) {
+            checkCancelled(isCancelled)
+            if (Files.isSymbolicLink(source.toPath())) {
+                fail(
+                    SkillInstallErrorCode.UNSAFE_ENTRY_PATH,
+                    AppStrings.get(R.string.skill_i18n_unsafe_relative_path, "路径不是安全的相对路径"),
+                )
+            }
+            if (depth > limits.maxPathDepth) {
+                fail(
+                    SkillInstallErrorCode.ENTRY_PATH_TOO_DEEP,
+                    AppStrings.get(
+                        R.string.skill_i18n_zip_entry_path_too_deep,
+                        "ZIP 条目路径层级超过 %1\$d 层",
+                        limits.maxPathDepth,
+                    ),
+                )
+            }
+            when {
+                source.isDirectory -> {
+                    if (!target.mkdirs() && !target.isDirectory) {
+                        fail(
+                            SkillInstallErrorCode.IO_ERROR,
+                            AppStrings.get(R.string.skill_i18n_create_zip_dir_failed, "无法创建 ZIP 目录"),
+                        )
+                    }
+                    val children = source.listFiles()
+                        ?: fail(
+                            SkillInstallErrorCode.IO_ERROR,
+                            AppStrings.get(
+                                R.string.skill_i18n_create_zip_staging_dir_failed,
+                                "无法创建 ZIP 暂存目录",
+                            ),
+                        )
+                    children.forEach { child ->
+                        entryCount += 1
+                        if (entryCount > limits.maxEntries) {
+                            fail(
+                                SkillInstallErrorCode.TOO_MANY_ENTRIES,
+                                AppStrings.get(
+                                    R.string.skill_i18n_zip_too_many_entries,
+                                    "ZIP 条目数超过 %1\$d 个",
+                                    limits.maxEntries,
+                                ),
+                            )
+                        }
+                        copyTree(child, File(target, child.name), depth + 1)
+                    }
+                }
+                source.isFile -> {
+                    val size = source.length()
+                    if (size > limits.maxSingleFileBytes) {
+                        fail(
+                            SkillInstallErrorCode.ENTRY_TOO_LARGE,
+                            AppStrings.get(
+                                R.string.skill_i18n_zip_single_file_too_large,
+                                "ZIP 单个文件超过 %1\$d 字节限制",
+                                limits.maxSingleFileBytes,
+                            ),
+                        )
+                    }
+                    totalBytes += size
+                    if (totalBytes > limits.maxExtractedBytes) {
+                        fail(
+                            SkillInstallErrorCode.EXTRACTED_CONTENT_TOO_LARGE,
+                            AppStrings.get(
+                                R.string.skill_i18n_zip_extracted_too_large,
+                                "ZIP 解压内容超过 %1\$d 字节限制",
+                                limits.maxExtractedBytes,
+                            ),
+                        )
+                    }
+                    target.parentFile?.let { parent ->
+                        if (!parent.mkdirs() && !parent.isDirectory) {
+                            fail(
+                                SkillInstallErrorCode.IO_ERROR,
+                                AppStrings.get(
+                                    R.string.skill_i18n_create_zip_parent_dir_failed,
+                                    "无法创建 ZIP 文件目录",
+                                ),
+                            )
+                        }
+                    }
+                    source.inputStream().use { input ->
+                        target.outputStream().buffered().use { output ->
+                            val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+                            while (true) {
+                                checkCancelled(isCancelled)
+                                val count = input.read(buffer)
+                                if (count < 0) break
+                                output.write(buffer, 0, count)
+                            }
+                        }
+                    }
+                }
+                else -> fail(
+                    SkillInstallErrorCode.UNSAFE_ENTRY_PATH,
+                    AppStrings.get(R.string.skill_i18n_unsafe_relative_path, "路径不是安全的相对路径"),
+                )
+            }
+        }
+        copyTree(candidate.directory.canonicalFile, stagedRoot, 0)
+        return stagedRoot
     }
 
     /** 检查仓库 ZIP。单一顶层目录按 GitHub codeload 的 envelope 处理。 */

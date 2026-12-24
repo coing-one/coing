@@ -93,7 +93,8 @@ class GeminiModelCapabilitiesTest {
             val capabilities = requireNotNull(model.reasoningCapabilities)
             assertTrue(capabilities.mandatory)
             assertFalse(ReasoningEffort.OFF in capabilities.selectableEfforts)
-            assertEquals(ReasoningEffort.MINIMAL, capabilities.normalize(ReasoningEffort.OFF))
+            // 不可关闭时 OFF 回落到该模型支持的最低档（helium 为 MINIMAL，其余预设为 LOW）。
+            assertEquals(capabilities.supportedEfforts.first(), capabilities.normalize(ReasoningEffort.OFF))
         }
         val byId = presets.associateBy { it.modelId }
         val heliumCapabilities = byId.getValue("gemini-helium").reasoningCapabilities!!

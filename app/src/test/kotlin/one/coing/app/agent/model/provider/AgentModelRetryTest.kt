@@ -116,7 +116,8 @@ class AgentModelRetryTest {
             ).retryable,
         )
         assertFalse(AgentModelFailure.stream(JSONObject().put("type", "authentication_error"), "认证失败").retryable)
-        assertEquals("CONTEXT_OVERFLOW", AgentModelFailure.http(413, "").code)
+        // 413 仅在响应体明确给出超限原因时才算 CONTEXT_OVERFLOW；空体保持 HTTP_413 语义。
+        assertEquals("HTTP_413", AgentModelFailure.http(413, "").code)
         assertEquals(
             "CONTEXT_OVERFLOW",
             AgentModelFailure.http(400, """{"error":{"message":"decoded body exceeds 50331648 bytes"}}""").code,

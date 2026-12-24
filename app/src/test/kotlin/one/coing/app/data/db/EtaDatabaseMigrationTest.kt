@@ -28,6 +28,7 @@ class EtaDatabaseMigrationTest {
         db.execSQL("DROP INDEX index_conversations_project_id")
         db.execSQL("ALTER TABLE conversations DROP COLUMN project_id")
         db.execSQL("ALTER TABLE conversation_messages DROP COLUMN sources_json")
+        db.execSQL("ALTER TABLE conversation_messages DROP COLUMN created_at")
         listOf("api_protocol_override", "base_url_override", "max_output_tokens", "reasoning_field", "max_output_tokens_override").forEach {
             db.execSQL("ALTER TABLE provider_models DROP COLUMN $it")
         }
@@ -36,7 +37,7 @@ class EtaDatabaseMigrationTest {
     private val migrationsFrom30 = arrayOf(
         EtaDatabase.MIGRATION_30_31, EtaDatabase.MIGRATION_31_32, EtaDatabase.MIGRATION_32_33,
         EtaDatabase.MIGRATION_33_34, EtaDatabase.MIGRATION_34_35, EtaDatabase.MIGRATION_35_36,
-        EtaDatabase.MIGRATION_36_37,
+        EtaDatabase.MIGRATION_36_37, EtaDatabase.MIGRATION_37_38,
     )
 
     @Test
@@ -60,7 +61,7 @@ class EtaDatabaseMigrationTest {
             .build()
         try {
             val db = database.openHelper.readableDatabase
-            assertEquals(37, db.version)
+            assertEquals(38, db.version)
             assertEquals("answer", runBlocking(Dispatchers.IO) { database.runtimeRunDao().runtimeResults().single().content })
             db.query("SELECT flags FROM breeno_delivery_state WHERE run_id = 'pending'").use {
                 check(it.moveToFirst())
@@ -127,7 +128,7 @@ class EtaDatabaseMigrationTest {
     }
 
     @Test
-    fun migration25To37KeepsPendingResults() {
+    fun migration25To38KeepsPendingResults() {
         val context = RuntimeEnvironment.getApplication()
         val name = "delivery-migration-${UUID.randomUUID()}.db"
         val previous = Room.databaseBuilder(context, EtaDatabase::class.java, name).build()

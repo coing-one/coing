@@ -87,7 +87,9 @@ internal object ReasoningCapabilityResolver {
         val family = familyCapabilities(sourceType, model.modelId)
         if (family != null) return restrictByProvider(family, sourceType, model.modelId)
         if (model.effectiveReasoning == true) {
-            return restrictByProvider(allReasoningCapabilities(), sourceType, model.modelId)
+            // 未验证模型（无声明、未命中官方目录与 provider 族）降级到安全默认：
+            // 只保留「自动（不指定档位）」，不凭空提供未验证的档位表。
+            return mandatoryDefault()
         }
         return if (inferExactCatalogModel) catalogCapabilities(sourceType, model.modelId) else null
     }
