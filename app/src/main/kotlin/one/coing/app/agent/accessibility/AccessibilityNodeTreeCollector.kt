@@ -9,6 +9,7 @@ internal data class NodeTraversalState(
     val maxVisitedNodes: Int,
     val activePath: MutableSet<AccessibilityNodeInfo> = hashSetOf(),
     var visitedNodes: Int = 0,
+    var deepestLevel: Int = 0,
     var truncated: Boolean = false,
 )
 
@@ -17,7 +18,8 @@ internal data class NodeTraversalState(
  */
 internal object AccessibilityNodeTreeCollector {
 
-    private const val MAX_UI_TREE_DEPTH = 24
+    // 部分应用把可交互控件放在多层布局容器内，仍由节点数和查询超时限制遍历开销。
+    private const val MAX_UI_TREE_DEPTH = 64
     private const val MAX_FOCUS_SEARCH_NODES = 512
 
     fun findNode(
@@ -68,6 +70,7 @@ internal object AccessibilityNodeTreeCollector {
             return
         }
         traversal.visitedNodes++
+        traversal.deepestLevel = maxOf(traversal.deepestLevel, depth)
         try {
             // 不可见父节点的后代不会成为可操作目标，尽早裁掉这类大分支。
             val visible = node.isVisibleToUser

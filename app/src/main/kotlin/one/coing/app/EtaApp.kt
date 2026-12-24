@@ -8,6 +8,7 @@ import io.github.libxposed.service.XposedService
 import io.github.libxposed.service.XposedServiceHelper
 import one.coing.app.agent.browser.BrowserSessionRegistry
 import one.coing.app.agent.mcp.server.McpServerHostSettingsRepository
+import one.coing.app.agent.remote.RemoteHttpClient
 import one.coing.app.agent.runtime.AgentUsageLedger
 import one.coing.app.config.Prefs
 import one.coing.app.core.AppStrings
@@ -31,9 +32,11 @@ class EtaApp : Application(), XposedServiceHelper.OnServiceListener {
 
     override fun onCreate() {
         super.onCreate()
+        appContext = applicationContext
         AppStrings.init(this)
         Prefs.initLocal(this)
         AgentUsageLedger.init(this)
+        RemoteHttpClient.initialize(this)
         if (!AppProcessPolicy.shouldInitializeFullRuntime(Application.getProcessName(), packageName)) {
             return
         }
@@ -65,6 +68,10 @@ class EtaApp : Application(), XposedServiceHelper.OnServiceListener {
     }
 
     companion object {
+        @Volatile
+        var appContext: android.content.Context? = null
+            private set
+
         @Volatile
         var serviceInstance: XposedService? = null
             private set

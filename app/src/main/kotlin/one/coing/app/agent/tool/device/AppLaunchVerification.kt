@@ -35,8 +35,9 @@ internal object AppLaunchVerification {
         checkCancellation: () -> Unit,
         elapsedRealtime: () -> Long = SystemClock::elapsedRealtime,
         sleep: (Long) -> Unit = Thread::sleep,
+        timeoutMillis: Long = TIMEOUT_MILLIS,
     ): Result {
-        val deadline = elapsedRealtime() + TIMEOUT_MILLIS
+        val deadline = elapsedRealtime() + timeoutMillis
         var last = Result(false, NodeSnapshotStatus.NO_WINDOW, null)
         while (true) {
             checkCancellation()

@@ -292,7 +292,9 @@ internal fun AgentChatInputBar(
                 modelGroups = modelGroups,
                 showModels = effectiveShowCommandModels,
                 onCommandSelected = { command ->
-                    if (command.kind == AgentCommand.Kind.BuiltIn) {
+                    if (command.kind == AgentCommand.Kind.BuiltIn &&
+                        command.name == AgentCommands.MODEL_COMMAND_NAME
+                    ) {
                         showCommandModels = true
                     } else {
                         showCommandModels = false

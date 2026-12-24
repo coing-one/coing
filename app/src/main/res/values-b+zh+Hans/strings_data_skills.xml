@@ -70,7 +70,6 @@
   <string name="skill_i18n_github_invalid_repository">GitHub repository 无效</string>
   <string name="skill_i18n_github_tree_too_large">仓库目录过大，GitHub 未返回完整结果；请提供明确的 Skill 路径</string>
   <string name="skill_i18n_github_too_many_candidates">候选 Skill 超过 %1$d 个，请缩小仓库路径</string>
-  <string name="skill_i18n_github_commit_mismatch">GitHub 返回的 commit 与已检查版本不一致</string>
   <string name="skill_i18n_github_missing_default_branch">GitHub 未返回默认分支</string>
   <string name="skill_i18n_github_invalid_commit_sha">GitHub 未返回有效 commit/tree SHA</string>
   <string name="skill_i18n_github_invalid_json">GitHub 返回了无效 JSON</string>
@@ -141,7 +140,7 @@
   <string name="repo_err_provider_catalog_size_limit">服务商模型目录超过大小限制</string>
   <string name="repo_err_gemini_catalog_duplicate_page_token">Gemini 模型目录返回重复分页令牌</string>
   <string name="repo_err_api_key_required">请先填写 API Key</string>
-  <string name="repo_err_vertex_model_required">请先保存连接并为当前地域添加或启用一个 Gemini 4 模型。</string>
+  <string name="repo_err_vertex_model_required">请先保存连接并为当前地域添加或启用一个 Vertex AI 模型。</string>
   <string name="repo_err_vertex_invalid_token_count">Vertex AI 返回了无效的 token 计数响应。</string>
   <string name="repo_err_codex_catalog_invalid_entry">Codex 模型目录包含无效模型项</string>
   <string name="repo_err_codex_catalog_invalid_visibility">Codex 模型目录缺少有效的可见性信息</string>
@@ -188,4 +187,7 @@
   <string name="update_err_github_release_http">GitHub Release 请求失败（HTTP %1$d）</string>
   <string name="update_err_github_release_invalid_json">GitHub Release 响应不是有效 JSON</string>
   <string name="update_err_github_release_missing_fields">GitHub Release 响应缺少 tag_name/html_url</string>
+  <string name="skill_i18n_local_dir_missing_skill_md">目录中没有找到 SKILL.md</string>
+  <string name="skill_i18n_local_dir_multiple_skills">本地目录必须只包含一个 Skill，当前发现 %1$d 个</string>
+  <string name="skill_i18n_create_install_dir_failed">无法创建安装工作目录</string>
 </resources>

@@ -94,6 +94,7 @@ import one.coing.app.agent.browser.AgentBrowserSession
 import one.coing.app.agent.browser.BrowserSessionSnapshot
 import one.coing.app.agent.imagegen.ImageGenToolCatalog
 import one.coing.app.agent.videogen.VideoGenToolCatalog
+import one.coing.app.data.db.EtaDatabase
 import one.coing.app.data.model.ReasoningEffort
 import one.coing.app.data.repository.ConversationBranchBoundary
 import one.coing.app.ui.components.SpeechAutoReadAloud
@@ -187,6 +188,7 @@ import androidx.compose.runtime.setValue
 @OptIn(ExperimentalLayoutApi::class)
 internal fun AgentChatBody(
     messages: List<AgentChatMessageUi>,
+    conversationId: String = "",
     modelPickerState: AgentModelPickerUiState,
     isCompacting: Boolean,
     isBranching: Boolean,
@@ -221,6 +223,7 @@ internal fun AgentChatBody(
     onEditMessage: (String) -> Unit,
     onCancelMessageEdit: () -> Unit,
     onDeleteMessage: (String) -> Unit,
+    onDeleteTurn: (String) -> Unit = {},
     onRegenerateMessage: (String) -> Unit,
     onBranchMessage: (String) -> Unit,
     onSelectReplyCandidate: (String, Int) -> Unit,
@@ -248,6 +251,25 @@ internal fun AgentChatBody(
             targetMessageId = messageEdit?.takeUnless { it.preserveFollowingMessages }?.targetMessageId,
         ).filterNot { message ->
             message is AgentMessageUi && message.content.isBlank()
+        }
+    }
+    // 轮次导航读全库用户消息：消息本身是分页加载的，按已加载消息切轮次会少算前面的轮。
+    val appContext = LocalContext.current.applicationContext
+    var allTurns by remember(conversationId) { mutableStateOf<List<ChatTurnEntry>>(emptyList()) }
+    LaunchedEffect(conversationId, isStreaming) {
+        if (conversationId.isBlank()) return@LaunchedEffect
+        val digests = withContext(Dispatchers.IO) {
+            runCatching {
+                EtaDatabase.get(appContext).conversationDao().userMessageDigests(conversationId)
+            }.getOrDefault(emptyList())
+        }
+        allTurns = digests.mapIndexed { index, digest ->
+            ChatTurnEntry(
+                index = index + 1,
+                firstMessageId = digest.id,
+                preview = digest.content.trim(),
+                timestampMillis = digest.createdAt,
+            )
         }
     }
     val initialScrollIndex = remember {
@@ -717,6 +739,8 @@ private fun AgentChatScaffold(
                     onOpenBrowser = onOpenBrowser,
                     onEditMessage = onEditMessage,
                     onDeleteMessage = onDeleteMessage,
+                    onDeleteTurn = onDeleteTurn,
+                    allTurns = allTurns,
                     onRegenerateMessage = onRegenerateMessage,
                     onBranchMessage = onBranchMessage,
                     onSelectReplyCandidate = onSelectReplyCandidate,
@@ -785,6 +809,8 @@ internal fun AgentConversationMessages(
     onOpenBrowser: () -> Unit = {},
     onEditMessage: (String) -> Unit = {},
     onDeleteMessage: (String) -> Unit = {},
+    onDeleteTurn: (String) -> Unit = {},
+    allTurns: List<ChatTurnEntry> = emptyList(),
     onRegenerateMessage: (String) -> Unit = {},
     onBranchMessage: (String) -> Unit = {},
     onSelectReplyCandidate: (String, Int) -> Unit = { _, _ -> },
@@ -1370,6 +1396,53 @@ internal fun AgentConversationMessages(
                     )
                 }
             }
+
+            if (wechat == null && !assistantOverlay) {
+                val latestEntries = rememberUpdatedState(timelineEntries)
+                val latestHasEarlier = rememberUpdatedState(hasEarlierMessages)
+                ChatTurnNavigator(
+                    messages = visibleMessages,
+                    allTurns = allTurns,
+                    onDeleteTurn = { messageId ->
+                        fun present(): Boolean = latestEntries.value.any { entry ->
+                            when (entry) {
+                                is AgentTimelineEntry.Message -> entry.message.id == messageId
+                                is AgentTimelineEntry.WorkProcess -> entry.messages.any { it.id == messageId }
+                            }
+                        }
+                        coroutineScope.launch {
+                            var guard = 0
+                            while (!present() && latestHasEarlier.value && guard++ < 80) {
+                                onLoadEarlierMessages()
+                                delay(250)
+                            }
+                            if (present()) onDeleteTurn(messageId)
+                        }
+                    },
+                    onJumpToMessage = { messageId ->
+                        fun indexOfTarget(): Int = latestEntries.value.indexOfFirst { entry ->
+                            when (entry) {
+                                is AgentTimelineEntry.Message -> entry.message.id == messageId
+                                is AgentTimelineEntry.WorkProcess -> entry.messages.any { it.id == messageId }
+                            }
+                        }
+                        coroutineScope.launch {
+                            var guard = 0
+                            while (indexOfTarget() < 0 && latestHasEarlier.value && guard++ < 80) {
+                                onLoadEarlierMessages()
+                                delay(250)
+                            }
+                            val index = indexOfTarget()
+                            if (index >= 0) {
+                                scrollState.animateScrollToItem(index + if (latestHasEarlier.value) 1 else 0)
+                            }
+                        }
+                    },
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(bottom = (bottomInset - 6.dp).coerceAtLeast(0.dp)),
+                )
+            }
         }
     }
 }
@@ -1463,6 +1536,9 @@ internal fun List<AgentChatMessageUi>.toTimelineEntries(
     }
 
     this@toTimelineEntries.forEach { message ->
+        if (message is ThinkingMessageUi && !message.isVisible) {
+            return@forEach
+        }
         if (message.isWorkProcessMessage()) {
             workMessages += message
         } else {

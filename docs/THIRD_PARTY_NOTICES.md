@@ -169,3 +169,11 @@ Eta 不把下列工具打包进 APK。用户在 Linux 工具环境页面主动�
 JADX 的发行包许可证会随所需 CLI 文件一并保留；Apktool、smali 与 baksmali 的许可证和第三方声明保留在各自 JAR 制品中。Eta 仅提供经过校验的安装、命令入口和能力边界，不对这些工具重新授权。
 
 GitHub 的实际制品域名不可达或较慢时，安装器可能通过 `gh-proxy.com` 请求同一个公开 Release URL；Node.js 制品可能先通过 `cdn.npmmirror.com` 请求。下载入口会获知用户的网络地址及所请求的公开制品；Eta 不向其发送账号、Cookie、API Key 或其他 Eta 数据，并在落盘前继续校验内置的官方制品大小与 SHA-256。不希望使用下载入口的用户可以不安装对应可选档案。
+
+## 远程 HAPI 协议（仅参考 tiann/hapi）
+
+coing 的局域网远程 HAPI 适配器（`agent/remote/hapi/` Kotlin 文件）以 [tiann/hapi](https://github.com/tiann/hapi) 的 hub 为服务端，协议依据上游 client contract 文档与本机实跑 hub 的报文取证，方案与实测记录见 `docs/HAPI_REMOTE_PLAN.md`。上游以 [GNU Affero General Public License v3.0（AGPL-3.0）](https://www.gnu.org/licenses/agpl-3.0.txt) 分发，版权归原作者所有；AGPL 全文已随包见 `assets/licenses/AGPL-3.0.txt`。
+
+类型判定为**仅参考**：coing 不打包 hub、runner 或上游任何源码 / 二进制，也不搬运上游 golden fixture；`app/src/test/resources/hapi/` 下的报文均来自本机 hub 抓包后脱敏的数据样本。客户端对端点、JSON 字段与 SSE 事件的实现属于对接口与事实数据的独立实现，不复制上游的表达。AGPL-3.0 第 13 条的源码提供义务针对「修改 AGPL 程序并允许用户通过网络与其交互」，coing 只是与未修改的 hub 通信的独立客户端（第 0 条：纯网络交互不构成 conveying），因此不触发该义务。
+
+HAPI 名称仅用于准确标识所连接的协议与服务端，coing 不使用其官方图标或品牌标识，也不暗示获得官方背书。若后续移植上游 `android/core:protocol` 等 AGPL 模块，须按 AGPL-3.0 第 13 条与 GPL-3.0 第 13 条的 permit 条款保留 AGPL 覆盖部分的许可与归属、随包提供 AGPL 全文，并履行相应源码义务，不得把 AGPL 部分改标为 GPL-3.0。

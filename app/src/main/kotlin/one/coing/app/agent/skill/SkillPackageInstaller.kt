@@ -129,6 +129,100 @@ class SkillPackageInstaller internal constructor(
         )
     }
 
+    /** 扫描本地目录发现可安装 Skill（含子目录）。 */
+    fun inspectLocalDirectory(
+        directory: File,
+        isCancelled: () -> Boolean = { false },
+    ): SkillArchiveInspectionResult {
+        return try {
+            val scanRoot = directory.canonicalFile
+            val candidates = discoverCandidates(scanRoot, scanRoot, isCancelled)
+            if (candidates.isEmpty()) {
+                SkillArchiveInspectionResult.Failure(
+                    SkillInstallError(
+                        SkillInstallErrorCode.NO_SKILL_FOUND,
+                        AppStrings.get(R.string.skill_i18n_local_dir_missing_skill_md, "目录中没有找到 SKILL.md"),
+                    ),
+                )
+            } else {
+                SkillArchiveInspectionResult.Success(candidates.map { it.publicModel })
+            }
+        } catch (e: SkillInstallException) {
+            SkillArchiveInspectionResult.Failure(e.error)
+        }
+    }
+
+    /** 安装本地目录中的单个 Skill。目录必须只包含一个 Skill。 */
+    fun installLocalDirectory(
+        directory: File,
+        replaceUserSkill: Boolean = false,
+        expectedReplacementId: String? = null,
+        isCancelled: () -> Boolean = { false },
+    ): SkillInstallResult {
+        val scanRoot = directory.canonicalFile
+        return try {
+            val candidates = discoverCandidates(scanRoot, scanRoot, isCancelled)
+            when {
+                candidates.isEmpty() -> fail(
+                    SkillInstallErrorCode.NO_SKILL_FOUND,
+                    AppStrings.get(R.string.skill_i18n_local_dir_missing_skill_md, "目录中没有找到 SKILL.md"),
+                )
+                candidates.size > 1 -> fail(
+                    SkillInstallErrorCode.MULTIPLE_SKILLS_FOUND,
+                    AppStrings.get(
+                        R.string.skill_i18n_local_dir_multiple_skills,
+                        "本地目录必须只包含一个 Skill，当前发现 %1\$d 个",
+                        candidates.size,
+                    ),
+                )
+            }
+            val candidate = candidates.single()
+            val expectedId = expectedReplacementId?.trim().orEmpty()
+            if (replaceUserSkill) {
+                if (expectedId.isBlank()) {
+                    fail(
+                        SkillInstallErrorCode.INVALID_SELECTION,
+                        AppStrings.get(
+                            R.string.skill_i18n_replace_requires_confirmed_id,
+                            "替换用户 Skill 时必须指定已确认的 Skill id",
+                        ),
+                    )
+                }
+                if (candidate.id != expectedId) {
+                    fail(
+                        SkillInstallErrorCode.INVALID_SELECTION,
+                        AppStrings.get(
+                            R.string.skill_i18n_reread_zip_skill_mismatch,
+                            "重新读取的 ZIP 与已确认替换的 Skill 不一致",
+                        ),
+                    )
+                }
+            } else if (expectedId.isNotBlank()) {
+                fail(
+                    SkillInstallErrorCode.INVALID_SELECTION,
+                    AppStrings.get(
+                        R.string.skill_i18n_replace_identity_only_when_replacing,
+                        "仅替换现有用户 Skill 时可指定替换身份与归档摘要",
+                    ),
+                )
+            }
+            val operationDir = createOperationDirectory()
+                ?: fail(
+                    SkillInstallErrorCode.IO_ERROR,
+                    AppStrings.get(R.string.skill_i18n_create_install_dir_failed, "无法创建安装工作目录"),
+                )
+            installCandidates(
+                operation = ArchiveOperation(directory = operationDir),
+                candidates = candidates,
+                replaceUserSkills = replaceUserSkill,
+                isCancelled = isCancelled,
+                conflictArchiveSha256 = null,
+            )
+        } catch (e: SkillInstallException) {
+            SkillInstallResult.Failure(e.error)
+        }
+    }
+
     /** 检查仓库 ZIP。单一顶层目录按 GitHub codeload 的 envelope 处理。 */
     fun inspectRepositoryZip(
         openStream: () -> InputStream,

@@ -6,4 +6,10 @@
     <string name="command_palette_empty">No matching commands</string>
     <string name="command_skill_not_enabled">Not enabled</string>
     <string name="command_model_summary">Switch the model for this conversation</string>
+    <string name="command_new_summary">Start a new conversation</string>
+    <string name="command_clear_summary">Start a new conversation (alias of /new)</string>
+    <string name="command_rename_summary">Rename the current conversation: /rename &lt;name&gt;</string>
+    <string name="command_fluid_summary">Toggle fluid cloud notifications: /fluid on|off</string>
+    <string name="command_status_summary">Show message count and notification mode</string>
+    <string name="command_help_summary">List all slash commands</string>
 </resources>

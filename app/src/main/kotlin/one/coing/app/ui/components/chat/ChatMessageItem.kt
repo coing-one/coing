@@ -409,6 +409,7 @@ internal fun ChatMessageItem(
             MediaMessageCard(
                 message = message,
                 assistantOverlay = assistantOverlay,
+                onDelete = if (messageActionsEnabled) ({ onDeleteMessage(message.id) }) else null,
                 modifier = modifier,
             )
         }

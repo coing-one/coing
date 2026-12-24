@@ -43,6 +43,7 @@ import one.coing.app.agent.subagent.SubagentSessionStore
 import one.coing.app.agent.terminal.TerminalExecutionContext
 import one.coing.app.agent.tool.AgentLocalTools
 import one.coing.app.agent.tool.AgentToolCapabilities
+import one.coing.app.agent.tool.AgentSensitiveToolApproval
 import one.coing.app.agent.tool.AgentToolRequirements
 import one.coing.app.agent.tool.PendingSkillConflictCapabilityParser
 import one.coing.app.agent.tool.ToolExecutionDecision
@@ -183,6 +184,7 @@ internal class AgentRuntimeRunExecutor(
                 ?.takeIf { it.source == AgentRuntimeWire.SCHEDULED_TASK_HANDOFF_SOURCE }
                 ?.let { AgentExternalArchivePayload.from(it.payload)?.adapterPayload }
                 ?.let(ScheduledTaskRunContext::fromAdapterPayload)
+            val lockedVirtualOnly = { scheduledRunContext?.requiresLockedVirtualDisplay(appContext) == true }
             val conversationId = uiPayload?.conversationId
                 ?.takeIf { it.isNotBlank() }
             memoryConversationId = conversationId
@@ -301,7 +303,8 @@ internal class AgentRuntimeRunExecutor(
                 },
                 beforeToolExecution = { toolName ->
                     val requiresAccessibility =
-                        AgentToolRequirements.requiresAccessibility(toolName)
+                        AgentToolRequirements.requiresAccessibility(toolName) ||
+                            (lockedVirtualOnly() && (toolName == "launch_app" || toolName == "open_uri"))
                     if (
                         !requiresAccessibility &&
                         !AgentOverlayVisibilityPolicy.requiresEntrySurfaceDismissal(toolName)
@@ -336,6 +339,7 @@ internal class AgentRuntimeRunExecutor(
                 runAvailableSkillIds = skillContext.installedSkills.mapTo(mutableSetOf()) { it.id },
                 pendingSkillConflict = pendingSkillConflict,
                 virtualDisplayEnabled = { currentPermissions().virtualDisplay },
+                lockedVirtualOnly = lockedVirtualOnly,
                 terminalExecutionContextOverride = effectiveTerminalContext,
             )
 
@@ -655,11 +659,37 @@ internal class AgentRuntimeRunExecutor(
                     } else {
                         characterMemoryTools.execute(call)
                     }
-                } else routingExecutor.execute(call).also { result ->
-                    if (call.name == "memory_write") {
-                        runCatching { JSONObject(result.content) }.getOrNull()
-                            ?.takeIf { it.optBoolean("ok") }
-                            ?.let { ConversationMemoryPins.recordOwnWrite(conversationId, it.optString("revision")) }
+                } else {
+                    val approval = if (AgentSensitiveToolApproval.requiresApproval(call.name, call.argumentsJson)) {
+                        val payload = AgentSensitiveToolApproval.approvalPayload(call.name, call.argumentsJson)
+                        val approvalResult = askUserToolExecutor.execute(
+                            AgentModelClient.ToolCall(
+                                id = call.id,
+                                name = "request_approval",
+                                argumentsJson = JSONObject()
+                                    .put("summary", payload?.prompt ?: "确认执行敏感操作")
+                                    .put("details", payload?.details.orEmpty())
+                                    .toString(),
+                            ),
+                        )
+                        val approved = runCatching {
+                            JSONObject(approvalResult.content).optBoolean("approved", false)
+                        }.getOrDefault(false)
+                        approvalResult to approved
+                    } else {
+                        null
+                    }
+                    if (approval != null && !approval.second) {
+                        approval.first
+                    } else {
+                        val result = routingExecutor.execute(call).also { result ->
+                            if (call.name == "memory_write") {
+                                runCatching { JSONObject(result.content) }.getOrNull()
+                                    ?.takeIf { it.optBoolean("ok") }
+                                    ?.let { ConversationMemoryPins.recordOwnWrite(conversationId, it.optString("revision")) }
+                            }
+                        }
+                        if (approval != null) result.copy(command = approval.first.command) else result
                     }
                 }
             }

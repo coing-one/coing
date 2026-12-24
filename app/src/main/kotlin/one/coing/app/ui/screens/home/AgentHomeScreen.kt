@@ -109,6 +109,7 @@ internal fun AgentHomeScreen(
             ) {
                 AgentChatBody(
                     messages = state.messages,
+                    conversationId = conversationKey.orEmpty(),
                     modelPickerState = modelPickerState,
                     topInset = topInset,
                     isCompacting = state.isCompacting,
@@ -144,6 +145,7 @@ internal fun AgentHomeScreen(
                     onEditMessage = { id -> onAction(AgentHomeAction.EditMessage(id)) },
                     onCancelMessageEdit = { onAction(AgentHomeAction.CancelMessageEdit) },
                     onDeleteMessage = { id -> onAction(AgentHomeAction.DeleteMessage(id)) },
+                    onDeleteTurn = { id -> onAction(AgentHomeAction.DeleteTurn(id)) },
                     onRegenerateMessage = { id -> onAction(AgentHomeAction.RegenerateMessage(id)) },
                     onBranchMessage = { id ->
                         conversationKey?.let { onAction(AgentHomeAction.BranchConversation(it, id)) }

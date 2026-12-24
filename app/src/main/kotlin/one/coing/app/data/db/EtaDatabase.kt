@@ -151,6 +151,14 @@ internal abstract class EtaDatabase : RoomDatabase() {
         }
 
         internal val MIGRATION_24_25 = Migration(24, 25) { database ->
+            // Local version 24 builds used a different schema without the pin column.
+            val hasPinned = database.query("PRAGMA table_info(conversations)").use { cursor ->
+                val nameIndex = cursor.getColumnIndexOrThrow("name")
+                var found = false
+                while (cursor.moveToNext()) if (cursor.getString(nameIndex) == "is_pinned") found = true
+                found
+            }
+            if (!hasPinned) database.execSQL("ALTER TABLE conversations ADD COLUMN is_pinned INTEGER NOT NULL DEFAULT 0")
             database.execSQL("ALTER TABLE conversation_messages ADD COLUMN step_count INTEGER")
             database.execSQL("ALTER TABLE conversation_messages ADD COLUMN llm_ms INTEGER")
             database.execSQL("ALTER TABLE conversation_messages ADD COLUMN tool_ms INTEGER")
@@ -166,12 +174,12 @@ internal abstract class EtaDatabase : RoomDatabase() {
         }
 
         internal val MIGRATION_26_27 = Migration(26, 27) { database ->
-            database.execSQL("ALTER TABLE mcp_servers ADD COLUMN tools_truncation_reason TEXT")
+            database.addColumnIfMissing("mcp_servers", "tools_truncation_reason", "TEXT")
         }
 
         internal val MIGRATION_27_28 = Migration(27, 28) { database ->
-            database.execSQL("ALTER TABLE model_providers ADD COLUMN vertex_project TEXT NOT NULL DEFAULT ''")
-            database.execSQL("ALTER TABLE model_providers ADD COLUMN vertex_location TEXT NOT NULL DEFAULT 'global'")
+            database.addColumnIfMissing("model_providers", "vertex_project", "TEXT NOT NULL DEFAULT ''")
+            database.addColumnIfMissing("model_providers", "vertex_location", "TEXT NOT NULL DEFAULT 'global'")
         }
 
         internal val MIGRATION_28_29 = Migration(28, 29) { database ->
@@ -234,9 +242,23 @@ internal abstract class EtaDatabase : RoomDatabase() {
         }
 
         internal val MIGRATION_29_30 = Migration(29, 30) { database ->
-            database.execSQL(
-                "ALTER TABLE scheduled_tasks ADD COLUMN show_running_notification INTEGER NOT NULL DEFAULT 0"
-            )
+            database.addColumnIfMissing("scheduled_tasks", "show_running_notification", "INTEGER NOT NULL DEFAULT 0")
+            // Local builds also used version 27, before the upstream MCP column existed.
+            database.addColumnIfMissing("mcp_servers", "tools_truncation_reason", "TEXT")
+            database.addColumnIfMissing("conversation_messages", "cache_write_tokens", "INTEGER")
+            database.addColumnIfMissing("conversation_messages", "compaction_archive_id", "TEXT")
+        }
+
+        private fun androidx.sqlite.db.SupportSQLiteDatabase.addColumnIfMissing(
+            table: String,
+            column: String,
+            definition: String,
+        ) {
+            val present = query("PRAGMA table_info($table)").use { cursor ->
+                val name = cursor.getColumnIndexOrThrow("name")
+                generateSequence { if (cursor.moveToNext()) cursor.getString(name) else null }.any { it == column }
+            }
+            if (!present) execSQL("ALTER TABLE $table ADD COLUMN $column $definition")
         }
 
         internal val MIGRATION_30_31 = Migration(30, 31) { database ->
@@ -250,6 +272,8 @@ internal abstract class EtaDatabase : RoomDatabase() {
             database.execSQL(
                 "ALTER TABLE conversation_messages ADD COLUMN created_at INTEGER NOT NULL DEFAULT 0"
             )
+            // 上游侧 31->32：补 sources_json（本地 v31 仅新增 breeno_delivery_state，缺上游 sources）。
+            database.addColumnIfMissing("conversation_messages", "sources_json", "TEXT NOT NULL DEFAULT '[]'")
             // 上游侧 31->32：项目表与会话归属。
             database.execSQL(
                 "CREATE TABLE IF NOT EXISTS projects (" +

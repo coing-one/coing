@@ -173,6 +173,7 @@ internal interface ConversationDao : ChunkedTextDao {
             "END AS content, " +
             "tool_name, " +
             "CASE WHEN type = 'system_notice' THEN result_summary ELSE NULL END AS result_summary, " +
+            "CASE WHEN type = 'system_notice' AND content = 'context_compaction' THEN arguments_summary ELSE NULL END AS compaction_payload, " +
             "context_tokens, input_tokens, output_tokens, reasoning_tokens, " +
             "cached_tokens, cache_write_tokens, compaction_archive_id, " +
             "step_count, llm_ms, tool_ms, ttft_ms, ttft_steps, decode_ms, decode_tokens " +
@@ -336,6 +337,13 @@ internal interface ConversationDao : ChunkedTextDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertState(state: ConversationStateEntity)
 
+    /** 轮次导航用：只取用户消息的 id、前 80 字与落库时间，不读全文，也不占用消息分页窗口。 */
+    @Query(
+        "SELECT id, substr(content, 1, 80) AS content, created_at FROM conversation_messages " +
+            "WHERE conversation_id = :conversationId AND type = 'user' ORDER BY sort_index ASC"
+    )
+    suspend fun userMessageDigests(conversationId: String): List<ConversationUserDigest>
+
     @Query("DELETE FROM conversations")
     suspend fun deleteConversations()
 
@@ -371,3 +379,10 @@ internal interface ConversationDao : ChunkedTextDao {
         state?.let { insertState(it) }
     }
 }
+
+/** 轮次一行所需的用户消息摘要。 */
+internal data class ConversationUserDigest(
+    val id: String,
+    val content: String,
+    @androidx.room.ColumnInfo(name = "created_at") val createdAt: Long,
+)

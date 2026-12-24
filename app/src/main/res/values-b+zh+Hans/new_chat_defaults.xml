@@ -1,0 +1,9 @@
+<resources>
+    <string name="new_chat_default_model">新建对话默认模型</string>
+    <string name="new_chat_follow_current_model">跟随当前默认模型</string>
+    <string name="new_chat_model_unavailable">已选模型不可用，使用当前默认模型</string>
+    <string name="new_chat_default_effort">新建对话思考程度</string>
+    <string name="new_chat_follow_thinking_setting">跟随默认思考开关</string>
+    <string name="new_chat_effort_summary">模型不支持所选档位时，会回退至可用档位。</string>
+    <string name="new_chat_thinking_switch_summary">新建对话思考程度设为跟随开关时生效。</string>
+</resources>

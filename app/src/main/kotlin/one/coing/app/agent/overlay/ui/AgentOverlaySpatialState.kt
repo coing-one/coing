@@ -78,6 +78,7 @@ internal class AgentOverlaySpatialState(
     companion object {
         fun resolveEdge(anchor: OverlayAnchor): OverlayDockEdge = when (anchor) {
             OverlayAnchor.TopCenter -> OverlayDockEdge.RIGHT
+            is OverlayAnchor.Free -> if (anchor.centerXFraction < 0.5f) OverlayDockEdge.LEFT else OverlayDockEdge.RIGHT
             is OverlayAnchor.SideMini -> anchor.edge
             is OverlayAnchor.EdgePeek -> anchor.edge
         }

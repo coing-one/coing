@@ -52,6 +52,58 @@ class AgentAfterActionSummaryTest {
     }
 
     @Test
+    fun checkedOrSelectedStateChangeMarksScreenChanged() {
+        val before = observation("o1", "app.picker", listOf(node(0, "照片1").copy(checked = false)))
+        val after = observation("o2", "app.picker", listOf(node(0, "照片1").copy(checked = true)))
+        val summary = summarize(before, after)
+        assertTrue(summary.getBoolean("screen_changed"))
+
+        val tabBefore = observation("o3", "app.picker", listOf(node(0, "相册").copy(selected = false)))
+        val tabAfter = observation("o4", "app.picker", listOf(node(0, "相册").copy(selected = true)))
+        assertTrue(summarize(tabBefore, tabAfter).getBoolean("screen_changed"))
+    }
+
+    @Test
+    fun truncatedAfterTreeWithUnchangedPrefixReportsIndeterminateInsteadOfFalse() {
+        val prefix = listOf(node(0, "照片1"), node(1, "照片2"))
+        val beforeTruncated = observation("o1", "app.picker", prefix, truncated = true)
+        val afterTruncated = observation("o2", "app.picker", prefix, truncated = true)
+        val summary = summarize(beforeTruncated, afterTruncated)
+
+        assertTrue(summary.isNull("screen_changed"))
+        assertTrue(summary.getBoolean("ui_tree_truncated"))
+        assertTrue(summary.getString("note").contains("max_nodes"))
+    }
+
+    @Test
+    fun truncatedAfterTreeStillReportsChangedWhenPrefixNodeFlipsChecked() {
+        val before = observation("o1", "app.picker", listOf(node(0, "照片1").copy(checked = false)), truncated = true)
+        val after = observation("o2", "app.picker", listOf(node(0, "照片1").copy(checked = true)), truncated = true)
+        val summary = summarize(before, after)
+
+        assertTrue(summary.getBoolean("screen_changed"))
+    }
+
+    @Test
+    fun largerFullBeforeAndTruncatedAfterWithSamePrefixReportsIndeterminate() {
+        val before = observation(
+            "o1",
+            "app.picker",
+            listOf(node(0, "照片1"), node(1, "照片2"), node(2, "照片3")),
+            truncated = false,
+        )
+        val after = observation(
+            "o2",
+            "app.picker",
+            listOf(node(0, "照片1"), node(1, "照片2")),
+            truncated = true,
+        )
+        val summary = summarize(before, after)
+
+        assertTrue(summary.isNull("screen_changed"))
+    }
+
+    @Test
     fun emptyTreeDoesNotClaimTheScreenIsUnchangedOrOfferActionableIndices() {
         val before = observation("o1", "app", emptyList())
         val summary = summarize(before, observation("o2", "app", emptyList()))
@@ -91,9 +143,14 @@ class AgentAfterActionSummaryTest {
     private fun summarize(before: ElementObservation?, after: ElementObservation) =
         AgentAfterActionSummary.build(before, Observation("{}", null, after, null))
 
-    private fun observation(id: String, pkg: String, nodes: List<UiNode>) = ElementObservation(
+    private fun observation(
+        id: String,
+        pkg: String,
+        nodes: List<UiNode>,
+        truncated: Boolean = false,
+    ) = ElementObservation(
         id = id, source = ElementSource.ACCESSIBILITY, packageName = pkg, windowId = 1,
-        nodes = nodes, maxNodes = 30, truncated = false,
+        nodes = nodes, maxNodes = 30, truncated = truncated,
     )
 
     private fun node(index: Int, text: String, clickable: Boolean = false) = UiNode(

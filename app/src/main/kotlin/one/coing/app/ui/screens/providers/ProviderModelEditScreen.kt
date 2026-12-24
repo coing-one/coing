@@ -80,6 +80,8 @@ private val editableReasoningEfforts = listOf(
     ReasoningEffort.MAX,
 )
 
+private val allReasoningEffortTiers = editableReasoningEfforts.filter { it != ReasoningEffort.OFF }
+
 @Composable
 internal fun ProviderModelEditScreen(
     providerId: String,
@@ -184,9 +186,8 @@ private fun ProviderModelEditContent(
     val effectiveModelProtocol = if (allowProtocolOverride) (protocolOverride ?: providerProtocol) else providerProtocol
     val vertexGemini = effectiveModelProtocol.isVertexAi
     val nativeGemini = effectiveModelProtocol == ApiProtocol.GEMINI_INTERACTIONS || vertexGemini
-    val initialCapabilities = remember(initialModel, vertexGemini, nativeGemini, effectiveModelProtocol) {
+    val initialCapabilities = remember(initialModel, nativeGemini, effectiveModelProtocol) {
         when {
-            vertexGemini -> GeminiModelCapabilities.resolveVertexReasoning(initialModel)
             nativeGemini -> GeminiModelCapabilities.resolveReasoning(initialModel)
             effectiveModelProtocol == ApiProtocol.GEMINI_GENERATE_CONTENT ->
                 GeminiModelCapabilities.resolveGenerateContentReasoning(initialModel)
@@ -221,6 +222,25 @@ private fun ProviderModelEditContent(
             },
         )
     }
+    // 手动档位：默认自动识别（不写能力覆盖表）；关闭后由用户勾选该模型支持的档位。
+    var reasoningAutoTiers by rememberSaveable(formKey) {
+        val existing = initialModel.reasoningCapabilitiesOverride
+            ?.supportedEfforts.orEmpty()
+            .filter { it != ReasoningEffort.OFF && it != ReasoningEffort.DEFAULT }
+        mutableStateOf(existing.isEmpty() || existing.containsAll(allReasoningEffortTiers))
+    }
+    var reasoningManualTiers by rememberSaveable(formKey) {
+        val existing = initialModel.reasoningCapabilitiesOverride
+            ?.supportedEfforts.orEmpty()
+            .filter { it != ReasoningEffort.OFF && it != ReasoningEffort.DEFAULT }
+        mutableStateOf(
+            (existing.takeIf { it.isNotEmpty() } ?: allReasoningEffortTiers)
+                .joinToString(",") { it.wireValue },
+        )
+    }
+    LaunchedEffect(reasoningOverrideActive) {
+        if (!reasoningOverrideActive) reasoningAutoTiers = true
+    }
     var selectedEffortWires by rememberSaveable(formKey) {
         mutableStateOf(
             (initialCapabilities?.selectableEfforts?.toSet().orEmpty() + ReasoningEffort.DEFAULT)
@@ -241,7 +261,6 @@ private fun ProviderModelEditContent(
     var showDeleteDialog by remember { mutableStateOf(false) }
 
     val availableEfforts = when {
-        vertexGemini -> GeminiModelCapabilities.requestReasoningCapabilities(modelIdState.text.toString()).supportedEfforts
         nativeGemini -> GeminiModelCapabilities.configurableEfforts
         else -> editableReasoningEfforts
     }
@@ -278,9 +297,9 @@ private fun ProviderModelEditContent(
     val modelIdError = if (
         vertexGemini &&
         modelIdState.text.isNotBlank() &&
-        !GeminiModelCapabilities.isGemini4(modelIdState.text.toString())
+        !GeminiModelCapabilities.isValidModelId(modelIdState.text.toString())
     ) {
-        stringResource(R.string.provider_i18n_vertex_gemini4_only)
+        stringResource(R.string.provider_url_vertex_model_invalid)
     } else {
         null
     }
@@ -316,6 +335,14 @@ private fun ProviderModelEditContent(
         }
         selectedEffortWires = (automaticCapabilities?.selectableEfforts?.toSet().orEmpty() + ReasoningEffort.DEFAULT)
             .map { it.wireValue }
+        reasoningAutoTiers = true
+        reasoningManualTiers = allReasoningEffortTiers.joinToString(",") { it.wireValue }
+    }
+
+    fun selectedManualTiers(): List<ReasoningEffort> {
+        val chosen = reasoningManualTiers.split(',')
+            .mapNotNull { wire -> allReasoningEffortTiers.firstOrNull { it.wireValue == wire } }
+        return chosen.takeIf { it.isNotEmpty() } ?: allReasoningEffortTiers
     }
 
     fun buildUpdatedModel(): Model = initialModel.copy(
@@ -326,18 +353,20 @@ private fun ProviderModelEditContent(
         contextWindowOverride = contextText.trim().takeIf(String::isNotEmpty)?.toInt(),
         maxOutputTokensOverride = maxOutputValue?.takeUnless { it == initialModel.maxOutputTokens },
         reasoningOverride = reasoningEnabled.takeIf { reasoningOverrideActive },
-        reasoningCapabilitiesOverride = if (reasoningOverrideActive && reasoningEnabled) {
-            val canDisable = !nativeGemini && ReasoningEffort.OFF in selectedReasoningEfforts
+        // 自动识别 = 不写能力覆盖表，交给 ReasoningCapabilityResolver 按
+        // 模型/供应商声明 → 官方目录 → provider 规则解析；只有手动勾选才落 override。
+        reasoningCapabilitiesOverride = if (reasoningOverrideActive && reasoningEnabled && !reasoningAutoTiers) {
+            val manualTiers = selectedManualTiers()
             (initialModel.effectiveReasoningCapabilities ?: ModelReasoningCapabilities()).copy(
-                supportedEfforts = availableEfforts.filter { effort ->
-                    effort != ReasoningEffort.OFF && effort in selectedReasoningEfforts
-                },
+                supportedEfforts = manualTiers,
                 defaultEffort = initialModel.effectiveReasoningCapabilities
                     ?.defaultEffort
-                    ?.takeIf { it in selectedReasoningEfforts },
+                    ?.takeIf { it != ReasoningEffort.OFF && it in manualTiers }
+                    ?: manualTiers.minByOrNull { it.rank }
+                    ?: ReasoningEffort.MEDIUM,
                 defaultEnabled = true,
-                mandatory = !canDisable,
-                canDisable = canDisable,
+                mandatory = false,
+                canDisable = true,
             )
         } else {
             null
@@ -418,7 +447,6 @@ private fun ProviderModelEditContent(
     }
     val effortHelp = stringResource(
         when {
-            vertexGemini -> R.string.provider_i18n_vertex_effort_help
             nativeGemini -> R.string.provider_i18n_gemini_effort_help
             else -> R.string.ui_only_check_the_ranges_actually_supported_by_the_mode_2c343d
         },
@@ -585,7 +613,27 @@ private fun ProviderModelEditContent(
                         reasoningEnabled = enabled
                     },
                 )
+                SwitchPreference(
+                    title = stringResource(R.string.provider_reasoning_auto_tiers),
+                    summary = stringResource(
+                        if (reasoningAutoTiers) {
+                            R.string.provider_reasoning_auto_tiers_on
+                        } else {
+                            R.string.provider_reasoning_auto_tiers_off
+                        },
+                    ),
+                    checked = reasoningAutoTiers,
+                    enabled = !isSaving && reasoningEnabled,
+                    onCheckedChange = { checked ->
+                        if (!reasoningOverrideActive) {
+                            reasoningOverrideActive = true
+                            reasoningEnabled = true
+                        }
+                        reasoningAutoTiers = checked
+                    },
+                )
                 if (reasoningEnabled) {
+                    val manualChosen = selectedManualTiers().toSet()
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -593,22 +641,35 @@ private fun ProviderModelEditContent(
                             .fillMaxWidth()
                             .padding(start = 16.dp, top = 4.dp, end = 16.dp, bottom = 14.dp),
                     ) {
-                        availableEfforts.forEach { effort ->
-                            val checked = effort in selectedReasoningEfforts
-                            ChoiceChip(
-                                text = effort.displayName,
-                                selected = checked,
-                                onClick = {
-                                    reasoningOverrideActive = true
-                                    val next = if (checked) {
-                                        selectedReasoningEfforts - effort
-                                    } else {
-                                        selectedReasoningEfforts + effort
-                                    }
-                                    selectedEffortWires = next.map { it.wireValue }
-                                },
-                                enabled = !isSaving,
-                            )
+                        ChoiceChip(
+                            text = ReasoningEffort.DEFAULT.displayName,
+                            selected = true,
+                            onClick = {},
+                            enabled = false,
+                        )
+                        if (!reasoningAutoTiers) {
+                            availableEfforts
+                                .filter { it != ReasoningEffort.OFF && it != ReasoningEffort.DEFAULT }
+                                .forEach { effort ->
+                                    val checked = effort in manualChosen
+                                    ChoiceChip(
+                                        text = effort.displayName,
+                                        selected = checked,
+                                        onClick = {
+                                            reasoningOverrideActive = true
+                                            val next = if (checked) {
+                                                manualChosen - effort
+                                            } else {
+                                                manualChosen + effort
+                                            }
+                                            val finalSet = next.ifEmpty { setOf(effort) }
+                                            reasoningManualTiers = allReasoningEffortTiers
+                                                .filter { it in finalSet }
+                                                .joinToString(",") { it.wireValue }
+                                        },
+                                        enabled = !isSaving,
+                                    )
+                                }
                         }
                     }
                 }

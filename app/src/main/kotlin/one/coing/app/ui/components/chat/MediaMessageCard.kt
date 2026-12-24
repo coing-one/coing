@@ -17,6 +17,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.BrokenImage
+import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.PlayCircleOutline
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -55,6 +56,7 @@ import java.io.File
 internal fun MediaMessageCard(
     message: MediaMessageUi,
     assistantOverlay: Boolean = false,
+    onDelete: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val wechat = LocalWeChatChat.current?.takeUnless { assistantOverlay }
@@ -82,6 +84,7 @@ internal fun MediaMessageCard(
                 maxCardWidth = maxCardWidth,
                 surfaceBg = surfaceBg,
                 borderColor = borderColor,
+                onDelete = onDelete,
             )
 
             MediaKind.Video -> VideoMediaBubble(
@@ -89,6 +92,7 @@ internal fun MediaMessageCard(
                 maxCardWidth = maxCardWidth,
                 surfaceBg = surfaceBg,
                 borderColor = borderColor,
+                onDelete = onDelete,
             )
         }
     }
@@ -100,6 +104,7 @@ private fun MediaImageBubble(
     maxCardWidth: androidx.compose.ui.unit.Dp,
     surfaceBg: androidx.compose.ui.graphics.Color,
     borderColor: androidx.compose.ui.graphics.Color,
+    onDelete: (() -> Unit)? = null,
 ) {
     val wechat = LocalWeChatChat.current
     val previewer = LocalChatImagePreviewer.current
@@ -161,6 +166,14 @@ private fun MediaImageBubble(
                 )
             }
         }
+        if (wechat == null && onDelete != null) {
+            MediaDeleteButton(
+                onDelete = onDelete,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(6.dp),
+            )
+        }
     }
 }
 
@@ -174,6 +187,7 @@ private fun VideoMediaBubble(
     maxCardWidth: androidx.compose.ui.unit.Dp,
     surfaceBg: androidx.compose.ui.graphics.Color,
     borderColor: androidx.compose.ui.graphics.Color,
+    onDelete: (() -> Unit)? = null,
 ) {
     val wechat = LocalWeChatChat.current
     val context = LocalContext.current
@@ -296,6 +310,37 @@ private fun VideoMediaBubble(
                 }
             }
         }
+        if (wechat == null && onDelete != null) {
+            MediaDeleteButton(
+                onDelete = onDelete,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(6.dp),
+            )
+        }
+    }
+}
+
+/** 媒体气泡删除入口（非微信模式显示，避免改动微信 UI）。 */
+@Composable
+private fun MediaDeleteButton(
+    onDelete: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier = modifier
+            .size(28.dp)
+            .clip(CircleShape)
+            .background(MiuixTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.9f))
+            .clickable(onClick = onDelete),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = Icons.Rounded.Delete,
+            contentDescription = stringResource(R.string.ui_delete_3755f5),
+            tint = MiuixTheme.colorScheme.onSurface.copy(alpha = 0.75f),
+            modifier = Modifier.size(16.dp),
+        )
     }
 }
 

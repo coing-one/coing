@@ -239,6 +239,10 @@
     <string name="scheduled_run_interrupted_process_exit">执行期间应用进程退出，任务已中断</string>
     <string name="scheduled_skip_overlap_running">上一次执行尚未结束，已跳过本次重叠触发</string>
     <string name="scheduled_skip_locked_gui_deferred">设备当前处于锁屏状态且未启用后台虚拟屏，已改为发送提醒，解锁后点按通知即可执行</string>
+    <string name="scheduled_skip_locked_gui_display_unavailable">设备当前处于锁屏状态。%1$s 解锁后点按提醒即可执行。</string>
+    <string name="scheduled_locked_gui_display_creation_failed">虚拟屏创建失败。</string>
+    <string name="scheduled_locked_gui_display_isolation_failed">无法确认虚拟屏与锁屏隔离。</string>
+    <string name="scheduled_locked_gui_display_wake_failed">虚拟屏未能唤醒。</string>
     <string name="scheduled_skip_fgs_denied">系统拒绝在后台启动前台执行服务，请检查精确闹钟与电池无限制权限</string>
     <string name="scheduled_error_no_model_configured">未配置可用的模型，请在「模型提供商」中配置后再试</string>
     <string name="scheduled_run_timeout_summary">任务运行超过 %1$d 秒上限，已自动中止</string>

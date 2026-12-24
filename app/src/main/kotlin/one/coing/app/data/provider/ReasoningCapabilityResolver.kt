@@ -19,6 +19,14 @@ internal object ReasoningCapabilityResolver {
         ReasoningEffort.HIGH,
         ReasoningEffort.XHIGH,
     )
+    private val allEffortTiers = listOf(
+        ReasoningEffort.MINIMAL,
+        ReasoningEffort.LOW,
+        ReasoningEffort.MEDIUM,
+        ReasoningEffort.HIGH,
+        ReasoningEffort.XHIGH,
+        ReasoningEffort.MAX,
+    )
 
     fun resolve(
         sourceType: String,
@@ -26,16 +34,159 @@ internal object ReasoningCapabilityResolver {
         inferExactCatalogModel: Boolean = false,
     ): ModelReasoningCapabilities? {
         if (model.effectiveReasoning == false) return null
-        model.effectiveReasoningCapabilities?.let { return it }
-        if (model.effectiveReasoning != true) {
-            return if (inferExactCatalogModel) catalogCapabilities(sourceType, model.modelId) else null
-        }
-        return catalogCapabilities(sourceType, model.modelId)
-            ?: familyCapabilities(sourceType, model.modelId)
-            ?: ModelReasoningCapabilities(
-                defaultEnabled = true,
-                mandatory = true,
+        if (model.reasoningOverride == true) {
+            val override = model.reasoningCapabilitiesOverride
+            if (override != null && (hasUsableEffortTiers(override) || isToggleOnly(override))) {
+                // 用户/供应商声明的 supportedEfforts 必须保留：不能把档位表替换成全部档位，
+                // 否则「声明只支持 medium/high」的模型也能选到极高，被服务商拒绝后反复重连。
+                return override.copy(
+                    canDisable = override.canDisable || !override.mandatory,
+                    defaultEnabled = true,
+                    defaultEffort = override.defaultEffort ?: ReasoningEffort.MEDIUM,
+                )
+            }
+            // 「手动打开支持推理」不等于「丢掉模型声明的档位表」：没有手写覆盖表时，
+            // 先用模型/供应商声明（再按 provider 规则收紧），然后才是官方目录与全档位。
+            val declaredFallback = model.reasoningCapabilities
+            if (declaredFallback != null &&
+                (hasUsableEffortTiers(declaredFallback) || isToggleOnly(declaredFallback) || declaredFallback.mandatory)
+            ) {
+                return restrictByProvider(
+                    declaredFallback.copy(
+                        canDisable = declaredFallback.canDisable || !declaredFallback.mandatory,
+                        defaultEnabled = true,
+                        defaultEffort = declaredFallback.defaultEffort ?: ReasoningEffort.MEDIUM,
+                    ),
+                    sourceType, model.modelId,
+                )
+            }
+            return restrictByProvider(
+                catalogCapabilities(sourceType, model.modelId)
+                    ?: familyCapabilities(sourceType, model.modelId)
+                    ?: allReasoningCapabilities(),
+                sourceType, model.modelId,
             )
+        }
+
+        val declared = model.reasoningCapabilities
+        if (declared != null &&
+            (hasUsableEffortTiers(declared) || isToggleOnly(declared) || declared.mandatory)
+        ) {
+            // 以声明为准：声明里没有的档位不应出现在可选列表里。
+            return restrictByProvider(
+                declared.copy(
+                    canDisable = declared.canDisable || !declared.mandatory,
+                    defaultEnabled = true,
+                    defaultEffort = declared.defaultEffort ?: ReasoningEffort.MEDIUM,
+                ),
+                sourceType, model.modelId,
+            )
+        }
+        val catalog = catalogCapabilities(sourceType, model.modelId)
+        if (catalog != null) return restrictByProvider(catalog, sourceType, model.modelId)
+        val family = familyCapabilities(sourceType, model.modelId)
+        if (family != null) return restrictByProvider(family, sourceType, model.modelId)
+        if (model.effectiveReasoning == true) {
+            return restrictByProvider(allReasoningCapabilities(), sourceType, model.modelId)
+        }
+        return if (inferExactCatalogModel) catalogCapabilities(sourceType, model.modelId) else null
+    }
+
+    /**
+     * 自动模式下的「provider 规则」收紧：没有声明、也没命中官方目录时，
+     * 按 ProviderReasoning 里实际会拒绝/夹取档位的规则给出可选档位。
+     * 返回 null 表示不限制。
+     */
+    internal fun providerSupportedEfforts(
+        sourceType: String,
+        modelId: String,
+    ): List<ReasoningEffort>? {
+        val id = normalizedId(modelId)
+        if (id.isEmpty()) return null
+        val toggleOnly = sourceType == ProviderSourceTypes.MINIMAX ||
+            hasPrefix(id, "kimi-k2-5") || hasPrefix(id, "kimi-k2-6") ||
+            hasPrefix(id, "kimi-k2-7-code") ||
+            containsToken(id, "minimax")
+        if (toggleOnly) return emptyList()
+        if (sourceType == ProviderSourceTypes.STEPFUN || containsToken(id, "stepfun")) {
+            return listOf(ReasoningEffort.LOW, ReasoningEffort.HIGH)
+        }
+        if (sourceType == ProviderSourceTypes.MIMO || hasPrefix(id, "mimo")) {
+            return listOf(ReasoningEffort.LOW, ReasoningEffort.MEDIUM, ReasoningEffort.HIGH)
+        }
+        val tiers = allEffortTiers.toMutableList()
+        if (sourceType == ProviderSourceTypes.ANTHROPIC || containsToken(id, "claude")) {
+            tiers.remove(ReasoningEffort.MINIMAL)
+        }
+        if (sourceType == ProviderSourceTypes.DEEPSEEK || containsToken(id, "deepseek")) {
+            tiers.remove(ReasoningEffort.MINIMAL)
+        }
+        if (hasPrefix(id, "qwen3-7")) {
+            tiers.remove(ReasoningEffort.MINIMAL)
+        }
+        return tiers
+    }
+
+    private fun restrictByProvider(
+        capabilities: ModelReasoningCapabilities,
+        sourceType: String,
+        modelId: String,
+    ): ModelReasoningCapabilities {
+        val allowed = providerSupportedEfforts(sourceType, modelId) ?: return capabilities
+        val current = capabilities.supportedEfforts.filter { it != ReasoningEffort.OFF && it != ReasoningEffort.DEFAULT }
+        val filtered = if (allowed.isEmpty()) {
+            emptyList()
+        } else {
+            // 显式声明/目录给出的档位与 provider 规则取交集，但不因交集为空就抹掉全部。
+            current.filter { it in allowed }.ifEmpty { current }
+        }
+        if (filtered == current) return capabilities
+        val default = capabilities.defaultEffort?.takeIf { it in filtered } ?: filtered.firstOrNull()
+        return capabilities.copy(supportedEfforts = filtered, defaultEffort = default)
+    }
+
+    private fun allReasoningCapabilities(
+        canDisable: Boolean = true,
+        mandatory: Boolean = false,
+        supportsBudget: Boolean = false,
+        maxBudgetTokens: Int? = null,
+        defaultEffort: ReasoningEffort? = ReasoningEffort.MEDIUM,
+    ) = ModelReasoningCapabilities(
+        supportedEfforts = allEffortTiers,
+        defaultEffort = defaultEffort,
+        defaultEnabled = true,
+        mandatory = mandatory,
+        canDisable = canDisable,
+        supportsBudget = supportsBudget,
+        maxBudgetTokens = maxBudgetTokens,
+    )
+
+    private fun hasUsableEffortTiers(capabilities: ModelReasoningCapabilities): Boolean =
+        capabilities.supportedEfforts.any {
+            it != ReasoningEffort.OFF && it != ReasoningEffort.DEFAULT
+        } || capabilities.supportsBudget
+
+    private fun isToggleOnly(capabilities: ModelReasoningCapabilities?): Boolean =
+        capabilities != null &&
+            !capabilities.mandatory &&
+            capabilities.canDisable &&
+            capabilities.supportedEfforts.isEmpty() &&
+            !capabilities.supportsBudget
+
+    private fun normalizedId(modelId: String): String =
+        modelId.trim().lowercase()
+            .substringAfterLast('/')
+            .replace('.', '-')
+            .trim()
+
+    private fun hasPrefix(normalizedId: String, prefix: String): Boolean {
+        val needle = prefix.lowercase().replace('.', '-')
+        return normalizedId.startsWith(needle)
+    }
+
+    private fun containsToken(normalizedId: String, token: String): Boolean {
+        val needle = token.lowercase().replace('.', '-')
+        return normalizedId.contains(needle)
     }
 
     fun catalogCapabilities(

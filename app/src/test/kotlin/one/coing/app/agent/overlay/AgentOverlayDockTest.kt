@@ -49,6 +49,19 @@ class AgentOverlayDockTest {
     }
 
     @Test
+    fun slowReleaseInInteriorKeepsCapsuleAndSnapsNearCenter() {
+        val rect = OverlayRect(left = viewport.widthPx / 2f - 40f, top = 700f, width = 100f, height = 100f)
+        val anchor = AgentOverlayDockGeometry.resolveReleaseAnchor(
+            OverlayAnchor.TopCenter, rect, 0f, 0f, viewport, metrics, true,
+        )
+        assertTrue(anchor is OverlayAnchor.Free)
+        val placed = AgentOverlayDockGeometry.resolveAnchorRect(anchor, viewport, metrics, true)
+        assertEquals(viewport.widthPx / 2f, placed.centerX, 0.01f)
+        assertEquals(rect.centerY, placed.centerY, 0.01f)
+        assertEquals(0f, AgentOverlayDockGeometry.anchorToMiniProgress(anchor), 0f)
+    }
+
+    @Test
     fun velocityFlingProjectsAcrossCenterlineAndSnapsToTargetSide() {
         // 手指仍在屏幕右半侧（x = 640），但以较快初速度向左轻甩，应预测落点跨过中线并吸附到左边缘。
         val currentRect = OverlayRect(left = 600f, top = 700f, width = 144f, height = 258f)
@@ -202,6 +215,10 @@ class AgentOverlayDockTest {
         val initial = store.load()
         assertFalse(initial.userCustomized)
         assertEquals(OverlayAnchor.TopCenter, initial.anchor)
+
+        val free = OverlayAnchor.Free(0.45f, 0.54f)
+        store.saveUserAnchor(free)
+        assertEquals(free, store.load().anchor)
 
         store.saveUserAnchor(OverlayAnchor.SideMini(OverlayDockEdge.LEFT, 0.38f))
         val savedSide = store.load()

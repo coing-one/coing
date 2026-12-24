@@ -19,7 +19,7 @@ enum class ReasoningEffort(
     OFF("off", "Off", 0),
 
     @SerialName("default")
-    DEFAULT("default", "Default", 1),
+    DEFAULT("default", "Auto", 1),
 
     @SerialName("minimal")
     MINIMAL("minimal", "Minimal", 2),
@@ -95,14 +95,23 @@ data class ModelReasoningCapabilities(
         }
 
     fun normalize(requested: ReasoningEffort): ReasoningEffort {
+        // DEFAULT 表示沿用提供商默认档位，不能被“允许关闭”误归一化成 OFF。
+        if (requested == ReasoningEffort.DEFAULT) return ReasoningEffort.DEFAULT
         val selectable = selectableEfforts
         if (requested in selectable) return requested
-        if (requested == ReasoningEffort.OFF || requested == ReasoningEffort.DEFAULT) {
-            return ReasoningEffort.DEFAULT
+        if (requested == ReasoningEffort.OFF) {
+            return when {
+                canDisable && !mandatory -> ReasoningEffort.OFF
+                supportedEfforts.isEmpty() && mandatory -> ReasoningEffort.DEFAULT
+                // 不能关闭时回落到「最低档」，而不是新加的自动档：保持与上游一致的收敛语义。
+                else -> selectable.firstOrNull { it != ReasoningEffort.OFF && it != ReasoningEffort.DEFAULT }
+                    ?: ReasoningEffort.DEFAULT
+            }
         }
         return selectable
             .filter { it != ReasoningEffort.OFF && it.rank <= requested.rank }
             .maxByOrNull(ReasoningEffort::rank)
-            ?: ReasoningEffort.DEFAULT
+            ?: selectable.firstOrNull { it != ReasoningEffort.OFF }
+            ?: if (mandatory) ReasoningEffort.DEFAULT else ReasoningEffort.OFF
     }
 }

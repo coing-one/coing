@@ -247,6 +247,10 @@
     <string name="scheduled_run_interrupted_process_exit">App process exited during execution; task interrupted</string>
     <string name="scheduled_skip_overlap_running">Previous run is still in progress; skipped overlapping trigger</string>
     <string name="scheduled_skip_locked_gui_deferred">Device is locked without a background virtual display; sent a reminder so you can tap to run after unlocking</string>
+    <string name="scheduled_skip_locked_gui_display_unavailable">Device is locked. %1$s Tap the reminder after unlocking to run the task.</string>
+    <string name="scheduled_locked_gui_display_creation_failed">Could not create the virtual display.</string>
+    <string name="scheduled_locked_gui_display_isolation_failed">Could not verify lock-screen isolation for the virtual display.</string>
+    <string name="scheduled_locked_gui_display_wake_failed">The virtual display did not wake up.</string>
     <string name="scheduled_skip_fgs_denied">System blocked starting the foreground service in the background. Please check exact alarm and unrestricted battery permissions</string>
     <string name="scheduled_error_no_model_configured">No usable model configured. Please set up a model in Model Providers and try again</string>
     <string name="scheduled_run_timeout_summary">Exceeded the %1$d-second limit; stopped automatically</string>

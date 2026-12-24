@@ -290,6 +290,8 @@
   <string name="tool_search_apps">搜尋應用程式</string>
   <string name="tool_launch_app">開啟應用程式</string>
   <string name="tool_open_uri">使用應用程式開啟</string>
+  <string name="tool_app_functions">AppFunctions</string>
+  <string name="tool_app_functions_description">探索並呼叫已安裝應用程式提供的 Android AppFunctions 結構化能力</string>
   <string name="tool_browser_use">瀏覽網頁</string>
   <string name="tool_subagent">執行子智能體</string>
   <string name="tool_subagent_profile">管理子智能體</string>
@@ -1368,7 +1370,10 @@
   <string name="chat_image_attachment">圖片附件</string>
   <string name="chat_view_image">查看圖片</string>
   <string name="reasoning_chip_off">思考</string>
-  <string name="reasoning_chip_default">深度思考</string>
+  <string name="reasoning_chip_default">自動</string>
+  <string name="provider_reasoning_auto_tiers">自動識別支援的檔位</string>
+  <string name="provider_reasoning_auto_tiers_on">提供全部檔位</string>
+  <string name="provider_reasoning_auto_tiers_off">僅勾選該模型支援的檔位</string>
   <string name="chat_edit_preserve_following">儲存後原位更新這則訊息，並保留後續對話</string>
   <string name="chat_save_message">儲存訊息</string>
   <string name="chat_character_story_start">故事從這裡開始</string>
@@ -1668,4 +1673,23 @@
   <string name="compaction_sheet_summary_tokens">摘要 %1$s tok</string>
   <string name="compaction_sheet_empty_legacy">此筆歷史壓縮記錄未儲存摘要正文。</string>
   <string name="compaction_sheet_footer_note">此摘要已替代較早對話繼續傳送給模型；原始歷史仍儲存在本機，可按需檢索。</string>
+  <string name="conversation_delete_single_body">只刪除這一則訊息，後續對話會保留。</string>
+  <string name="conversation_delete_turn_title">要刪除本輪嗎？</string>
+  <string name="conversation_delete_turn_body">這一輪將被刪除，無法復原。</string>
+  <string name="turn_navigator_title">對話輪次</string>
+  <string name="turn_navigator_count">%1$d 輪</string>
+  <string name="turn_navigator_empty">（無內容）</string>
+  <string name="turn_navigator_expand">展開對話輪次</string>
+  <string name="turn_navigator_collapse">收起對話輪次</string>
+  <string name="turn_navigator_jump">跳到第 %1$d 輪</string>
+  <string name="turn_navigator_delete">刪除第 %1$d 輪</string>
+  <string name="turn_delete_title">刪除第 %1$d 輪</string>
+  <string name="turn_delete_body_single">這一輪將被刪除，無法復原。</string>
+  <plurals name="turn_delete_body_with_later">
+    <item quantity="other">這一輪連同其後的 %d 輪都會被刪除，無法復原。</item>
+  </plurals>
+  <string name="tool_skills_install_local">安裝本機技能</string>
+  <string name="tool_eta_configure_mcp">設定 MCP</string>
+  <string name="route_remote_agents">遠端智慧體</string>
+  <string name="settings_remote_agents_summary">連線區域網路 HAPI 遠端智慧體</string>
 </resources>

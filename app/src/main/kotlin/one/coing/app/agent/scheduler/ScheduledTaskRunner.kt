@@ -1,9 +1,7 @@
 package one.coing.app.agent.scheduler
 
-import android.app.KeyguardManager
 import android.content.Context
 import android.os.PowerManager
-import one.coing.app.EtaApp
 import one.coing.app.R
 import one.coing.app.agent.device.RootAccess
 import one.coing.app.agent.model.provider.AgentModelClient
@@ -11,6 +9,8 @@ import one.coing.app.agent.runtime.AgentExecutionService
 import one.coing.app.agent.runtime.archive.AgentExternalArchivePayload
 import one.coing.app.agent.runtime.ipc.AgentRuntimeClient
 import one.coing.app.agent.runtime.ipc.AgentRuntimeWire
+import one.coing.app.agent.virtualdisplay.VirtualDisplayController
+import one.coing.app.agent.virtualdisplay.VirtualDisplayController.LockedDisplayReadiness
 import one.coing.app.config.Prefs
 import one.coing.app.core.AndroidAgentLogger
 import one.coing.app.core.AppStrings
@@ -30,6 +30,7 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -38,6 +39,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runInterruptible
 
 /**
  * 定时任务执行协调器。
@@ -155,7 +157,7 @@ internal object ScheduledTaskRunner {
         advanceSchedule: Boolean,
     ): Boolean {
         val startedAt = System.currentTimeMillis()
-        val runId = "sched-${UUID.randomUUID()}"
+        val runId = "${ScheduledTaskRunContext.RUN_ID_PREFIX}${UUID.randomUUID()}"
 
         // 若上次运行仍在进行，记为跳过并推进下次排期，防止重叠并发。
         if (activeByTaskId.containsKey(task.id)) {
@@ -171,27 +173,9 @@ internal object ScheduledTaskRunner {
             return false
         }
 
-        // 锁屏状态下保护物理主屏 GUI 任务：非手动触发、开启 GUI、无后台虚拟屏且锁屏时不硬闯。
-        if (triggerSource != ScheduledTaskTriggerSource.MANUAL &&
-            task.capabilities.guiTools &&
-            shouldDeferLockedGuiTask(context)
-        ) {
-            val reason = context.getString(R.string.scheduled_skip_locked_gui_deferred)
-            recordSkippedAndAdvance(
-                context = context,
-                task = task,
-                triggerSource = triggerSource,
-                scheduledForAt = scheduledForAt,
-                reason = reason,
-            )
-            ScheduledTaskNotificationManager.notifyGuiReadyForUser(context, task, reason)
-            return false
-        }
-
         // 未开启「运行时显示进度通知」且设备具备免 FGS 后台网络豁免（电池无限制 / Root / 前台）时，
         // 跳过 AgentExecutionService，仅持有有界 WakeLock 与绑定服务，实现运行时 0 通知静默执行。
         val leaseId = "scheduled:$runId"
-        val executionJobHolder = arrayOfNulls<ActiveExecution>(1)
         val allowBoundFallback = RootAccess.isGranted
         val needForegroundLease = task.showRunningNotification || !canRunSilentlyWithoutForegroundService(context)
         if (needForegroundLease) {
@@ -220,8 +204,8 @@ internal object ScheduledTaskRunner {
         ) * 1000L
         val wakeLock = acquireBoundedWakeLock(context, timeoutMs + 30_000L)
 
-        val job = scope.launch {
-            val execution = executionJobHolder[0]
+        lateinit var active: ActiveExecution
+        val job = scope.launch(start = CoroutineStart.LAZY) {
             try {
                 executeInternal(
                     context = context,
@@ -232,7 +216,7 @@ internal object ScheduledTaskRunner {
                     startedAt = startedAt,
                     advanceSchedule = advanceSchedule,
                     timeoutMs = timeoutMs,
-                    execution = execution,
+                    execution = active,
                 )
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -265,16 +249,9 @@ internal object ScheduledTaskRunner {
                         autoDisabled = commit.autoDisabledNow,
                     )
                 }
-            } finally {
-                ScheduledTaskRunReportRegistry.clear(runId)
-                activeByTaskId.remove(task.id)
-                publishActiveTasks()
-                if (needForegroundLease) AgentExecutionService.release(leaseId)
-                releaseWakeLockSafely(wakeLock)
             }
         }
-        val active = ActiveExecution(taskId = task.id, runId = runId, job = job)
-        executionJobHolder[0] = active
+        active = ActiveExecution(taskId = task.id, runId = runId, job = job)
         val previous = activeByTaskId.putIfAbsent(task.id, active)
         if (previous != null) {
             job.cancel()
@@ -282,7 +259,15 @@ internal object ScheduledTaskRunner {
             releaseWakeLockSafely(wakeLock)
             return false
         }
+        job.invokeOnCompletion {
+            ScheduledTaskRunReportRegistry.clear(runId)
+            activeByTaskId.remove(task.id, active)
+            publishActiveTasks()
+            if (needForegroundLease) AgentExecutionService.release(leaseId)
+            releaseWakeLockSafely(wakeLock)
+        }
         publishActiveTasks()
+        job.start()
         return true
     }
 
@@ -332,6 +317,18 @@ internal object ScheduledTaskRunner {
                 )
             }
             return
+        }
+
+        if (ScheduledTaskRunContext.requiresLockedVirtualDisplay(context, triggerSource, task.capabilities.guiTools)) {
+            val reason = lockedDisplayDeferralReason(context)
+            if (reason != null &&
+                ScheduledTaskRunContext.requiresLockedVirtualDisplay(context, triggerSource, task.capabilities.guiTools)
+            ) {
+                AndroidAgentLogger.info("Locked scheduled GUI deferred: runId=$runId reason=$reason")
+                recordSkippedAndAdvance(context, task, triggerSource, scheduledForAt, reason)
+                ScheduledTaskNotificationManager.notifyGuiReadyForUser(context, task, reason)
+                return
+            }
         }
 
         val modelLabel = listOf(baseModelConfig.providerName, baseModelConfig.modelDisplayName.ifBlank { baseModelConfig.model })
@@ -395,10 +392,24 @@ internal object ScheduledTaskRunner {
                 AgentRuntimeClient(context, AndroidAgentLogger).cancelRun(runId)
             }
         }
-        val runResult = try {
+        val runOutcome = try {
             AgentRuntimeClient(context, AndroidAgentLogger).run(request) { _ -> }
         } finally {
             watchdog.cancel()
+        }
+        val runResult = when (runOutcome) {
+            is AgentRuntimeClient.RunOutcome.Completed -> runOutcome.result
+            AgentRuntimeClient.RunOutcome.Detached -> {
+                // 定时任务执行器自身持有运行记录与看门狗，等待意外中断时显式取消孤儿运行，保持库与 Runtime 一致。
+                runCatching { AgentRuntimeClient(context, AndroidAgentLogger).cancelRun(runId) }
+                AgentRuntimeWire.RunResult(
+                    runId = runId,
+                    ok = false,
+                    content = "",
+                    error = context.getString(R.string.runtime_err_wait_interrupted),
+                    contextSnapshotRef = runId,
+                )
+            }
         }
 
         val finishedAt = System.currentTimeMillis()
@@ -561,14 +572,21 @@ internal object ScheduledTaskRunner {
         )
     }
 
-    /** 仅当设备处于锁屏状态，且不满足后台受信任虚拟屏条件时，避免后台强闯物理主屏。 */
-    private fun shouldDeferLockedGuiTask(context: Context): Boolean {
-        val keyguard = context.getSystemService(KeyguardManager::class.java)
-        val isLocked = keyguard?.isKeyguardLocked == true
-        if (!isLocked) return false
-        val virtualDisplayPossible = Prefs.isEnabled(Prefs.Keys.AGENT_VIRTUAL_DISPLAY_ENABLED) &&
-            (RootAccess.isGranted || EtaApp.serviceInstance != null)
-        return !virtualDisplayPossible
+    private suspend fun lockedDisplayDeferralReason(context: Context): String? {
+        if (!Prefs.isEnabled(Prefs.Keys.AGENT_VIRTUAL_DISPLAY_ENABLED)) {
+            return context.getString(R.string.scheduled_skip_locked_gui_deferred)
+        }
+        val readiness = runInterruptible {
+            if (!RootAccess.isGranted) RootAccess.awaitOrRetryIfPreviouslyGranted(context)
+            VirtualDisplayController.prepareForLockedRun(context)
+        }
+        val reasonRes = when (readiness) {
+            is LockedDisplayReadiness.Ready -> return null
+            LockedDisplayReadiness.Failure.CREATION_FAILED -> R.string.scheduled_locked_gui_display_creation_failed
+            LockedDisplayReadiness.Failure.ISOLATION_UNAVAILABLE -> R.string.scheduled_locked_gui_display_isolation_failed
+            LockedDisplayReadiness.Failure.WAKE_FAILED -> R.string.scheduled_locked_gui_display_wake_failed
+        }
+        return context.getString(R.string.scheduled_skip_locked_gui_display_unavailable, context.getString(reasonRes))
     }
 
     private fun summarizeOutput(raw: String): String {

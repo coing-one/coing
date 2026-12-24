@@ -1,0 +1,9 @@
+<resources>
+    <string name="new_chat_default_model">New chat default model</string>
+    <string name="new_chat_follow_current_model">Follow current default model</string>
+    <string name="new_chat_model_unavailable">Saved model unavailable; using current default</string>
+    <string name="new_chat_default_effort">New chat reasoning effort</string>
+    <string name="new_chat_follow_thinking_setting">Follow thinking default</string>
+    <string name="new_chat_effort_summary">Unsupported levels fall back to an available level for the model.</string>
+    <string name="new_chat_thinking_switch_summary">Used when new chat reasoning effort follows this switch.</string>
+</resources>

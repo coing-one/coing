@@ -282,14 +282,35 @@ internal class MarkdownInlineBuilder(
     }
 
     private fun AnnotatedString.Builder.appendCode(code: String) {
-        withStyle(
-            SpanStyle(
-                fontFamily = EtaMonospace,
-                fontSize = 0.87.em,
-                color = style.codeColor,
-                background = style.codeBackground,
-            ),
-        ) {
+        val localFilePath = MarkdownPathLinks.resolve(code)
+        val spanStyle = SpanStyle(
+            fontFamily = EtaMonospace,
+            fontSize = 0.87.em,
+            color = if (localFilePath != null) style.linkColor else style.codeColor,
+            background = style.codeBackground,
+        )
+        if (localFilePath != null) {
+            withLink(
+                LinkAnnotation.Clickable(
+                    tag = "eta_local_path",
+                    styles = TextLinkStyles(
+                        style = spanStyle,
+                        pressedStyle = spanStyle.copy(background = style.linkColor.copy(alpha = 0.16f)),
+                    ),
+                    linkInteractionListener = {
+                        one.coing.app.EtaApp.appContext?.let { ctx ->
+                            MarkdownPathLinks.open(ctx, localFilePath)
+                        }
+                    },
+                ),
+            ) {
+                appendTracked(' ')
+                appendTracked(code)
+                appendTracked(' ')
+            }
+            return
+        }
+        withStyle(spanStyle) {
             // 前后窄空格让底色不紧贴字形边缘，读起来像独立的代码标记。
             appendTracked(' ')
             appendTracked(code)

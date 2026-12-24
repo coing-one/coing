@@ -111,6 +111,18 @@ enum class SystemNoticeCode(val wireValue: String) {
     }
 }
 
+/** 上下文压缩的持久化终态；与运行期 [SystemNoticeMessageUi.running] 正交。 */
+enum class CompactionOutcome(val wireValue: String) {
+    Succeeded("succeeded"),
+    Failed("failed");
+
+    companion object {
+        fun fromWireValue(value: String?): CompactionOutcome? = entries.firstOrNull {
+            it.wireValue == value
+        }
+    }
+}
+
 /** coing 自己生成的消息只保存稳定状态码，展示时再按当前语言解析。 */
 @Immutable
 data class SystemNoticeMessageUi(
@@ -126,6 +138,7 @@ data class SystemNoticeMessageUi(
     val summaryText: String? = null,
     val coveredUserTurns: Int? = null,
     override val createdAtMillis: Long = 0L,
+    val compactionOutcome: CompactionOutcome? = null,
 ) : AgentChatMessageUi
 
 @Immutable
@@ -175,7 +188,11 @@ data class ThinkingMessageUi(
     val elapsedSeconds: Int? = null,
     val collapsed: Boolean = false,
     override val createdAtMillis: Long = 0L,
-) : AgentChatMessageUi
+) : AgentChatMessageUi {
+    /** 仅在流式进行中或存在非空白内容时视为可见思考，统一过滤空壳历史记录。 */
+    val isVisible: Boolean
+        get() = isStreaming || content.isNotBlank()
+}
 
 /**
  * 首页的 Run trace 入口卡片：展示 Agent 当前可调用的能力分组。

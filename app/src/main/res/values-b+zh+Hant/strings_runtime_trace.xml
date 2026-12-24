@@ -20,6 +20,8 @@
     <string name="trace_arg_get_clipboard">讀取剪貼簿</string>
     <string name="trace_arg_search_apps">搜尋應用程式</string>
     <string name="trace_arg_launch_app">開啟應用程式</string>
+    <string name="trace_arg_app_functions_list">探索 AppFunctions</string>
+    <string name="trace_arg_app_functions_execute">呼叫 AppFunction</string>
     <string name="trace_arg_present_to_user">呈現到主畫面</string>
     <string name="trace_arg_get_current_context">讀取時間與位置</string>
     <string name="trace_arg_observe_screen">觀察螢幕</string>
@@ -284,6 +286,9 @@
     </plurals>
     <plurals name="trace_res_search_apps_found">
         <item quantity="other">已找到 %1$d 個應用程式</item>
+    </plurals>
+    <plurals name="trace_res_app_functions_found">
+        <item quantity="other">已探索 %1$d 個 AppFunction</item>
     </plurals>
     <plurals name="trace_res_candidates">
         <item quantity="other">%1$d 個候選</item>
@@ -720,6 +725,10 @@
     <string name="compactor_err_no_history">沒有可壓縮的歷史內容。</string>
     <string name="compactor_err_no_reduction">摘要未能縮小上下文，已保留原始上下文。</string>
     <string name="summarizer_err_invalid_summary">模型未回傳完整且有界的摘要，已保留原始上下文。</string>
+    <string name="summarizer_err_truncated">模型產生摘要時輸出遭截斷，已保留原始上下文。</string>
+    <string name="summarizer_err_content_filter">模型產生摘要時觸發內容審核限制，已保留原始上下文。</string>
+    <string name="summarizer_err_empty">模型未回傳有效摘要內容，已保留原始上下文。</string>
+    <string name="summarizer_err_too_long">模型產生的摘要超出長度上限（%1$d/%2$d 字元），已保留原始上下文。</string>
     <string name="summarizer_err_tool_call">模型在產生摘要時嘗試呼叫工具，已保留原始上下文。</string>
 
     <!-- AgentRuntime errors & details -->
@@ -758,4 +767,6 @@
     <string name="runtime_err_image_open_local">無法開啟本機圖片</string>
     <string name="runtime_err_image_ref_unreadable">圖片參照無法讀取</string>
     <string name="runtime_err_image_inline_unsupported">不支援的內嵌圖片格式</string>
+    <string name="trace_arg_skills_install_local">安裝本機技能</string>
+    <string name="trace_arg_eta_configure_mcp">設定 MCP</string>
 </resources>

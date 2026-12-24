@@ -14,6 +14,7 @@ import one.coing.app.agent.model.catalog.AgentPhoneToolCatalog
 import one.coing.app.agent.model.catalog.AgentTerminalToolCatalog
 import one.coing.app.agent.model.provider.AgentModelClient
 import one.coing.app.agent.subagent.AgentSubagentToolCatalog
+import one.coing.app.agent.tool.AgentSensitiveToolApproval
 import one.coing.app.agent.subagent.SubagentActivitySnapshot
 import one.coing.app.agent.terminal.files.FileActivityPayload
 import one.coing.app.agent.tool.AgentConsolidatedTools
@@ -39,6 +40,7 @@ internal class AgentTraceFormatter {
             "web_search" -> AppStrings.get(R.string.trace_arg_web_search, "搜索网页")
             "fetch_url" -> summarizeFetchArguments(toolCall.argumentsJson)
             "open_uri" -> summarizeOpenUriArguments(toolCall.argumentsJson)
+            "app_functions" -> summarizeAppFunctionsArguments(toolCall.argumentsJson)
             in AgentTerminalToolCatalog.names -> summarizeTerminalArguments(toolCall.name, toolCall.argumentsJson)
             "run_command" -> AppStrings.get(R.string.trace_arg_run_command_android, "执行命令 · Android")
             "write_file" -> summarizeTextLength(
@@ -136,6 +138,12 @@ internal class AgentTraceFormatter {
             "skills_list_curated" -> AppStrings.get(R.string.trace_arg_skills_list_curated, "浏览精选技能")
             "skills_inspect_github" -> AppStrings.get(R.string.trace_arg_skills_inspect_github, "查看技能详情")
             "skills_install_from_github" -> AppStrings.get(R.string.trace_arg_skills_install_from_github, "安装技能")
+            "skills_install_local" -> AppStrings.get(R.string.trace_arg_skills_install_local, "安装本地技能")
+            "eta_configure_mcp" -> summarizeKeyedArguments(
+                AppStrings.get(R.string.trace_arg_eta_configure_mcp, "配置 MCP"),
+                toolCall.argumentsJson,
+                "action",
+            )
             McpCatalogTools.SEARCH_TOOL -> summarizeQueryArguments(
                 AppStrings.get(R.string.trace_arg_mcp_search_tools, "检索 MCP 工具"),
                 toolCall.argumentsJson,
@@ -171,6 +179,9 @@ internal class AgentTraceFormatter {
             // 交互卡片的 pending 负载：投影层据此在 ToolStarted 时建卡。
             one.coing.app.agent.interaction.UserInteractionPayload
                 .initialFromArguments(toolCall.name, toolCall.argumentsJson)?.encode()
+        } else if (toolCall.name in AgentSensitiveToolApproval.toolNames) {
+            // 敏感操作在 ToolStarted 时先落审批卡，确认后执行器才真正执行。
+            AgentSensitiveToolApproval.approvalPayload(toolCall.name, toolCall.argumentsJson)?.encode()
         } else if (toolCall.name == AgentSubagentToolCatalog.TOOL_NAME) {
             SubagentActivitySnapshot.initialFromArguments(toolCall.argumentsJson)?.encodeForWire()
         } else if (toolCall.name == ImageGenToolCatalog.TOOL_NAME) {
@@ -428,6 +439,7 @@ internal class AgentTraceFormatter {
             toolName
         }
         if (effectiveName == "web_search" || effectiveName == "fetch_url") return summarizeWebResult(effectiveName, json)
+        if (effectiveName == "app_functions") return summarizeAppFunctionsResult(json)
         // 终端 exit_code != 0 时 ok=false 但没有 code 字段，必须走专用分支保留退出码与输出
         if (effectiveName in AgentTerminalToolCatalog.names || effectiveName == "run_command") {
             return summarizeTerminalResult(effectiveName, json)
@@ -824,6 +836,65 @@ internal class AgentTraceFormatter {
             joined
         }
         return "$header · $namesText"
+    }
+
+    /** AppFunctions 轨迹摘要只保留动作、包名、短函数名与计数，不暴露原始参数、返回值或第三方异常正文。 */
+    private fun summarizeAppFunctionsArguments(argumentsJson: String): String {
+        val json = runCatching { JSONObject(argumentsJson) }.getOrNull()
+        val action = json?.optString("action")?.trim()?.lowercase(Locale.ROOT).orEmpty()
+        val pkg = json?.optString("package_name")?.let(::sanitizeSummaryValue).orEmpty()
+        val shortFn = json?.optString("function_id")
+            ?.substringAfterLast('#')
+            ?.substringAfterLast('/')
+            ?.substringAfterLast('.')
+            ?.let(::sanitizeSummaryValue)
+            .orEmpty()
+        return when (action) {
+            "execute" -> {
+                val base = AppStrings.get(R.string.trace_arg_app_functions_execute, "调用 AppFunction")
+                val target = listOf(pkg, shortFn).filter(String::isNotBlank).joinToString("#")
+                if (target.isNotEmpty()) "$base · $target" else base
+            }
+            "list" -> {
+                val base = AppStrings.get(R.string.trace_arg_app_functions_list, "发现 AppFunctions")
+                if (pkg.isNotEmpty()) "$base · $pkg" else base
+            }
+            else -> AppStrings.get(R.string.tool_app_functions, "AppFunctions")
+        }
+    }
+
+    private fun summarizeAppFunctionsResult(json: JSONObject?): String {
+        val done = AppStrings.get(R.string.trace_res_done, "完成")
+        if (json == null) return done
+        if (!json.optBoolean("ok", true)) {
+            val code = json.optString("code").takeIf { it.matches(Regex("[A-Z][A-Z0-9_]{0,79}")) }
+            val failed = AppStrings.get(R.string.trace_res_failed, "失败")
+            return listOfNotNull(failed, code?.let { "code=$it" }).joinToString(" · ")
+        }
+        val action = json.optString("action")
+        if (action == "list") {
+            val returned = json.optInt("returned", -1)
+            return when {
+                returned == 0 -> AppStrings.get(R.string.trace_res_no_results, "未找到相关结果")
+                returned > 0 -> AppStrings.quantity(
+                    R.plurals.trace_res_app_functions_found,
+                    returned,
+                    "已发现 %1\$d 个 AppFunction",
+                    "已发现 %1\$d 个 AppFunction",
+                    returned,
+                )
+                else -> done
+            }
+        }
+        if (action == "execute") {
+            val shortFn = json.optString("function_id")
+                .substringAfterLast('#')
+                .substringAfterLast('/')
+                .substringAfterLast('.')
+                .let(::sanitizeSummaryValue)
+            return if (shortFn.isNotBlank()) "$done · $shortFn" else done
+        }
+        return done
     }
 
     private fun summarizeLaunchAppResult(json: JSONObject): String {

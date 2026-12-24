@@ -206,11 +206,11 @@ internal class AgentExecutionService : Service() {
             ExecutionNotificationContent.Kind.TASKS -> builder.addAction(0, getString(R.string.execution_stop), stop)
         }
 
-        // 只有 Agent run 在跑、且当前未由 GUI 悬浮窗接管顶部视觉位时才申请提升为 Live Update；
+        // 只有 Agent run 在跑、且当前未由 GUI 悬浮窗接管顶部视觉位、且未开启流体云降级时才申请提升为 Live Update；
         // GUI 运行或虚拟屏微缩镜显示期间退回普通前台通知，避免顶部同时出现两个胶囊冲突。
         // 不设置 Style：标准模板满足提升条件，标题、正文、胶囊与计时器由各 ROM 按字段自行取用。
         val chipText = content.chipText
-        if (chipText != null && !suppressLiveUpdate && Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA) {
+        if (chipText != null && FluidNotificationPolicy.allowsFluid(this) && !suppressLiveUpdate && Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA) {
             builder.setShortCriticalText(chipText).setRequestPromotedOngoing(true)
         }
         return builder.setPublicVersion(publicBuilder.build()).build()

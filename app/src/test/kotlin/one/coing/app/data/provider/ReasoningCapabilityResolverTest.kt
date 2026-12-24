@@ -12,7 +12,7 @@ class ReasoningCapabilityResolverTest {
     @Test
     fun userFacingEffortLabelsAreStableEnglishValues() {
         assertEquals(
-            listOf("Off", "Default", "Minimal", "Low", "Medium", "High", "XHigh", "Max"),
+            listOf("Off", "Auto", "Minimal", "Low", "Medium", "High", "XHigh", "Max"),
             ReasoningEffort.entries.map(ReasoningEffort::displayName),
         )
     }
@@ -159,7 +159,6 @@ class ReasoningCapabilityResolverTest {
         val expected = listOf(
             ReasoningEffort.DEFAULT,
             ReasoningEffort.LOW,
-            ReasoningEffort.MEDIUM,
             ReasoningEffort.HIGH,
         )
         assertEquals(expected, resolve(ProviderSourceTypes.STEPFUN, "step-5-preview").selectableEfforts)
@@ -213,7 +212,8 @@ class ReasoningCapabilityResolverTest {
             ),
         )
 
-        assertEquals(remote, resolved)
+        assertEquals(listOf(ReasoningEffort.MEDIUM), resolved?.supportedEfforts)
+        assertEquals(ReasoningEffort.MEDIUM, resolved?.defaultEffort)
         assertEquals(
             listOf(ReasoningEffort.DEFAULT, ReasoningEffort.MEDIUM),
             resolved?.selectableEfforts,
@@ -242,7 +242,11 @@ class ReasoningCapabilityResolverTest {
             ),
         )
 
-        assertEquals(overridden, resolved)
+        assertEquals(listOf(ReasoningEffort.MINIMAL), resolved?.supportedEfforts)
+        assertEquals(
+            listOf(ReasoningEffort.OFF, ReasoningEffort.DEFAULT, ReasoningEffort.MINIMAL),
+            resolved?.selectableEfforts,
+        )
     }
 
     @Test

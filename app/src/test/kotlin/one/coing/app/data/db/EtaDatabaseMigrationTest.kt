@@ -21,8 +21,143 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class EtaDatabaseMigrationTest {
+    // Reconstruct the pre-project schema before exercising the real forward migrations.
+    private fun removePost30Schema(db: SupportSQLiteDatabase) {
+        db.execSQL("DROP TABLE subagent_sessions")
+        db.execSQL("DROP TABLE projects")
+        db.execSQL("DROP INDEX index_conversations_project_id")
+        db.execSQL("ALTER TABLE conversations DROP COLUMN project_id")
+        db.execSQL("ALTER TABLE conversation_messages DROP COLUMN sources_json")
+        listOf("api_protocol_override", "base_url_override", "max_output_tokens", "reasoning_field", "max_output_tokens_override").forEach {
+            db.execSQL("ALTER TABLE provider_models DROP COLUMN $it")
+        }
+    }
+
+    private val migrationsFrom30 = arrayOf(
+        EtaDatabase.MIGRATION_30_31, EtaDatabase.MIGRATION_31_32, EtaDatabase.MIGRATION_32_33,
+        EtaDatabase.MIGRATION_33_34, EtaDatabase.MIGRATION_34_35, EtaDatabase.MIGRATION_35_36,
+        EtaDatabase.MIGRATION_36_37,
+    )
+
     @Test
-    fun migration6To23PreservesDataAndMovesCompleteConversationContext() {
+    fun localVersion31ReturnsToUpstreamSchemaWithoutDeletingData() {
+        val context = RuntimeEnvironment.getApplication()
+        val name = "local-v31-${UUID.randomUUID()}.db"
+        val previous = Room.databaseBuilder(context, EtaDatabase::class.java, name).build()
+        try {
+            val db = previous.openHelper.writableDatabase
+            db.execSQL("INSERT INTO runtime_results (run_id, handoff_id, handoff_source, handoff_payload, dismiss_entry_surface, ok, content, error, reasoning_content, transcript_json, context_snapshot_json, operation, rewrite_target_message_id, created_at) VALUES ('pending', 'pending', 'breeno', '{}', 0, 1, 'answer', NULL, '', '', '', 'chat', '', 1)")
+            db.execSQL("CREATE TABLE breeno_delivery_state (run_id TEXT NOT NULL PRIMARY KEY, flags INTEGER NOT NULL, FOREIGN KEY(run_id) REFERENCES runtime_results(run_id) ON DELETE CASCADE)")
+            db.execSQL("INSERT INTO breeno_delivery_state (run_id, flags) VALUES ('pending', 2)")
+            db.execSQL("UPDATE room_master_table SET identity_hash = 'legacy-local-version-31' WHERE id = 42")
+            removePost30Schema(db)
+            db.version = 31
+        } finally {
+            previous.close()
+        }
+        val database = Room.databaseBuilder(context, EtaDatabase::class.java, name)
+            .addMigrations(*migrationsFrom30)
+            .build()
+        try {
+            val db = database.openHelper.readableDatabase
+            assertEquals(37, db.version)
+            assertEquals("answer", runBlocking(Dispatchers.IO) { database.runtimeRunDao().runtimeResults().single().content })
+            db.query("SELECT flags FROM breeno_delivery_state WHERE run_id = 'pending'").use {
+                check(it.moveToFirst())
+                assertEquals(2, it.getInt(0))
+            }
+        } finally {
+            database.close()
+            context.deleteDatabase(name)
+        }
+    }
+
+    @Test
+    fun upstreamVersion26MigratesWithoutDuplicateColumns() {
+        val context = RuntimeEnvironment.getApplication()
+        val name = "upstream-v26-${UUID.randomUUID()}.db"
+        val old = Room.databaseBuilder(context, EtaDatabase::class.java, name).build()
+        try {
+            val db = old.openHelper.writableDatabase
+            db.execSQL("INSERT INTO conversations (id, title, thinking_enabled, history_json, applied_runtime_run_ids_json, created_at, updated_at) VALUES ('conv', 'title', 1, '[]', '[]', 1, 1)")
+            db.execSQL("INSERT INTO conversation_messages (id, conversation_id, sort_index, type, content, images_json, image_count, tools_json, cache_write_tokens, compaction_archive_id) VALUES ('msg', 'conv', 0, 'assistant', 'content', '[]', 0, '[]', 123, 'fold-1')")
+            removePost30Schema(db)
+            db.version = 26
+        } finally { old.close() }
+        val next = Room.databaseBuilder(context, EtaDatabase::class.java, name)
+            .addMigrations(EtaDatabase.MIGRATION_26_27, EtaDatabase.MIGRATION_27_28, EtaDatabase.MIGRATION_28_29, EtaDatabase.MIGRATION_29_30, *migrationsFrom30).build()
+        try {
+            next.openHelper.readableDatabase.query("SELECT cache_write_tokens, compaction_archive_id FROM conversation_messages WHERE id = 'msg'").use {
+                check(it.moveToFirst())
+                assertEquals(123, it.getInt(0))
+                assertEquals("fold-1", it.getString(1))
+            }
+        } finally { next.close(); context.deleteDatabase(name) }
+    }
+
+    @Test
+    fun localVersion24AddsMissingColumnsAndPreservesResults() {
+        val context = RuntimeEnvironment.getApplication()
+        val name = "local-v24-${UUID.randomUUID()}.db"
+        val previous = Room.databaseBuilder(context, EtaDatabase::class.java, name).build()
+        try {
+            val db = previous.openHelper.writableDatabase
+            db.execSQL("INSERT INTO runtime_results (run_id, handoff_id, handoff_source, handoff_payload, dismiss_entry_surface, ok, content, error, reasoning_content, transcript_json, context_snapshot_json, operation, rewrite_target_message_id, created_at) VALUES ('pending', 'pending', 'breeno', '{}', 0, 1, 'answer', NULL, '', '', '', 'chat', '', 1)")
+            db.execSQL("ALTER TABLE conversations DROP COLUMN is_pinned")
+            listOf("step_count", "llm_ms", "tool_ms", "ttft_ms", "ttft_steps", "decode_ms", "decode_tokens").forEach {
+                db.execSQL("ALTER TABLE conversation_messages DROP COLUMN $it")
+            }
+            db.execSQL("ALTER TABLE conversation_messages DROP COLUMN cache_write_tokens")
+            db.execSQL("ALTER TABLE conversation_messages DROP COLUMN compaction_archive_id")
+            removePost30Schema(db)
+            db.version = 24
+        } finally {
+            previous.close()
+        }
+        val next = Room.databaseBuilder(context, EtaDatabase::class.java, name)
+            .addMigrations(EtaDatabase.MIGRATION_24_25, EtaDatabase.MIGRATION_25_26, EtaDatabase.MIGRATION_26_27, EtaDatabase.MIGRATION_27_28, EtaDatabase.MIGRATION_28_29, EtaDatabase.MIGRATION_29_30, *migrationsFrom30).build()
+        try {
+            runBlocking(Dispatchers.IO) {
+                assertEquals("answer", next.runtimeRunDao().runtimeResults().single().content)
+            }
+        } finally {
+            next.close()
+            context.deleteDatabase(name)
+        }
+    }
+
+    @Test
+    fun migration25To37KeepsPendingResults() {
+        val context = RuntimeEnvironment.getApplication()
+        val name = "delivery-migration-${UUID.randomUUID()}.db"
+        val previous = Room.databaseBuilder(context, EtaDatabase::class.java, name).build()
+        try {
+            val db = previous.openHelper.writableDatabase
+            db.execSQL("ALTER TABLE conversation_messages DROP COLUMN cache_write_tokens")
+            db.execSQL("ALTER TABLE conversation_messages DROP COLUMN compaction_archive_id")
+            db.execSQL("INSERT INTO runtime_results (run_id, handoff_id, handoff_source, handoff_payload, dismiss_entry_surface, ok, content, error, reasoning_content, transcript_json, context_snapshot_json, operation, rewrite_target_message_id, created_at) VALUES ('pending', 'pending', 'breeno', '{}', 0, 1, 'answer', NULL, '', '', '', 'chat', '', 1)")
+            removePost30Schema(db)
+            db.version = 25
+        } finally {
+            previous.close()
+        }
+        val next = Room.databaseBuilder(context, EtaDatabase::class.java, name)
+            .addMigrations(EtaDatabase.MIGRATION_25_26, EtaDatabase.MIGRATION_26_27, EtaDatabase.MIGRATION_27_28, EtaDatabase.MIGRATION_28_29, EtaDatabase.MIGRATION_29_30, *migrationsFrom30).build()
+        try {
+            runBlocking(Dispatchers.IO) {
+                val dao = next.runtimeRunDao()
+                assertEquals("answer", dao.runtimeResults().single().content)
+                dao.acknowledgeRuntimeResult("pending")
+                assertEquals(emptyList<RuntimeResultEntity>(), dao.runtimeResults())
+            }
+        } finally {
+            next.close()
+            context.deleteDatabase(name)
+        }
+    }
+
+    @Test
+    fun migration6To30PreservesDataAndMovesCompleteConversationContext() {
         val context = RuntimeEnvironment.getApplication() as Context
         val databaseName = "migration-${UUID.randomUUID()}.db"
         createVersion6Database(context, databaseName)

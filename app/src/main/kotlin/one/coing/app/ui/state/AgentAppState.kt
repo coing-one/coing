@@ -184,7 +184,7 @@ internal class AgentAppState(
         }
 
     var homeState by mutableStateOf(
-        selectedConversationId?.let(conversationsById::get) ?: emptyChatState(defaultReasoningEffort(null))
+        selectedConversationId?.let(conversationsById::get) ?: newChatState()
     )
         private set
 
@@ -372,7 +372,7 @@ internal class AgentAppState(
         }
         if (!homeState.isConversationLoaded) return
         val resolved = if (isUnboundBlankDraft() && !currentDraftReasoningCustomized) {
-            val effort = defaultReasoningEffort(currentReasoningCapabilities)
+            val effort = newChatReasoningEffort(currentReasoningCapabilities)
             homeState.copy(
                 thinkingEnabled = effort.enablesReasoning,
                 reasoningEffort = effort,
@@ -401,7 +401,9 @@ internal class AgentAppState(
     private fun observeDefaultReasoningPreferences() {
         val prefs = Prefs.localAgentPreferences() ?: return
         val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-            if (key != Prefs.Keys.AGENT_DEFAULT_REASONING_EFFORT) {
+            if (key != Prefs.Keys.AGENT_DEFAULT_REASONING_EFFORT &&
+                key != Prefs.Keys.NEW_CHAT_REASONING_EFFORT
+            ) {
                 return@OnSharedPreferenceChangeListener
             }
             scope.launch(Dispatchers.Main.immediate) {
@@ -417,7 +419,7 @@ internal class AgentAppState(
 
     private fun syncUnboundDraftDefaultReasoning() {
         if (!homeState.isConversationLoaded || !isUnboundBlankDraft() || currentDraftReasoningCustomized) return
-        val effort = defaultReasoningEffort(currentReasoningCapabilities)
+        val effort = newChatReasoningEffort(currentReasoningCapabilities)
         homeState = homeState.copy(
             thinkingEnabled = effort.enablesReasoning,
             reasoningEffort = effort,
@@ -806,11 +808,13 @@ internal class AgentAppState(
         refreshConversationSummaries()
         val observationJob = scope.launch(Dispatchers.IO, start = CoroutineStart.LAZY) {
             val client = AgentRuntimeClient(appContext, AndroidAgentLogger)
-            val outcome = client.attachRun(
-                runId = runId,
-                onReplay = { events -> restoreRunEvents(runId, events, replayEpochMs = System.currentTimeMillis()) },
-                onEvent = { event -> enqueueRunEvent(runId, event) },
-            )
+            val outcome = runInterruptible {
+                client.attachRun(
+                    runId = runId,
+                    onReplay = { events -> restoreRunEvents(runId, events, replayEpochMs = System.currentTimeMillis()) },
+                    onEvent = { event -> enqueueRunEvent(runId, event) },
+                )
+            }
             when (outcome) {
                 is AgentRuntimeClient.AttachOutcome.Completed -> {
                     withContext(Dispatchers.Main) {
@@ -1432,7 +1436,7 @@ internal class AgentAppState(
         currentDraftReasoningCustomized = false
         selectedConversationId = null
         draftProjectId = validProjectId
-        homeState = emptyChatState(defaultReasoningEffort())
+        homeState = newChatState()
         refreshConversationModel()
         conversationPaneState = conversationPaneState.copy(
             selectedConversationId = null,
@@ -1567,6 +1571,19 @@ internal class AgentAppState(
         }
         refreshConversationSummaries()
         persistConversations()
+    }
+
+    private fun newChatState(): AgentChatHomeUiState {
+        val prefs = Prefs.localAgentPreferences()
+        return emptyChatState(newChatReasoningEffort(null)).copy(
+            modelId = prefs?.getString(Prefs.Keys.NEW_CHAT_MODEL_ID, null)?.takeIf { it.isNotBlank() },
+        )
+    }
+
+    private fun newChatReasoningEffort(capabilities: ModelReasoningCapabilities?): ReasoningEffort {
+        val value = Prefs.localAgentPreferences()?.getString(Prefs.Keys.NEW_CHAT_REASONING_EFFORT, null)
+        val effort = ReasoningEffort.fromWireValue(value) ?: return defaultReasoningEffort(capabilities)
+        return capabilities?.normalize(effort) ?: effort
     }
 
     fun branchConversation(conversationId: String, messageId: String, draftText: String = homeState.input) {
@@ -1938,6 +1955,14 @@ internal class AgentAppState(
             val commands = AgentCommands.build(
                 skills = commandSkillsProvider(),
                 modelSummary = appContext.getString(R.string.command_model_summary),
+                summaries = AgentCommands.BuiltInSummaries(
+                    newConversation = appContext.getString(R.string.command_new_summary),
+                    clearConversation = appContext.getString(R.string.command_clear_summary),
+                    rename = appContext.getString(R.string.command_rename_summary),
+                    fluid = appContext.getString(R.string.command_fluid_summary),
+                    status = appContext.getString(R.string.command_status_summary),
+                    help = appContext.getString(R.string.command_help_summary),
+                ),
             )
             when (val parsed = AgentCommands.parse(prompt, commands)) {
                 is AgentCommandInput.SkillRun -> {
@@ -1957,6 +1982,55 @@ internal class AgentAppState(
                         selectModel(option.id)
                         return
                     }
+                }
+                is AgentCommandInput.NewConversation -> {
+                    updateCurrentConversation(homeState.copy(input = ""), updateTimestamp = false)
+                    createConversation()
+                    Toast.makeText(appContext, "已新建会话", Toast.LENGTH_SHORT).show()
+                    return
+                }
+                is AgentCommandInput.Rename -> {
+                    updateCurrentConversation(homeState.copy(input = ""), updateTimestamp = false)
+                    val convId = selectedConversationId
+                    if (parsed.name.isBlank() || convId.isNullOrBlank()) {
+                        Toast.makeText(appContext, "用法：/rename <新名称>", Toast.LENGTH_SHORT).show()
+                    } else {
+                        renameConversation(convId, parsed.name)
+                        Toast.makeText(appContext, "已重命名为「${parsed.name}」", Toast.LENGTH_SHORT).show()
+                    }
+                    return
+                }
+                is AgentCommandInput.Fluid -> {
+                    updateCurrentConversation(homeState.copy(input = ""), updateTimestamp = false)
+                    when (parsed.argument.lowercase()) {
+                        "off", "downgrade", "0", "false" -> {
+                            one.coing.app.agent.runtime.FluidNotificationPolicy.set(appContext, true)
+                            Toast.makeText(appContext, "流体云通知已降级为普通通知", Toast.LENGTH_SHORT).show()
+                        }
+                        "on", "1", "true" -> {
+                            one.coing.app.agent.runtime.FluidNotificationPolicy.set(appContext, false)
+                            Toast.makeText(appContext, "已恢复流体云实时通知", Toast.LENGTH_SHORT).show()
+                        }
+                        else -> {
+                            val downgraded = one.coing.app.agent.runtime.FluidNotificationPolicy.isDowngraded(appContext)
+                            val stateLabel = if (downgraded) "已降级（普通通知）" else "已开启（流体云）"
+                            Toast.makeText(appContext, "当前通知模式：$stateLabel（用法：/fluid on|off）", Toast.LENGTH_LONG).show()
+                        }
+                    }
+                    return
+                }
+                is AgentCommandInput.Status -> {
+                    updateCurrentConversation(homeState.copy(input = ""), updateTimestamp = false)
+                    val msgCount = homeState.messages.size
+                    val downgraded = one.coing.app.agent.runtime.FluidNotificationPolicy.isDowngraded(appContext)
+                    val fluidLabel = if (downgraded) "普通通知" else "流体云"
+                    Toast.makeText(appContext, "消息数：$msgCount · 通知模式：$fluidLabel", Toast.LENGTH_LONG).show()
+                    return
+                }
+                is AgentCommandInput.Help -> {
+                    updateCurrentConversation(homeState.copy(input = ""), updateTimestamp = false)
+                    Toast.makeText(appContext, AgentCommands.helpText(commands), Toast.LENGTH_LONG).show()
+                    return
                 }
                 is AgentCommandInput.Text -> Unit
             }
@@ -1994,7 +2068,9 @@ internal class AgentAppState(
         }
 
         val edit = homeState.messageEdit
-        if (edit == null && selectedConversationId?.isReadOnlyExternalArchiveConversation() == true) {
+        if (edit == null && selectedConversationId?.isExternalArchiveConversation() == true &&
+            !homeState.hasScheduledTaskRun()
+        ) {
             moveCurrentDraftToNewConversation()
         }
 
@@ -2164,7 +2240,7 @@ internal class AgentAppState(
         val nextAutoTitle = defaultConversationTitle(prompt, fileReferences)
         val hasPriorUserMessages = state.hasEarlierMessages || state.messages.any { it is UserMessageUi }
         val isInitialTurn = editBoundary == null &&
-            !conversationId.isReadOnlyExternalArchiveConversation() &&
+            !conversationId.isExternalArchiveConversation() &&
             if (roleplay == null) {
                 state.messages.isEmpty() && !state.hasEarlierMessages
             } else {
@@ -2299,6 +2375,69 @@ internal class AgentAppState(
                 Toast.makeText(appContext, R.string.conversation_load_turn_start, Toast.LENGTH_SHORT).show()
             }
         }
+
+    /**
+     * 删除单条消息（不动后面的轮次）。
+     *
+     * 与 [deleteMessageTurn] 的区别：那个按「用户轮次」整段截断，删用户消息会连带它后面的回答；
+     * 这里只移除被点的那一条，并同步清理模型上下文（history/journal）与角色扮演映射。
+     */
+    fun deleteSingleMessage(messageId: String) {
+        if (homeState.isStreaming || homeState.messageEdit != null || isBranchingCurrentConversation) return
+        val conversationId = selectedConversationId ?: return
+        if (homeState.messages.none { it.id == messageId }) return
+        if (homeState.roleplay != null && messageId.startsWith("greeting-")) {
+            val originalId = homeState.roleplayMessages.links[messageId]?.transcriptMessageId ?: return
+            val updated = homeState.copy(
+                messages = homeState.messages.filterNot { it.id == messageId },
+                journal = homeState.journal.filterNot { it.messageId == originalId },
+                history = homeState.history.filterNot { it.messageId == originalId || it.contextSummary },
+                roleplayMessages = homeState.roleplayMessages.copy(
+                    links = homeState.roleplayMessages.links - messageId,
+                    revisions = homeState.roleplayMessages.revisions - messageId,
+                ),
+                messageEdit = null,
+            )
+            val history = RoleplayConversationReducer.projectJournal(updated) ?: return
+            updateConversation(conversationId, updated.copy(history = history))
+            refreshConversationSummaries()
+            persistConversations()
+            return
+        }
+        val removed = AgentConversationRevisionReducer.deleteSingle(homeState, messageId) ?: return
+        val revised = if (removed.roleplay == null) removed else {
+            val rebuilt = removed.copy(
+                roleplayMessages = removed.roleplayMessages.copy(
+                    links = removed.roleplayMessages.links - messageId,
+                    revisions = removed.roleplayMessages.revisions - messageId,
+                ),
+            )
+            val history = RoleplayConversationReducer.projectJournal(rebuilt)
+            if (history != null) rebuilt.copy(history = history) else rebuilt
+        }
+        if (revised.messages.isEmpty() && !revised.hasEarlierMessages) {
+            titleGenerationJobs.remove(conversationId)?.cancel()
+            pendingAutoTitleFallbacks.remove(conversationId)
+            autoTitleAttemptedIds.remove(conversationId)
+            autoGeneratedTitleIds.remove(conversationId)
+            manuallyRenamedConversationIds.remove(conversationId)
+            conversationsById = conversationsById - conversationId
+            conversationTitles = conversationTitles - conversationId
+            conversationUpdatedAt = conversationUpdatedAt - conversationId
+            attachmentController.invalidatePendingOwner()
+            currentDraftReasoningCustomized = false
+            selectedConversationId = null
+            homeState = emptyChatState(defaultReasoningEffort())
+            refreshConversationModel()
+            conversationPaneState = conversationPaneState.copy(selectedConversationId = null)
+            refreshConversationSummaries()
+            persistConversations()
+            return
+        }
+        updateConversation(conversationId, revised)
+        refreshConversationSummaries()
+        persistConversations()
+    }
 
     fun deleteMessageTurn(messageId: String) {
         if (homeState.isStreaming || homeState.messageEdit != null || isBranchingCurrentConversation) return
@@ -2547,7 +2686,7 @@ internal class AgentAppState(
                 }
                 return@launch
             }
-            val result = runInterruptible {
+            val outcome = runInterruptible {
                 AgentRuntimeClient(appContext, AndroidAgentLogger).run(
                     request = AgentRuntimeWire.RunRequest(
                         operation = operation,
@@ -2573,8 +2712,10 @@ internal class AgentAppState(
                     onEvent = { event -> enqueueRunEvent(runId, event) },
                 )
             }
-            withContext(Dispatchers.Main) {
-                applyRunResult(runId, result, acknowledgeRuntimeResult = true)
+            if (outcome is AgentRuntimeClient.RunOutcome.Completed) {
+                withContext(Dispatchers.Main) {
+                    applyRunResult(runId, outcome.result, acknowledgeRuntimeResult = true)
+                }
             }
         }
         runStore.observe(runId, preparationJob)
@@ -2813,13 +2954,16 @@ internal class AgentAppState(
             result.error
         }
         updateRunTrace(runId) { messages ->
-            runMessageProjector.finishContextCompaction(runId,
-                runMessageProjector.finalizeRun(runId, messages),
-                if (result.ok) {
+            runMessageProjector.finishContextCompaction(
+                runId = runId,
+                messages = runMessageProjector.finalizeRun(runId, messages),
+                detail = if (result.ok) {
                     appContext.getString(R.string.ui_misc_compaction_completed)
                 } else {
                     compactionErrorDetail ?: appContext.getString(R.string.ui_misc_compaction_stopped)
-                })
+                },
+                failed = !result.ok,
+            )
         }
         if (result.contextSnapshotRef.isBlank()) {
             applyConversationHistoryResult(runId, result.transcript, result.contextSnapshot, !result.ok || result.contextSnapshot != null)
@@ -2944,7 +3088,7 @@ internal class AgentAppState(
     ) {
         if (conversationId in pendingConversationDeletes ||
             conversationId in manuallyRenamedConversationIds ||
-            conversationId.isReadOnlyExternalArchiveConversation()
+            conversationId.isExternalArchiveConversation()
         ) {
             pendingAutoTitleFallbacks.remove(conversationId)
             return
@@ -3265,8 +3409,13 @@ private fun AgentChatHomeUiState.canReplaceMessageWindowOf(saved: AgentChatHomeU
         messages === saved.messages && messageStartIndex == saved.messageStartIndex &&
         history === saved.history && journal === saved.journal && roleplayMessages == saved.roleplayMessages
 
-private fun String.isReadOnlyExternalArchiveConversation(): Boolean =
+private fun String.isExternalArchiveConversation(): Boolean =
     startsWith(AgentConversationIdentity.EXTERNAL_ARCHIVE_PREFIX)
+
+// 已归档的会话 ID 不含来源，使用持久化的运行 ID 识别旧定时任务及已挂载的运行。
+private fun AgentChatHomeUiState.hasScheduledTaskRun(): Boolean =
+    appliedRuntimeRunIds.any { it.startsWith(ScheduledTaskRunContext.RUN_ID_PREFIX) } ||
+        messages.any { it is UserMessageUi && it.id.startsWith("user-${ScheduledTaskRunContext.RUN_ID_PREFIX}") }
 
 private fun agentBooleanForUi(key: String): Boolean {
     return Prefs.isEnabled(key)

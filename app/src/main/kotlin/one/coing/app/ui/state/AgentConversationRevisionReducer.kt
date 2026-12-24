@@ -104,6 +104,86 @@ internal object AgentConversationRevisionReducer {
         )
     }
 
+    /**
+     * 只删除指定的那一条消息，不动它后面的一轮。
+     *
+     * 与 [deleteFromTurn]（以用户轮次为边界截断）不同：这里只从展示列表里移除目标消息，
+     * 并在模型上下文（history/journal）里同步移除对应条目。若目标是工具活动/媒体消息
+     * （id 形如 `runId-tool-round-toolCallId`），还会清掉对应 tool 结果和 assistant 的
+     * tool_call；移除后留下没有对应 assistant tool_calls 的孤立 tool 结果一并清掉，
+     * 避免下一次请求被服务端拒绝。
+     */
+    fun deleteSingle(state: AgentChatUiState, targetMessageId: String): AgentChatUiState? {
+        if (state.messages.none { it.id == targetMessageId }) return null
+        val messages = state.messages.filterNot { it.id == targetMessageId }
+        val history = pruneContext(state.history, targetMessageId)
+        val journal = if (state.journal.isEmpty()) state.journal else pruneContext(state.journal, targetMessageId)
+        return state.copy(messages = messages, history = history, journal = journal, messageEdit = null)
+    }
+
+    /** 移除目标消息（含 UI 与模型侧 id 差异、工具/媒体 id 映射），并清掉失去归属的 tool 结果。 */
+    private fun pruneContext(
+        source: List<AgentModelClient.ConversationMessage>,
+        removedMessageId: String,
+    ): List<AgentModelClient.ConversationMessage> {
+        val removedMessageIds = buildSet {
+            add(removedMessageId)
+            // UI 助手消息 id 为 assistant-<runId>-<round>-<index>，模型侧为 assistant-<runId>-<round>。
+            if (removedMessageId.startsWith("assistant-")) {
+                val trimmed = removedMessageId.substringBeforeLast('-', missingDelimiterValue = "")
+                if (trimmed.isNotBlank() && removedMessageId.substringAfterLast('-').toIntOrNull() != null) {
+                    add(trimmed)
+                }
+            }
+        }
+        val removedToolCallIds = buildSet {
+            val marker = removedMessageId.indexOf("-tool-")
+            if (marker >= 0) {
+                val afterRound = removedMessageId.substring(marker + "-tool-".length)
+                val callId = afterRound.substringAfter('-', missingDelimiterValue = "")
+                if (callId.isNotBlank() && callId != "unknown") add(callId)
+            }
+        }
+        val trimmed = source.filterNot { message ->
+            message.messageId in removedMessageIds ||
+                (message.role == "tool" && message.toolCallId.isNotBlank() && message.toolCallId in removedToolCallIds)
+        }
+        val sanitized = trimmed.mapNotNull { message ->
+            if (message.role != "assistant" || message.toolCallsJson.isBlank() || removedToolCallIds.isEmpty()) {
+                return@mapNotNull message
+            }
+            val filtered = filterToolCalls(message.toolCallsJson, removedToolCallIds)
+            if (filtered == null) return@mapNotNull message
+            if (filtered == "[]" && message.content.isBlank()) null
+            else message.copy(toolCallsJson = filtered)
+        }
+        val callIds = sanitized
+            .filter { it.role == "assistant" && it.toolCallsJson.isNotBlank() }
+            .flatMap { extractToolCallIds(it.toolCallsJson) }
+            .toSet()
+        return sanitized.filterNot { it.role == "tool" && it.toolCallId.isNotBlank() && it.toolCallId !in callIds }
+    }
+
+    /** 从 tool_calls JSON 里取出 id 字段；解析失败按空处理（宁可不裁剪，也不误删）。 */
+    private fun extractToolCallIds(json: String): List<String> = runCatching {
+        val array = org.json.JSONArray(json)
+        (0 until array.length()).mapNotNull { index ->
+            array.optJSONObject(index)?.optString("id")?.takeIf { it.isNotBlank() }
+        }
+    }.getOrDefault(emptyList())
+
+    /** 过滤掉被删除消息对应的 tool_call；返回 null 表示 JSON 不可解析，保持原样。 */
+    private fun filterToolCalls(json: String, removedIds: Set<String>): String? = runCatching {
+        val array = org.json.JSONArray(json)
+        val kept = org.json.JSONArray()
+        for (index in 0 until array.length()) {
+            val item = array.optJSONObject(index)
+            val id = item?.optString("id").orEmpty()
+            if (id !in removedIds) kept.put(item ?: array.opt(index))
+        }
+        kept.toString()
+    }.getOrNull()
+
     fun visibleMessagesForEdit(
         messages: List<AgentChatMessageUi>,
         targetMessageId: String?,

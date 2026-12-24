@@ -30,6 +30,7 @@ import one.coing.app.agent.accessibility.AgentAccessibilityService
 import one.coing.app.agent.voice.AssistantRoleHelper
 import one.coing.app.config.PowerAssistantTarget
 import one.coing.app.config.Prefs
+import one.coing.app.data.model.ProviderAuthModes
 import one.coing.app.data.model.ReasoningEffort
 import one.coing.app.data.model.StartupConversationMode
 import one.coing.app.data.model.enabledModel
@@ -199,6 +200,35 @@ private fun SettingsPageContent(
         mutableStateOf(Prefs.cachedRemotePreferencesForUi(EtaApp.serviceInstance))
     }
     val agentPrefs = remember { Prefs.localAgentPreferences() }
+    var newChatModelId by remember(agentPrefs) {
+        mutableStateOf(agentPrefs?.getString(Prefs.Keys.NEW_CHAT_MODEL_ID, "").orEmpty())
+    }
+    var newChatEffort by remember(agentPrefs) {
+        mutableStateOf(agentPrefs?.getString(Prefs.Keys.NEW_CHAT_REASONING_EFFORT, "").orEmpty())
+    }
+    val enabledModels = providers.filter {
+        it.isEnabled && (ProviderAuthModes.isOAuth(it.authMode) ||
+            (it.authMode == ProviderAuthModes.API_KEY && it.apiKey.isNotBlank()))
+    }.flatMap { provider ->
+        provider.models.filter { it.isEnabled }.map { model -> model.id to "${provider.name} / ${model.displayName}" }
+    }
+    val unavailableModel = newChatModelId.isNotBlank() && enabledModels.none { it.first == newChatModelId }
+    val modelChoices = listOf("" to stringResource(R.string.new_chat_follow_current_model)) +
+        (if (unavailableModel) listOf(newChatModelId to stringResource(R.string.new_chat_model_unavailable)) else emptyList()) + enabledModels
+    val effortChoices = listOf("" to stringResource(R.string.new_chat_follow_thinking_setting)) +
+        ReasoningEffort.entries.map { it.wireValue to it.displayName }
+    val modelIndex = modelChoices.indexOfFirst { it.first == newChatModelId }.coerceAtLeast(0)
+    val effortIndex = effortChoices.indexOfFirst { it.first == newChatEffort }.coerceAtLeast(0)
+    val setModel: (Int) -> Unit = { index ->
+        modelChoices.getOrNull(index)?.let {
+            agentPrefs?.edit()?.putString(Prefs.Keys.NEW_CHAT_MODEL_ID, it.first)?.apply()
+        }
+    }
+    val setEffort: (Int) -> Unit = { index ->
+        effortChoices.getOrNull(index)?.let {
+            agentPrefs?.edit()?.putString(Prefs.Keys.NEW_CHAT_REASONING_EFFORT, it.first)?.apply()
+        }
+    }
     val pickerState = remember(providers, selectedProviderId, selectedModelId) {
         AgentModelPickerProjector.project(providers, selectedProviderId, selectedModelId)
     }
@@ -228,8 +258,16 @@ private fun SettingsPageContent(
     DisposableEffect(agentPrefs) {
         val targetPrefs = agentPrefs ?: return@DisposableEffect onDispose {}
         val listener = SharedPreferences.OnSharedPreferenceChangeListener { changedPrefs, key ->
-            if (key == Prefs.Keys.AGENT_DEFAULT_REASONING_EFFORT) {
-                savedDefaultEffort = Prefs.defaultReasoningEffort(changedPrefs)
+            when (key) {
+                Prefs.Keys.AGENT_DEFAULT_REASONING_EFFORT -> {
+                    savedDefaultEffort = Prefs.defaultReasoningEffort(changedPrefs)
+                }
+                Prefs.Keys.NEW_CHAT_MODEL_ID -> {
+                    newChatModelId = changedPrefs.getString(key, "").orEmpty()
+                }
+                Prefs.Keys.NEW_CHAT_REASONING_EFFORT -> {
+                    newChatEffort = changedPrefs.getString(key, "").orEmpty()
+                }
             }
         }
         targetPrefs.registerOnSharedPreferenceChangeListener(listener)
@@ -436,6 +474,23 @@ private fun SettingsPageContent(
                     summary = stringResource(R.string.usage_stats_summary),
                     onClick = { showUsageStats = true },
                 )
+                GlassDropdownPreference(
+                    title = stringResource(R.string.new_chat_default_model),
+                    items = modelChoices.map { it.second },
+                    selectedIndex = modelIndex,
+                    onSelectedIndexChange = setModel,
+                    backdrop = currentGlassOverlayBackdrop(),
+                    enabled = agentPrefs != null,
+                )
+                GlassDropdownPreference(
+                    title = stringResource(R.string.new_chat_default_effort),
+                    summary = stringResource(R.string.new_chat_effort_summary),
+                    items = effortChoices.map { it.second },
+                    selectedIndex = effortIndex,
+                    onSelectedIndexChange = setEffort,
+                    backdrop = currentGlassOverlayBackdrop(),
+                    enabled = agentPrefs != null,
+                )
                 if (effortOptions.size > 1) {
                     GlassDropdownPreference(
                         title = defaultEffortTitle,
@@ -510,6 +565,12 @@ private fun SettingsPageContent(
                     summary = stringResource(R.string.settings_subagents_summary),
                     onClick = { onNavigate(AppRoute.Subagents) },
                     holdDownState = selectedRoute.matchesSettingsEntry(AppRoute.Subagents),
+                )
+                ArrowPreference(
+                    title = stringResource(R.string.route_remote_agents),
+                    summary = stringResource(R.string.settings_remote_agents_summary),
+                    onClick = { onNavigate(AppRoute.RemoteAgents) },
+                    holdDownState = selectedRoute.matchesSettingsEntry(AppRoute.RemoteAgents),
                 )
                 ArrowPreference(
                     title = stringResource(R.string.conversation_dock_characters),
@@ -844,6 +905,7 @@ private fun AppRoute.settingsMasterEntry(): AppRoute? = when (this) {
     -> AppRoute.McpServers
 
     AppRoute.Subagents -> AppRoute.Subagents
+    AppRoute.RemoteAgents -> AppRoute.RemoteAgents
 
     AppRoute.Characters,
     is AppRoute.CharacterDetail,

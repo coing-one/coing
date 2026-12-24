@@ -6,4 +6,10 @@
     <string name="command_palette_empty">沒有符合的命令</string>
     <string name="command_skill_not_enabled">未啟用</string>
     <string name="command_model_summary">切換目前會話使用的模型</string>
+    <string name="command_new_summary">新增會話</string>
+    <string name="command_clear_summary">新增會話（同 /new）</string>
+    <string name="command_rename_summary">重新命名目前會話：/rename &lt;名稱&gt;</string>
+    <string name="command_fluid_summary">開關流體雲即時通知：/fluid on|off</string>
+    <string name="command_status_summary">查看目前會話訊息數與通知模式</string>
+    <string name="command_help_summary">列出全部可用斜線命令</string>
 </resources>

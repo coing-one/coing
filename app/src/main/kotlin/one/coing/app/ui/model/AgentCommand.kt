@@ -36,10 +36,41 @@ internal sealed interface AgentCommandInput {
 
     /** `/model` 带参数：参数为模型 id / modelId / 显示名，命中后只切模型不发送。 */
     data class ModelSwitch(val query: String) : AgentCommandInput
+
+    /** `/new` 或 `/clear`：直接新建会话。 */
+    data class NewConversation(val commandName: String) : AgentCommandInput
+
+    /** `/rename <新名称>`：重命名当前会话。 */
+    data class Rename(val name: String) : AgentCommandInput
+
+    /** `/fluid on|off`：开启或降级流体云实时通知。 */
+    data class Fluid(val argument: String) : AgentCommandInput
+
+    /** `/status`：查看当前会话消息数与通知模式。 */
+    data object Status : AgentCommandInput
+
+    /** `/help`：列出全部可用斜杠命令。 */
+    data object Help : AgentCommandInput
 }
 
 internal object AgentCommands {
     const val MODEL_COMMAND_NAME = "model"
+    const val NEW_COMMAND_NAME = "new"
+    const val CLEAR_COMMAND_NAME = "clear"
+    const val RENAME_COMMAND_NAME = "rename"
+    const val FLUID_COMMAND_NAME = "fluid"
+    const val STATUS_COMMAND_NAME = "status"
+    const val HELP_COMMAND_NAME = "help"
+
+    /** 内置命令在面板/帮助里的说明文案，由调用方按当前语言传入。 */
+    data class BuiltInSummaries(
+        val newConversation: String = "新建会话",
+        val clearConversation: String = "新建会话（同 /new）",
+        val rename: String = "重命名当前会话",
+        val fluid: String = "开关流体云实时通知",
+        val status: String = "查看当前会话与通知状态",
+        val help: String = "查看全部斜杠命令",
+    )
 
     /**
      * 组装命令表：内置命令在前，技能按名展开（只要求 installed，未启用也展开）。
@@ -49,6 +80,7 @@ internal object AgentCommands {
     fun build(
         skills: List<SkillItemUi>,
         modelSummary: String,
+        summaries: BuiltInSummaries = BuiltInSummaries(),
     ): List<AgentCommand> {
         val result = mutableListOf(
             AgentCommand(
@@ -56,8 +88,46 @@ internal object AgentCommands {
                 summary = modelSummary,
                 kind = AgentCommand.Kind.BuiltIn,
             ),
+            AgentCommand(
+                name = NEW_COMMAND_NAME,
+                summary = summaries.newConversation,
+                kind = AgentCommand.Kind.BuiltIn,
+            ),
+            AgentCommand(
+                name = CLEAR_COMMAND_NAME,
+                summary = summaries.clearConversation,
+                kind = AgentCommand.Kind.BuiltIn,
+            ),
+            AgentCommand(
+                name = RENAME_COMMAND_NAME,
+                summary = summaries.rename,
+                kind = AgentCommand.Kind.BuiltIn,
+            ),
+            AgentCommand(
+                name = FLUID_COMMAND_NAME,
+                summary = summaries.fluid,
+                kind = AgentCommand.Kind.BuiltIn,
+            ),
+            AgentCommand(
+                name = STATUS_COMMAND_NAME,
+                summary = summaries.status,
+                kind = AgentCommand.Kind.BuiltIn,
+            ),
+            AgentCommand(
+                name = HELP_COMMAND_NAME,
+                summary = summaries.help,
+                kind = AgentCommand.Kind.BuiltIn,
+            ),
         )
-        val usedNames = mutableSetOf(MODEL_COMMAND_NAME)
+        val usedNames = mutableSetOf(
+            MODEL_COMMAND_NAME,
+            NEW_COMMAND_NAME,
+            CLEAR_COMMAND_NAME,
+            RENAME_COMMAND_NAME,
+            FLUID_COMMAND_NAME,
+            STATUS_COMMAND_NAME,
+            HELP_COMMAND_NAME,
+        )
         skills.filter { it.installed }.sortedBy { it.name.lowercase() }.forEach { skill ->
             var candidate = skill.name.trim().lowercase().replace(Regex("\\s+"), "-")
             if (candidate.isBlank()) candidate = skill.id.lowercase()
@@ -92,14 +162,19 @@ internal object AgentCommands {
         val command = commands.firstOrNull { it.name.equals(name, ignoreCase = true) }
             ?: return AgentCommandInput.Text(raw)
         return when (command.kind) {
-            AgentCommand.Kind.BuiltIn -> {
-                // 目前唯一的内置命令是 /model；无参数时由面板交互处理，
-                // 直接提交无参数 /model 按普通文本发送，不拦截。
-                if (command.name == MODEL_COMMAND_NAME && rest.isNotBlank()) {
+            AgentCommand.Kind.BuiltIn -> when (command.name) {
+                // 无参数 /model 由面板交互处理，直接提交时按普通文本发送。
+                MODEL_COMMAND_NAME -> if (rest.isNotBlank()) {
                     AgentCommandInput.ModelSwitch(rest)
                 } else {
                     AgentCommandInput.Text(raw)
                 }
+                NEW_COMMAND_NAME, CLEAR_COMMAND_NAME -> AgentCommandInput.NewConversation(command.name)
+                RENAME_COMMAND_NAME -> AgentCommandInput.Rename(rest)
+                FLUID_COMMAND_NAME -> AgentCommandInput.Fluid(rest)
+                STATUS_COMMAND_NAME -> AgentCommandInput.Status
+                HELP_COMMAND_NAME -> AgentCommandInput.Help
+                else -> AgentCommandInput.Text(raw)
             }
             AgentCommand.Kind.Skill -> {
                 if (rest.isBlank()) {
@@ -111,6 +186,11 @@ internal object AgentCommands {
             }
         }
     }
+
+    /** `/help` 文本：列出全部内置命令及说明。 */
+    fun helpText(commands: List<AgentCommand>): String =
+        commands.filter { it.kind == AgentCommand.Kind.BuiltIn }
+            .joinToString("\n") { "/${it.name} — ${it.summary}" }
 
     /**
      * 面板过滤：输入（不含斜杠）含空格说明已开始写参数，面板收起返回空；

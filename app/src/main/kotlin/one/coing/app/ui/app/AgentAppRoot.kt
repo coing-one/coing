@@ -93,6 +93,7 @@ import one.coing.app.ui.model.PermissionStatusUi
 import one.coing.app.ui.model.roleplayChatUi
 import one.coing.app.ui.navigation.AgentNavigator
 import one.coing.app.ui.navigation.AppRoute
+import one.coing.app.ui.screens.settings.RemoteAgentsScreen
 import one.coing.app.ui.screens.backup.DataBackupScreen
 import one.coing.app.ui.screens.browser.AgentBrowserActivity
 import one.coing.app.ui.screens.characters.CharacterDetailScreen
@@ -345,6 +346,7 @@ fun AgentAppRoot(
     var moveToProjectRequest by remember { mutableStateOf<MoveToProjectRequest?>(null) }
     var projectDeleteTarget by remember { mutableStateOf<Project?>(null) }
     var messageDeleteTarget by remember { mutableStateOf<MessageMutationTarget?>(null) }
+    var messageTurnDeleteTarget by remember { mutableStateOf<MessageMutationTarget?>(null) }
     var messageRegenerateTarget by remember { mutableStateOf<MessageMutationTarget?>(null) }
     val conversationExportLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("text/markdown"),
@@ -1032,6 +1034,9 @@ fun AgentAppRoot(
                 onBack = onPop,
             )
         }
+        secondaryEntry<AppRoute.RemoteAgents>(swipeDismiss, showTopBarBackButton) {
+            RemoteAgentsScreen(onBack = onPop)
+        }
         secondaryEntry<AppRoute.ScheduledTasks>(swipeDismiss, showTopBarBackButton) {
             ScheduledTasksScreen(
                 onNavigate = onPush,
@@ -1172,9 +1177,12 @@ fun AgentAppRoot(
                             is AgentHomeAction.EditMessage -> agentState.beginMessageEdit(action.id)
                             AgentHomeAction.CancelMessageEdit -> agentState.cancelMessageEdit()
                             is AgentHomeAction.DeleteMessage -> {
-                                agentState.messageRevisionImpact(action.id)?.let { impact ->
-                                    messageDeleteTarget = MessageMutationTarget(action.id, impact.laterTurnCount)
-                                }
+                                // 只删这一条：不再按轮次边界计算影响，后面的对话保持不动。
+                                messageDeleteTarget = MessageMutationTarget(action.id, 0)
+                            }
+                            is AgentHomeAction.DeleteTurn -> {
+                                val impact = agentState.messageRevisionImpact(action.id)
+                                messageTurnDeleteTarget = MessageMutationTarget(action.id, impact?.laterTurnCount ?: 0)
                             }
                             is AgentHomeAction.RegenerateMessage -> {
                                 val impact = agentState.messageRevisionImpact(action.id)
@@ -1213,6 +1221,14 @@ fun AgentAppRoot(
                                         skills = skills.skillsState.skills,
                                         modelSummary = stringResource(
                                             one.coing.app.R.string.command_model_summary,
+                                        ),
+                                        summaries = one.coing.app.ui.model.AgentCommands.BuiltInSummaries(
+                                            newConversation = stringResource(one.coing.app.R.string.command_new_summary),
+                                            clearConversation = stringResource(one.coing.app.R.string.command_clear_summary),
+                                            rename = stringResource(one.coing.app.R.string.command_rename_summary),
+                                            fluid = stringResource(one.coing.app.R.string.command_fluid_summary),
+                                            status = stringResource(one.coing.app.R.string.command_status_summary),
+                                            help = stringResource(one.coing.app.R.string.command_help_summary),
                                         ),
                                     ),
                                     isBranching = agentState.isBranchingCurrentConversation,
@@ -1596,22 +1612,11 @@ fun AgentAppRoot(
 
     var retainedDeleteMessage by remember { mutableStateOf<MessageMutationTarget?>(null) }
     messageDeleteTarget?.let { retainedDeleteMessage = it }
-    val deleteMessageSummary = retainedDeleteMessage?.let { target ->
-        if (target.laterTurnCount == 0) {
-            stringResource(R.string.conversation_delete_message_body)
-        } else {
-            pluralStringResource(
-                R.plurals.conversation_delete_later_turns,
-                target.laterTurnCount,
-                target.laterTurnCount,
-            )
-        }
-    }
     GlassDialog(
         show = messageDeleteTarget != null,
         backdrop = sceneBackdrop,
         title = stringResource(R.string.conversation_delete_message_title),
-        summary = deleteMessageSummary,
+        summary = stringResource(R.string.conversation_delete_single_body),
         onDismissRequest = { messageDeleteTarget = null },
         onDismissFinished = { if (messageDeleteTarget == null) retainedDeleteMessage = null },
     ) {
@@ -1621,9 +1626,43 @@ fun AgentAppRoot(
             onCancel = { messageDeleteTarget = null },
             onConfirm = {
                 retainedDeleteMessage?.let { target ->
-                    agentState.deleteMessageTurn(target.messageId)
+                    agentState.deleteSingleMessage(target.messageId)
                 }
                 messageDeleteTarget = null
+            },
+        )
+    }
+
+    var retainedTurnDelete by remember { mutableStateOf<MessageMutationTarget?>(null) }
+    messageTurnDeleteTarget?.let { retainedTurnDelete = it }
+    val turnDeleteSummary = retainedTurnDelete?.let { target ->
+        if (target.laterTurnCount == 0) {
+            stringResource(R.string.conversation_delete_turn_body)
+        } else {
+            pluralStringResource(
+                R.plurals.conversation_delete_later_turns,
+                target.laterTurnCount,
+                target.laterTurnCount,
+            )
+        }
+    }
+    GlassDialog(
+        show = messageTurnDeleteTarget != null,
+        backdrop = sceneBackdrop,
+        title = stringResource(R.string.conversation_delete_turn_title),
+        summary = turnDeleteSummary,
+        onDismissRequest = { messageTurnDeleteTarget = null },
+        onDismissFinished = { if (messageTurnDeleteTarget == null) retainedTurnDelete = null },
+    ) {
+        DialogActions(
+            confirmText = stringResource(R.string.action_delete),
+            destructive = true,
+            onCancel = { messageTurnDeleteTarget = null },
+            onConfirm = {
+                retainedTurnDelete?.let { target ->
+                    agentState.deleteMessageTurn(target.messageId)
+                }
+                messageTurnDeleteTarget = null
             },
         )
     }
@@ -1924,6 +1963,7 @@ internal fun AppRoute.isSettingsDetailRoute(): Boolean = when (this) {
     is AppRoute.McpServerDetail,
     AppRoute.McpServerHost,
     AppRoute.McpServerCalls,
+    AppRoute.RemoteAgents,
     is AppRoute.ModelProviderDetail,
     is AppRoute.ModelProviderNew,
     is AppRoute.ModelEditor,

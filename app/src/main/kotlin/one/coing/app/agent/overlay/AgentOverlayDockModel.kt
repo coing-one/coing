@@ -22,6 +22,9 @@ internal sealed interface OverlayAnchor {
     data object TopCenter : OverlayAnchor
 
     @Immutable
+    data class Free(val centerXFraction: Float, val verticalFraction: Float) : OverlayAnchor
+
+    @Immutable
     data class SideMini(
         val edge: OverlayDockEdge,
         val verticalFraction: Float,
@@ -175,6 +178,17 @@ internal object AgentOverlayDockGeometry {
                 OverlayRect(left = x, top = y, width = w, height = h)
             }
 
+            is OverlayAnchor.Free -> {
+                val minX = viewport.safeLeftPx.toFloat()
+                val maxX = screenW - viewport.safeRightPx
+                val w = topCapsuleWidth(metrics, virtualDisplayActive).coerceAtMost((maxX - minX).coerceAtLeast(1f))
+                val h = metrics.topCapsuleHeightPx
+                val (minY, maxY, maxWithIme) = verticalTrackBounds(viewport, metrics, h)
+                val x = (screenW * anchor.centerXFraction - w / 2f).coerceIn(minX, (maxX - w).coerceAtLeast(minX))
+                val y = (minY + (maxY - minY) * anchor.verticalFraction).coerceIn(minY, maxWithIme)
+                OverlayRect(x, y, w, h)
+            }
+
             is OverlayAnchor.SideMini -> {
                 val (w, h) = sideMiniSize(metrics, virtualDisplayActive)
                 val (minY, maxYWithoutIme, maxYWithIme) = verticalTrackBounds(viewport, metrics, h)
@@ -229,6 +243,7 @@ internal object AgentOverlayDockGeometry {
 
         val preferredTop = when (originAnchor) {
             OverlayAnchor.TopCenter -> minTop
+            is OverlayAnchor.Free -> minTop + (maxTop - minTop) * originAnchor.verticalFraction
             is OverlayAnchor.SideMini, is OverlayAnchor.EdgePeek -> {
                 // 侧边飞入时落在可用视口黄金偏上位（38% 余量在上方），既优雅居中又方便单手触达底部控制按钮。
                 val availableFreeSpace = (maxTop - minTop).coerceAtLeast(0f)
@@ -341,6 +356,18 @@ internal object AgentOverlayDockGeometry {
             return OverlayAnchor.EdgePeek(edge = targetEdge, verticalFraction = verticalFraction)
         }
 
+        // A slow release in the interior keeps the capsule where the user put it.
+        if (!nearLeftEdge && !nearRightEdge && hypot(velocityX, velocityY) < fastFlingPxPerSec) {
+            val centerX = if (abs(currentRect.centerX - screenW / 2f) <= viewport.dpToPx(20f)) {
+                0.5f
+            } else {
+                (currentRect.centerX / screenW).coerceIn(0f, 1f)
+            }
+            return OverlayAnchor.Free(
+                centerX,
+                yToVerticalFraction(currentRect.centerY, metrics.topCapsuleHeightPx, viewport, metrics),
+            )
+        }
         return OverlayAnchor.SideMini(edge = targetEdge, verticalFraction = verticalFraction)
     }
 
@@ -392,13 +419,13 @@ internal object AgentOverlayDockGeometry {
     }
 
     fun anchorToMiniProgress(anchor: OverlayAnchor): Float = when (anchor) {
-        OverlayAnchor.TopCenter -> 0f
+        OverlayAnchor.TopCenter, is OverlayAnchor.Free -> 0f
         is OverlayAnchor.SideMini, is OverlayAnchor.EdgePeek -> 1f
     }
 
     fun anchorToPeekProgress(anchor: OverlayAnchor): Float = when (anchor) {
         is OverlayAnchor.EdgePeek -> 1f
-        OverlayAnchor.TopCenter, is OverlayAnchor.SideMini -> 0f
+        OverlayAnchor.TopCenter, is OverlayAnchor.Free, is OverlayAnchor.SideMini -> 0f
     }
 
     /**

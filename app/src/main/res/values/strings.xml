@@ -315,6 +315,8 @@
   <string name="tool_search_apps">Search apps</string>
   <string name="tool_launch_app">Launch app</string>
   <string name="tool_open_uri">Open with app</string>
+  <string name="tool_app_functions">AppFunctions</string>
+  <string name="tool_app_functions_description">Discover and call structured Android AppFunctions exposed by installed apps</string>
   <string name="tool_browser_use">Browse web</string>
   <string name="tool_subagent">Run subagent</string>
   <string name="tool_subagent_profile">Manage subagent</string>
@@ -1402,7 +1404,10 @@
   <string name="chat_image_attachment">Image attachment</string>
   <string name="chat_view_image">View image</string>
   <string name="reasoning_chip_off">Think</string>
-  <string name="reasoning_chip_default">Deep Think</string>
+  <string name="reasoning_chip_default">Auto</string>
+  <string name="provider_reasoning_auto_tiers">Auto-detect reasoning tiers</string>
+  <string name="provider_reasoning_auto_tiers_on">All reasoning tiers are offered</string>
+  <string name="provider_reasoning_auto_tiers_off">Only the checked tiers are offered</string>
   <string name="chat_edit_preserve_following">Saving updates this message in place and keeps the rest of the conversation</string>
   <string name="chat_save_message">Save message</string>
   <string name="chat_character_story_start">The story begins here</string>
@@ -1792,4 +1797,24 @@
   <string name="compaction_sheet_summary_tokens">Summary %1$s tok</string>
   <string name="compaction_sheet_empty_legacy">Summary text was not stored for this older compaction record.</string>
   <string name="compaction_sheet_footer_note">This summary replaces earlier turns sent to the model. Full history remains stored locally and searchable on demand.</string>
+  <string name="conversation_delete_single_body">Only this message will be deleted; later messages are kept.</string>
+  <string name="conversation_delete_turn_title">Delete this turn?</string>
+  <string name="conversation_delete_turn_body">This turn will be deleted. This cannot be undone.</string>
+  <string name="turn_navigator_title">Conversation turns</string>
+  <string name="turn_navigator_count">%1$d turns</string>
+  <string name="turn_navigator_empty">(No content)</string>
+  <string name="turn_navigator_expand">Expand conversation turns</string>
+  <string name="turn_navigator_collapse">Collapse conversation turns</string>
+  <string name="turn_navigator_jump">Jump to turn %1$d</string>
+  <string name="turn_navigator_delete">Delete turn %1$d</string>
+  <string name="turn_delete_title">Delete turn %1$d</string>
+  <string name="turn_delete_body_single">This turn will be deleted. This cannot be undone.</string>
+  <plurals name="turn_delete_body_with_later">
+    <item quantity="one">This turn and %d later turn will be deleted. This cannot be undone.</item>
+    <item quantity="other">This turn and %d later turns will be deleted. This cannot be undone.</item>
+  </plurals>
+  <string name="tool_skills_install_local">Install local Skill</string>
+  <string name="tool_eta_configure_mcp">Configure MCP</string>
+  <string name="route_remote_agents">Remote agents</string>
+  <string name="settings_remote_agents_summary">Connect to a HAPI agent hub on your LAN</string>
 </resources>

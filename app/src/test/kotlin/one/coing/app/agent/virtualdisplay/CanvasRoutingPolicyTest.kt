@@ -36,6 +36,28 @@ class CanvasRoutingPolicyTest {
     }
 
     @Test
+    fun lockedRunRoutesAnAppAwayFromItsStaleMainDisplayForeground() {
+        val plan = CanvasRoutingPolicy.decideLaunchPlan(
+            virtualDisplayEnabled = true,
+            backendAvailable = true,
+            targetPackage = "com.coloros.calculator",
+            foregroundPackageOnMainDisplay = "com.coloros.calculator",
+            lockedVirtualOnly = true,
+        )
+        assertEquals(CanvasTarget.VIRTUAL_DISPLAY, plan.target)
+    }
+
+    @Test
+    fun lockedOperationRequiresAlwaysUnlockedAndAnIndependentGroup() {
+        val interactive = CanvasRoutingPolicy.DISPLAY_FLAG_TRUSTED or
+            CanvasRoutingPolicy.DISPLAY_FLAG_OWN_FOCUS or CanvasRoutingPolicy.DISPLAY_FLAG_STEAL_TOP_FOCUS_DISABLED
+        val locked = interactive or CanvasRoutingPolicy.DISPLAY_FLAG_ALWAYS_UNLOCKED
+        assertTrue(CanvasRoutingPolicy.supportsLockedOperation(locked, 1))
+        assertFalse(CanvasRoutingPolicy.supportsLockedOperation(locked, 0))
+        assertFalse(CanvasRoutingPolicy.supportsLockedOperation(interactive, 1))
+    }
+
+    @Test
     fun systemUiAndEtaOwnPackageAlwaysStayOnMainDisplay() {
         listOf(
             "one.coing.app",
@@ -103,6 +125,14 @@ class CanvasRoutingPolicyTest {
         assertFalse(CanvasRoutingPolicy.isVirtualDisplay(Display.DEFAULT_DISPLAY))
         assertFalse(CanvasRoutingPolicy.isVirtualDisplay(Display.INVALID_DISPLAY))
         assertTrue(CanvasRoutingPolicy.isVirtualDisplay(2))
+    }
+
+    @Test
+    fun independentDisplayGroupExcludesDefaultAndInvalidGroups() {
+        assertTrue(CanvasRoutingPolicy.VIRTUAL_DISPLAY_GROUP_NAME.isNotBlank())
+        assertFalse(CanvasRoutingPolicy.isIndependentDisplayGroup(0))
+        assertFalse(CanvasRoutingPolicy.isIndependentDisplayGroup(-1))
+        assertTrue(CanvasRoutingPolicy.isIndependentDisplayGroup(1))
     }
 
     @Test

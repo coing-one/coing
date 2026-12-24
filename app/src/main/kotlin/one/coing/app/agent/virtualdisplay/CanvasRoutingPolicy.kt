@@ -15,6 +15,7 @@ import java.util.Locale
 internal object CanvasRoutingPolicy {
 
     const val VIRTUAL_DISPLAY_NAME = "EtaAgentVirtualDisplay"
+    const val VIRTUAL_DISPLAY_GROUP_NAME = "eta_virtual_display"
 
     // DisplayManager 公开与内部受信任虚拟屏标志位（AOSP DisplayManager.java）
     const val FLAG_PUBLIC = 1 shl 0
@@ -32,6 +33,7 @@ internal object CanvasRoutingPolicy {
 
     /** android.view.Display.getFlags() 返回的受信任标志位，用于检验虚拟屏是否真正取得系统级 TRUSTED 权限。 */
     const val DISPLAY_FLAG_TRUSTED = 1 shl 7
+    const val DISPLAY_FLAG_ALWAYS_UNLOCKED = 1 shl 9
     const val DISPLAY_FLAG_OWN_FOCUS = 1 shl 11
     const val DISPLAY_FLAG_STEAL_TOP_FOCUS_DISABLED = 1 shl 12
 
@@ -64,6 +66,10 @@ internal object CanvasRoutingPolicy {
         val required = DISPLAY_FLAG_TRUSTED or DISPLAY_FLAG_OWN_FOCUS or DISPLAY_FLAG_STEAL_TOP_FOCUS_DISABLED
         return flags and required == required
     }
+
+    fun supportsLockedOperation(flags: Int, displayGroupId: Int): Boolean =
+        isIndependentDisplayGroup(displayGroupId) && hasRequiredDisplayFlags(flags) &&
+            flags and DISPLAY_FLAG_ALWAYS_UNLOCKED != 0
 
     fun missingDisplayFlagsDescription(flags: Int): String {
         val missing = buildList {
@@ -203,6 +209,7 @@ internal object CanvasRoutingPolicy {
         targetPackage: String? = null,
         foregroundPackageOnMainDisplay: String? = null,
         ownPackage: String = "one.coing.app",
+        lockedVirtualOnly: Boolean = false,
     ): CanvasLaunchPlan {
         if (!virtualDisplayEnabled) return CanvasLaunchPlan(CanvasTarget.MAIN_DISPLAY, "virtual_disabled")
         if (!backendAvailable) return CanvasLaunchPlan(CanvasTarget.MAIN_DISPLAY, "backend_unavailable")
@@ -214,7 +221,7 @@ internal object CanvasRoutingPolicy {
             }
             // 同包名应用正处于物理主屏前台：若在虚拟屏启动，Android 会将该 Task 从主屏抽走，直接破坏用户当前视线。
             val normalizedForeground = foregroundPackageOnMainDisplay?.trim().orEmpty()
-            if (normalizedForeground.isNotEmpty() && normalizedTarget == normalizedForeground) {
+            if (!lockedVirtualOnly && normalizedForeground.isNotEmpty() && normalizedTarget == normalizedForeground) {
                 return CanvasLaunchPlan(CanvasTarget.MAIN_DISPLAY, "already_on_main")
             }
         }
@@ -227,4 +234,7 @@ internal object CanvasRoutingPolicy {
 
     fun isVirtualDisplay(displayId: Int): Boolean =
         displayId != Display.DEFAULT_DISPLAY && displayId > 0
+
+    /** 仅当 displayGroupId 独立于物理主屏默认组（0）时，才允许单独唤醒虚拟屏而不点亮物理主屏。 */
+    fun isIndependentDisplayGroup(displayGroupId: Int): Boolean = displayGroupId > 0
 }

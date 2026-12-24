@@ -19,9 +19,11 @@ class McpServerToolPolicyTest {
     @Test
     fun everyLocalToolIsClassifiedOrExplicitlyExcluded() {
         val excluded = setOf(
+            "app_functions",
             "memory_get", "memory_write", "character_memory_get", "character_memory_write",
             "skills_list", "skills_read", "skills_read_resource", "skills_list_curated",
-            "skills_inspect_github", "skills_install_from_github", "generate_image",
+            "skills_inspect_github", "skills_install_from_github", "skills_install_local",
+            "eta_configure_mcp", "generate_image",
             // coing 独有聊天绑定工具不对外开放：发消息/媒体/视频与交互卡只在 coing 会话内可用。
             "send_message", "send_media", "generate_video", "ask_user", "request_approval",
         )

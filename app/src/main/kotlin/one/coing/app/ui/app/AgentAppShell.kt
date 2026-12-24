@@ -526,10 +526,21 @@ private fun HomeTopBar(
             ) {
                 centerContent(buttonBackdrop)
             }
+            GlassIconButton(
+                onClick = onNewConversation,
+                backdrop = buttonBackdrop,
+                modifier = Modifier.padding(end = 6.dp),
+            ) {
+                Icon(
+                    painter = rememberSymbolPainter(MiuixIcons.Symbol.NewMessage),
+                    modifier = Modifier.size(28.dp),
+                    tint = MiuixTheme.colorScheme.onSurface,
+                    contentDescription = stringResource(R.string.action_new_conversation),
+                )
+            }
             TopBarOverflowMenu(
                 backdrop = buttonBackdrop,
                 isCurrentRoute = isCurrentRoute,
-                onNewConversation = onNewConversation,
                 onOpenTerminal = onOpenTerminal,
                 onOpenBrowser = onOpenBrowser,
                 onEditCurrentProject = onEditCurrentProject,
@@ -542,7 +553,6 @@ private fun HomeTopBar(
 private fun TopBarOverflowMenu(
     backdrop: Backdrop?,
     isCurrentRoute: Boolean,
-    onNewConversation: () -> Unit,
     onOpenTerminal: () -> Unit,
     onOpenBrowser: () -> Unit,
     wechatPalette: WeChatPalette? = null,
@@ -557,7 +567,6 @@ private fun TopBarOverflowMenu(
     val speechSettings by remember { SpeechSettingsRepository.settingsFlow() }.collectAsStateWithLifecycle(initialValue = null)
     val hasSpeechPlayback = speechSettings?.let { it.tts != TtsProvider.NONE } == true
     val autoReadEnabled = speechSettings?.chatAutoSpeak == true
-    val newConversationText = stringResource(R.string.action_new_conversation)
     val openTerminalText = stringResource(R.string.action_open_terminal)
     val openBrowserText = stringResource(R.string.action_open_browser)
     val autoReadText = stringResource(
@@ -636,14 +645,6 @@ private fun TopBarOverflowMenu(
                     }
                 },
             ) {
-                GlassPopupItem(
-                    text = newConversationText,
-                    icon = rememberSymbolVector(MiuixIcons.Symbol.NewMessage),
-                    onClick = {
-                        showMenu = false
-                        onNewConversation()
-                    },
-                )
                 if (onEditCurrentProject != null) {
                     GlassPopupItem(
                         text = stringResource(R.string.project_edit),

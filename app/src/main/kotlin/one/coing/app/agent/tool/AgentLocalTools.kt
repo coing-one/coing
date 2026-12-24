@@ -3,6 +3,7 @@ package one.coing.app.agent.tool
 import android.content.Context
 import android.view.Display
 import one.coing.app.EtaApp
+import one.coing.app.agent.appfunctions.AppFunctionsTool
 import one.coing.app.agent.browser.AgentBrowserSession
 import one.coing.app.agent.context.PersonalSearchTools
 import one.coing.app.agent.device.BoundedRootCommandExecutor
@@ -13,6 +14,7 @@ import one.coing.app.agent.device.RootShellDeviceController
 import one.coing.app.agent.media.ModelImageBudget
 import one.coing.app.agent.model.AgentScreenObservationContract
 import one.coing.app.agent.model.catalog.AgentFileToolCatalog
+import one.coing.app.agent.model.catalog.AgentSelfMcpToolCatalog
 import one.coing.app.agent.model.catalog.AgentPhoneToolCatalog
 import one.coing.app.agent.model.catalog.AgentTerminalToolCatalog
 import one.coing.app.agent.model.provider.AgentHttpClient
@@ -98,6 +100,7 @@ internal class AgentLocalTools(
     private val virtualDisplayEnabled: () -> Boolean = {
         Prefs.isEnabled(Prefs.Keys.AGENT_VIRTUAL_DISPLAY_ENABLED)
     },
+    private val lockedVirtualOnly: () -> Boolean = { false },
     private val isToolEnabled: (String) -> Boolean = {
         Prefs.isToolEnabled(it)
     },
@@ -124,6 +127,11 @@ internal class AgentLocalTools(
         supportsImageInput = supportsImageInput,
     )
     private val rootCommandExecutor = BoundedRootCommandExecutor(logger, rootAvailable = rootAvailable)
+    private val appFunctionsTool = AppFunctionsTool(
+        context = context,
+        root = rootCommandExecutor,
+        rootAvailable = rootAvailable,
+    )
     private val structuredDeviceTools = AgentStructuredDeviceTools(
         context = context,
         logger = logger,
@@ -162,6 +170,7 @@ internal class AgentLocalTools(
         setActiveDisplayId = { activeDisplayId = it },
         isClosed = closed::get,
         checkCancellation = ::checkCancellation,
+        lockedVirtualOnly = lockedVirtualOnly,
     )
     private val appLaunchTools = AppLaunchTools(
         logger = logger,
@@ -172,7 +181,9 @@ internal class AgentLocalTools(
         activeDisplayId = { activeDisplayId },
         setActiveDisplayId = { activeDisplayId = it },
         checkCancellation = ::checkCancellation,
+        lockedVirtualOnly = lockedVirtualOnly,
     )
+    private val selfMcpTools = AgentSelfMcpTools(context)
     private val skillTools = AgentSkillTools(
         skillIndexService = skillIndexService,
         skillLoader = skillLoader,
@@ -191,6 +202,7 @@ internal class AgentLocalTools(
         webTools.close()
         terminalController.interruptAll()
         deviceController.close()
+        appFunctionsTool.close()
         rootCommandExecutor.close()
         skillTools.close()
         guiControl?.close()
@@ -281,6 +293,18 @@ internal class AgentLocalTools(
                     guiTools.clearObservation()
                     textResult(appLaunchTools.openUri(args))
                 }
+                AppFunctionsTool.TOOL_NAME -> {
+                    val action = args.optString("action").trim().lowercase(Locale.ROOT)
+                    when {
+                        action == "list" && !deviceDirectToolsEnabled() ->
+                            textResult(errorResult("DEVICE_DIRECT_TOOLS_DISABLED", "请先启用设备直达工具"))
+                        action == "execute" && !deviceSensitiveActionToolsEnabled() ->
+                            textResult(errorResult("DEVICE_SENSITIVE_ACTION_TOOLS_DISABLED", "请先允许敏感设备操作"))
+                        !deviceDirectToolsEnabled() && !deviceSensitiveActionToolsEnabled() ->
+                            textResult(errorResult("DEVICE_DIRECT_TOOLS_DISABLED", "请先启用设备工具权限"))
+                        else -> textResult(appFunctionsTool.executeTool(args))
+                    }
+                }
                 "browser_use" -> browserUse(args, toolCall.id)
                 "web_search", "fetch_url" -> {
                     if (!browserToolsEnabled()) textResult(errorResult("BROWSER_TOOLS_DISABLED", "请先启用网页搜索、读取与浏览器工具"))
@@ -300,7 +324,7 @@ internal class AgentLocalTools(
                 "swipe" -> guiTools.afterAction(guiTools.swipe(args))
                 "scroll" -> guiTools.afterAction(guiTools.scroll(args))
                 "scroll_element" -> guiTools.afterAction(guiTools.scrollElement(args))
-                "type_text" -> guiTools.afterAction(guiTools.typeText(args))
+                "type_text" -> guiTools.afterAction(guiTools.typeText(args), recoverTextTarget = true)
                 // 旧会话或旧入口仍可能请求这些工具名；保留执行路径，但不再出现在模型目录里。
                 "input_text" -> guiTools.afterAction(guiTools.inputText(args))
                 "replace_text" -> guiTools.afterAction(guiTools.replaceText(args))
@@ -335,6 +359,8 @@ internal class AgentLocalTools(
                 "skills_list_curated" -> textResult(skillTools.listCurated())
                 "skills_inspect_github" -> textResult(skillTools.inspectGitHub(args))
                 "skills_install_from_github" -> textResult(skillTools.installFromGitHub(args))
+                "skills_install_local" -> textResult(skillTools.installLocal(args, context))
+                AgentSelfMcpToolCatalog.CONFIGURE_MCP -> textResult(selfMcpTools.execute(args))
                 else -> textResult(
                     errorResult(
                         code = "UNKNOWN_TOOL",
@@ -364,6 +390,9 @@ internal class AgentLocalTools(
                 return JSONObject(errorResult("TOOL_DISABLED", "工具 $toolName 已在工具列表中关闭，本次未执行"))
             }
             deviceToolPermissionError(toolName)?.let { return JSONObject(it.content) }
+            if (lockedVirtualOnly()) {
+                return JSONObject(errorResult("LOCKED_MAIN_DISPLAY_UNAVAILABLE", "锁屏期间主屏操作需等设备解锁"))
+            }
             return when (val decision = beforeToolExecution(toolName)) {
                 ToolExecutionDecision.Allow -> {
                     guiTools.clearObservation()

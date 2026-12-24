@@ -6,4 +6,10 @@
     <string name="command_palette_empty">没有匹配的命令</string>
     <string name="command_skill_not_enabled">未启用</string>
     <string name="command_model_summary">切换当前会话使用的模型</string>
+    <string name="command_new_summary">新建会话</string>
+    <string name="command_clear_summary">新建会话（同 /new）</string>
+    <string name="command_rename_summary">重命名当前会话：/rename &lt;名称&gt;</string>
+    <string name="command_fluid_summary">开关流体云实时通知：/fluid on|off</string>
+    <string name="command_status_summary">查看当前会话消息数与通知模式</string>
+    <string name="command_help_summary">列出全部可用斜杠命令</string>
 </resources>

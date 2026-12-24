@@ -9,6 +9,7 @@ import one.coing.app.agent.scheduler.ScheduledTaskToolCatalog
 import one.coing.app.agent.tool.AgentConsolidatedTools
 import one.coing.app.agent.tool.AgentToolRequirements
 import one.coing.app.agent.tool.ToolExecutionDecision
+import java.util.Locale
 import org.json.JSONObject
 
 /**
@@ -46,6 +47,8 @@ internal object SubagentToolGuard {
         add("memory_write")
         addAll(CharacterMemoryTools.NAMES.filter { it.endsWith("_write") })
         add("skills_install_from_github")
+        add("skills_install_local")
+        add("eta_configure_mcp")
         add("terminal_daemon")
         addAll(ScheduledTaskToolCatalog.manageNames)
         addAll(ScheduledTaskToolCatalog.selfRunNames)
@@ -114,6 +117,17 @@ internal object SubagentToolGuard {
                 return readonlyReject(
                     "browser_use($action)",
                     "只读取证模式下禁止在网页中输入或提交表单，仅允许导航、快照、提取正文、查找元素与滚动查阅",
+                )
+            }
+        }
+        if (normalized == "app_functions") {
+            val action = runCatching {
+                JSONObject(argumentsJson.ifBlank { "{}" }).optString("action").trim().lowercase(Locale.ROOT)
+            }.getOrDefault("")
+            if (action != "list") {
+                return readonlyReject(
+                    if (action.isEmpty()) normalized else "$normalized($action)",
+                    "只读取证模式下仅允许通过 app_functions(action=list) 发现 AppFunctions，禁止执行外部应用操作",
                 )
             }
         }

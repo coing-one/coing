@@ -4,11 +4,20 @@ import android.content.Context
 import one.coing.app.agent.model.provider.AgentModelClient
 import one.coing.app.agent.runtime.AgentTokenUsage
 import one.coing.app.agent.runtime.ipc.AgentEvent
+import one.coing.app.agent.runtime.AgentConversationIdentity
 import one.coing.app.agent.runtime.ipc.AgentRuntimeWire
 import one.coing.app.agent.subagent.SubagentActivitySnapshot
 import one.coing.app.agent.subagent.SubagentUsageSnapshot
 import one.coing.app.data.db.ConversationMessageEntity
+import one.coing.app.config.Prefs
+import one.coing.app.data.datastore.SettingsDataStore
 import one.coing.app.data.db.EtaDatabase
+import one.coing.app.data.model.Model
+import one.coing.app.data.model.ModelReasoningCapabilities
+import one.coing.app.data.model.OpenAiCompatibleProviderSetting
+import one.coing.app.data.model.ReasoningEffort
+import one.coing.app.data.repository.ProviderRepository
+import one.coing.app.data.repository.RuntimeConfigRepository
 import one.coing.app.ui.model.AgentChatHomeUiState
 import one.coing.app.ui.model.AgentMessageUi
 import one.coing.app.ui.model.ConversationHistoryLoadState
@@ -62,6 +71,48 @@ class AgentAppStateConversationLoadingTest {
     }
 
     @Test
+    fun newConversationUsesConfiguredModelAndNormalizesItsReasoningLevel() {
+        Prefs.initLocal(context)
+        SettingsDataStore.init(context)
+        ProviderRepository.init(context)
+        val prefs = requireNotNull(Prefs.localAgentPreferences())
+        val capabilities = ModelReasoningCapabilities(
+            supportedEfforts = listOf(ReasoningEffort.LOW, ReasoningEffort.HIGH),
+            canDisable = true,
+        )
+        try {
+            runBlocking(Dispatchers.IO) {
+                ProviderRepository.addProvider(OpenAiCompatibleProviderSetting(
+                    id = "defaults-provider", name = "Provider", baseUrl = "https://example.test", apiKey = "test-key",
+                    models = listOf(
+                        Model(id = "model-a", modelId = "a", displayName = "A", reasoning = true, reasoningCapabilities = capabilities),
+                        Model(id = "model-b", modelId = "b", displayName = "B", reasoning = true, reasoningCapabilities = capabilities),
+                    ),
+                ))
+                RuntimeConfigRepository.setSelectedModelId("model-a")
+            }
+            prefs.edit().putString(Prefs.Keys.NEW_CHAT_MODEL_ID, "model-b")
+                .putString(Prefs.Keys.NEW_CHAT_REASONING_EFFORT, "xhigh").commit()
+            val state = AgentAppState(context, scope)
+            awaitCondition { state.modelPickerState.providerGroups.any { it.providerId == "defaults-provider" } }
+            state.createConversation()
+            assertEquals("model-b", state.modelPickerState.selectedModel?.id)
+            assertEquals(ReasoningEffort.HIGH, state.homeState.reasoningEffort)
+            state.updateReasoningEffort(ReasoningEffort.LOW)
+            state.createConversation()
+            assertEquals("model-b", state.modelPickerState.selectedModel?.id)
+            assertEquals(ReasoningEffort.HIGH, state.homeState.reasoningEffort)
+            assertEquals("xhigh", prefs.getString(Prefs.Keys.NEW_CHAT_REASONING_EFFORT, null))
+            prefs.edit().putString(Prefs.Keys.NEW_CHAT_MODEL_ID, "missing-model").commit()
+            state.createConversation()
+            assertEquals("model-a", state.modelPickerState.selectedModel?.id)
+            assertEquals(ReasoningEffort.HIGH, state.homeState.reasoningEffort)
+        } finally {
+            prefs.edit().remove(Prefs.Keys.NEW_CHAT_MODEL_ID).remove(Prefs.Keys.NEW_CHAT_REASONING_EFFORT).commit()
+        }
+    }
+
+    @Test
     fun fastConversationSwitchesKeepTheLastSelectionAndRestoreEveryBody() {
         seed("first" to conversation("first"), "second" to conversation("second"), "third" to conversation("third"))
         val state = AgentAppState(context, scope)
@@ -81,6 +132,37 @@ class AgentAppStateConversationLoadingTest {
             val dao = EtaDatabase.get(context).conversationDao()
             listOf("first", "second", "third").sumOf { dao.messageCount(it) }
         })
+    }
+
+    @Test
+    fun sendingFromAnExistingScheduledTaskArchiveKeepsItsConversationAndHistory() {
+        val id = AgentConversationIdentity.archiveConversationId(AgentRuntimeWire.SCHEDULED_TASK_HANDOFF_SOURCE, "task")
+        val original = conversation(id).copy(appliedRuntimeRunIds = listOf("sched-previous-run"))
+        seed(id to original)
+        val state = AgentAppState(context, scope)
+        awaitLoaded(state, id)
+
+        state.sendCurrentMessage("Follow-up")
+
+        assertEquals(id, state.conversationPaneState.selectedConversationId)
+        assertEquals(original.messages, state.homeState.messages.take(original.messages.size))
+        assertEquals(original.history, state.homeState.history.take(original.history.size))
+        assertEquals("Follow-up", (state.homeState.messages.last() as UserMessageUi).content)
+        awaitCondition { runBlocking { EtaDatabase.get(context).conversationDao().messageCount(id) } >= 4 }
+    }
+
+    @Test
+    fun sendingFromAnotherExternalArchiveStillStartsANewConversation() {
+        val id = AgentConversationIdentity.archiveConversationId("breeno", "dialog")
+        seed(id to conversation(id).copy(appliedRuntimeRunIds = listOf("breeno-previous-run")))
+        val state = AgentAppState(context, scope)
+        awaitLoaded(state, id)
+
+        state.sendCurrentMessage("New request")
+
+        assertTrue(state.conversationPaneState.selectedConversationId.orEmpty().startsWith("conv-"))
+        assertEquals("New request", (state.homeState.messages.single() as UserMessageUi).content)
+        assertEquals(3, runBlocking { EtaDatabase.get(context).conversationDao().messageCount(id) })
     }
 
     @Test

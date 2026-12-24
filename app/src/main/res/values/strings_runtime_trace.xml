@@ -20,6 +20,8 @@
     <string name="trace_arg_get_clipboard">Read clipboard</string>
     <string name="trace_arg_search_apps">Search apps</string>
     <string name="trace_arg_launch_app">Open app</string>
+    <string name="trace_arg_app_functions_list">Discover AppFunctions</string>
+    <string name="trace_arg_app_functions_execute">Call AppFunction</string>
     <string name="trace_arg_present_to_user">Present to main screen</string>
     <string name="trace_arg_get_current_context">Read time &amp; location</string>
     <string name="trace_arg_observe_screen">Observe screen</string>
@@ -298,6 +300,10 @@
     <plurals name="trace_res_search_apps_found">
         <item quantity="one">Found %1$d app</item>
         <item quantity="other">Found %1$d apps</item>
+    </plurals>
+    <plurals name="trace_res_app_functions_found">
+        <item quantity="one">Found %1$d AppFunction</item>
+        <item quantity="other">Found %1$d AppFunctions</item>
     </plurals>
     <plurals name="trace_res_candidates">
         <item quantity="one">%1$d candidate</item>
@@ -779,6 +785,10 @@
     <string name="compactor_err_no_history">No history content is available to compact.</string>
     <string name="compactor_err_no_reduction">The summary did not reduce context size; the original context was kept.</string>
     <string name="summarizer_err_invalid_summary">The model did not return a complete, bounded summary; the original context was kept.</string>
+    <string name="summarizer_err_truncated">The summary output was truncated before completion; the original context was kept.</string>
+    <string name="summarizer_err_content_filter">Summary generation was blocked by content filtering; the original context was kept.</string>
+    <string name="summarizer_err_empty">The model returned an empty summary; the original context was kept.</string>
+    <string name="summarizer_err_too_long">The generated summary exceeded the length limit (%1$d/%2$d chars); the original context was kept.</string>
     <string name="summarizer_err_tool_call">The model attempted to call a tool while summarizing; the original context was kept.</string>
 
     <!-- AgentRuntime errors & details -->
@@ -817,4 +827,6 @@
     <string name="runtime_err_image_open_local">Unable to open local image</string>
     <string name="runtime_err_image_ref_unreadable">Image reference is unreadable</string>
     <string name="runtime_err_image_inline_unsupported">Unsupported inline image format</string>
+    <string name="trace_arg_skills_install_local">Install local skill</string>
+    <string name="trace_arg_eta_configure_mcp">Configure MCP</string>
 </resources>

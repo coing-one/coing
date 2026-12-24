@@ -24,6 +24,7 @@ import one.coing.app.agent.accessibility.AgentAccessibilityService
 import one.coing.app.agent.device.BoundedRootCommandExecutor
 import one.coing.app.agent.device.DeviceToolContract
 import one.coing.app.agent.device.RootAccess
+import one.coing.app.agent.runtime.AgentRunCancelledException
 import one.coing.app.agent.terminal.ShellProcessSupervisor
 import one.coing.app.core.AndroidAgentLogger
 import one.coing.app.core.safeLogType
@@ -47,6 +48,19 @@ import org.lsposed.hiddenapibypass.HiddenApiBypass
  */
 internal object VirtualDisplayController {
 
+    private const val WAKE_COMMAND_TIMEOUT_MS = 3_000L
+    private const val DISPLAY_ON_TIMEOUT_MS = 2_000L
+
+    sealed interface LockedDisplayReadiness {
+        data class Ready(val displayId: Int) : LockedDisplayReadiness
+
+        enum class Failure : LockedDisplayReadiness {
+            CREATION_FAILED,
+            ISOLATION_UNAVAILABLE,
+            WAKE_FAILED,
+        }
+    }
+
     private val lock = Any()
     private val creationLock = Any()
     private val sessionState = VirtualDisplaySessionState()
@@ -60,6 +74,7 @@ internal object VirtualDisplayController {
     private var highFrequencyPreview: Boolean = false
 
     private var displayResources: VirtualDisplaySessionResources? = null
+    private var handoffToken: VirtualDisplaySessionState.Token? = null
     private var latestFullBitmap: Bitmap? = null
     private var lastUiFrameAtElapsedMs: Long = 0L
     private val mutedPackages = linkedSetOf<String>()
@@ -159,6 +174,8 @@ internal object VirtualDisplayController {
                     )
                     return null
                 }
+                val createdDisplay = runCatching { manager.getDisplay(id) }.getOrNull()
+                val createdGroupId = resolveDisplayGroupId(createdDisplay)
                 synchronized(lock) {
                     if (rootBridge?.isAlive == false || !sessionState.activate(token, id)) return null
                     displayResources = VirtualDisplaySessionResources(
@@ -172,7 +189,10 @@ internal object VirtualDisplayController {
                     )
                     accepted = true
                 }
-                AndroidAgentLogger.info("Virtual display ready: displayId=$id size=${width}x$height")
+                AndroidAgentLogger.info(
+                    "Virtual display ready: displayId=$id groupId=$createdGroupId " +
+                        "state=${createdDisplay?.state} size=${width}x$height",
+                )
                 return id
             } catch (exception: Exception) {
                 AndroidAgentLogger.warn("Virtual display creation failed: type=${exception.safeLogType()}")
@@ -188,6 +208,70 @@ internal object VirtualDisplayController {
         }
     }
 
+    fun prepareForLockedRun(
+        context: Context,
+        rootAvailable: () -> Boolean = { RootAccess.isGranted },
+        checkCancellation: () -> Unit = {},
+    ): LockedDisplayReadiness {
+        checkCancellation()
+        val displayId = ensureVirtualDisplay(context, rootAvailable)
+            ?: return LockedDisplayReadiness.Failure.CREATION_FAILED
+        checkCancellation()
+        val display = currentLockedDisplay(context, displayId)
+            ?: return LockedDisplayReadiness.Failure.ISOLATION_UNAVAILABLE
+        val groupId = resolveDisplayGroupId(display)
+        if (display.state != Display.STATE_ON && !wakeIndependentVirtualDisplay(displayId, groupId, rootAvailable)) {
+            return LockedDisplayReadiness.Failure.WAKE_FAILED
+        }
+        val ready = awaitDisplayOn(checkCancellation = checkCancellation) {
+            val current = currentLockedDisplay(context, displayId)
+            current?.takeIf { resolveDisplayGroupId(it) == groupId }?.state
+        }
+        return if (ready) {
+            AndroidAgentLogger.info("Locked virtual display ready: displayId=$displayId groupId=$groupId")
+            LockedDisplayReadiness.Ready(displayId)
+        } else {
+            AndroidAgentLogger.warn("Locked virtual display did not reach ON: displayId=$displayId groupId=$groupId")
+            LockedDisplayReadiness.Failure.WAKE_FAILED
+        }
+    }
+
+    internal fun awaitDisplayOn(
+        checkCancellation: () -> Unit,
+        elapsedRealtime: () -> Long = SystemClock::elapsedRealtime,
+        sleep: (Long) -> Unit = Thread::sleep,
+        readState: () -> Int?,
+    ): Boolean {
+        val deadline = elapsedRealtime() + DISPLAY_ON_TIMEOUT_MS
+        while (true) {
+            checkCancellation()
+            val state = readState() ?: return false
+            if (state == Display.STATE_ON) return true
+            val remaining = deadline - elapsedRealtime()
+            if (remaining <= 0L) return false
+            try {
+                sleep(remaining.coerceAtMost(50L))
+            } catch (_: InterruptedException) {
+                Thread.currentThread().interrupt()
+                throw AgentRunCancelledException()
+            }
+        }
+    }
+
+    fun isReadyForLockedOperation(context: Context, displayId: Int): Boolean =
+        currentLockedDisplay(context, displayId)?.state == Display.STATE_ON
+
+    private fun currentLockedDisplay(context: Context, displayId: Int): Display? {
+        val session = synchronized(lock) { sessionState.active } ?: return null
+        if (session.displayId != displayId) return null
+        val manager = context.getSystemService(DisplayManager::class.java) ?: return null
+        val display = manager.getDisplay(displayId) ?: return null
+        if (!display.isValid || !CanvasRoutingPolicy.supportsLockedOperation(display.flags, resolveDisplayGroupId(display))) {
+            return null
+        }
+        return synchronized(lock) { display.takeIf { sessionState.isCurrent(session.token) } }
+    }
+
     private fun isDisplayUsable(manager: DisplayManager, displayId: Int): Boolean = try {
         val display = manager.getDisplay(displayId)
         display != null && display.isValid && CanvasRoutingPolicy.hasRequiredDisplayFlags(display.flags)
@@ -196,6 +280,58 @@ internal object VirtualDisplayController {
             "Virtual display validation failed: type=${exception.safeLogType()}"
         }
         false
+    }
+
+    private fun resolveDisplayGroupId(display: Display?): Int {
+        if (display == null) return 0
+        return runCatching {
+            HiddenApiBypass.addHiddenApiExemptions("Landroid/view/Display;", "Landroid/view/DisplayInfo;")
+            val displayInfoClass = Class.forName("android.view.DisplayInfo")
+            val info = displayInfoClass.getDeclaredConstructor().newInstance()
+            val getDisplayInfo = Display::class.java.getMethod("getDisplayInfo", displayInfoClass)
+            val ok = getDisplayInfo.invoke(display, info) as? Boolean ?: false
+            if (!ok) return@runCatching 0
+            displayInfoClass.getField("displayGroupId").getInt(info)
+        }.getOrDefault(0)
+    }
+
+    /**
+     * 仅当虚拟屏处于独立 DisplayGroup（groupId > 0）且当前非亮屏态时，单独唤醒该虚拟屏所在 PowerGroup，
+     * 避免在物理主屏锁屏/息屏时误点亮物理主屏，同时保证后台虚拟屏上的 Activity 能够正常 resume 与渲染。
+     */
+    private fun ensureVirtualDisplayAwake(
+        appContext: Context,
+        displayId: Int,
+        rootAvailable: () -> Boolean,
+    ) {
+        if (!CanvasRoutingPolicy.isVirtualDisplay(displayId) || !rootAvailable()) return
+        val manager = appContext.getSystemService(DisplayManager::class.java) ?: return
+        val display = runCatching { manager.getDisplay(displayId) }.getOrNull() ?: return
+        val groupId = resolveDisplayGroupId(display)
+        if (!CanvasRoutingPolicy.isIndependentDisplayGroup(groupId)) return
+        if (display.state == Display.STATE_ON) return
+        wakeIndependentVirtualDisplay(displayId, groupId, rootAvailable)
+    }
+
+    private fun wakeIndependentVirtualDisplay(
+        displayId: Int,
+        groupId: Int,
+        rootAvailable: () -> Boolean,
+    ): Boolean {
+        if (!CanvasRoutingPolicy.isVirtualDisplay(displayId) ||
+            !CanvasRoutingPolicy.isIndependentDisplayGroup(groupId) || !rootAvailable()
+        ) return false
+        val exec = BoundedRootCommandExecutor(AndroidAgentLogger, rootAvailable = rootAvailable)
+        return try {
+            val result = exec.execute("cmd power wakeup --group-id $groupId", timeoutMillis = WAKE_COMMAND_TIMEOUT_MS)
+            AndroidAgentLogger.info("Virtual display wake: displayId=$displayId groupId=$groupId exitCode=${result.exitCode}")
+            result.exitCode == 0
+        } catch (exception: Exception) {
+            AndroidAgentLogger.warn("Virtual display wake failed: displayId=$displayId type=${exception.safeLogType()}")
+            false
+        } finally {
+            exec.close()
+        }
     }
 
     /**
@@ -208,11 +344,17 @@ internal object VirtualDisplayController {
         launchIntent: Intent,
         rootAvailable: () -> Boolean = { RootAccess.isGranted },
         checkCancellation: () -> Unit = {},
+        lockedDisplayId: Int? = null,
     ): Int? {
         checkCancellation()
-        val displayId = ensureVirtualDisplay(context, rootAvailable) ?: return null
+        val displayId = lockedDisplayId ?: ensureVirtualDisplay(context, rootAvailable) ?: return null
         checkCancellation()
         val appContext = context.applicationContext
+        if (lockedDisplayId == null) {
+            ensureVirtualDisplayAwake(appContext, displayId, rootAvailable)
+        } else if (!isReadyForLockedOperation(appContext, displayId)) {
+            return null
+        }
         mutePackageAudioFocusIfPossible(appContext, packageName, rootAvailable)
 
         var launchedByRoot = false
@@ -271,16 +413,22 @@ internal object VirtualDisplayController {
         packageName: String = "",
         rootAvailable: () -> Boolean = { RootAccess.isGranted },
         checkCancellation: () -> Unit = {},
+        lockedDisplayId: Int? = null,
     ): Int? {
         checkCancellation()
-        val displayId = ensureVirtualDisplay(context, rootAvailable) ?: return null
+        val displayId = lockedDisplayId ?: ensureVirtualDisplay(context, rootAvailable) ?: return null
         checkCancellation()
         val appContext = context.applicationContext
+        if (lockedDisplayId == null) {
+            ensureVirtualDisplayAwake(appContext, displayId, rootAvailable)
+        } else if (!isReadyForLockedOperation(appContext, displayId)) {
+            return null
+        }
         val normalizedPackage = packageName.trim()
         if (normalizedPackage.isNotEmpty()) {
             mutePackageAudioFocusIfPossible(appContext, normalizedPackage, rootAvailable)
         }
-        val started = runCatching {
+        val started = if (lockedDisplayId != null && rootAvailable()) false else runCatching {
             val launch = Intent(intent).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             val options = ActivityOptions.makeBasic().setLaunchDisplayId(displayId)
             appContext.startActivity(launch, options.toBundle())
@@ -293,8 +441,10 @@ internal object VirtualDisplayController {
             val userId = DeviceToolContract.appUserId(appContext)
             val exec = BoundedRootCommandExecutor(AndroidAgentLogger, rootAvailable = rootAvailable)
             val ok = try {
+                val target = intent.component?.flattenToShortString()?.let { " -n ${DeviceToolContract.quote(it)}" }
+                    ?: intent.`package`?.let { " -p ${DeviceToolContract.quote(it)}" }.orEmpty()
                 exec.execute(
-                    "am start --user $userId --display $displayId -a android.intent.action.VIEW -d ${DeviceToolContract.quote(uriString)}",
+                    "am start --user $userId --display $displayId -a android.intent.action.VIEW -d ${DeviceToolContract.quote(uriString)}$target",
                     timeoutMillis = 6_000L,
                 ).exitCode == 0
             } finally {
@@ -326,29 +476,36 @@ internal object VirtualDisplayController {
         context: Context,
         rootAvailable: () -> Boolean = { RootAccess.isGranted },
     ): Boolean {
-        val snapshot = synchronized(lock) {
+        val (snapshot, token) = synchronized(lock) {
+            val session = sessionState.active ?: return false
             val current = mutableSnapshots.value
-            if (!current.active || current.materializingToMain || !CanvasRoutingPolicy.isVirtualDisplay(current.displayId)) {
+            if (!current.active || handoffToken == session.token || current.displayId != session.displayId) {
                 return false
             }
-            mutableSnapshots.value = current.copy(
-                userControlling = false,
-                materializingToMain = true,
-            )
-            highFrequencyPreview = true
-            current
+            handoffToken = session.token
+            current to session.token
         }
 
-        val handoffStartedAtMs = SystemClock.elapsedRealtime()
         val appContext = context.applicationContext
-        restoreMutedPackages(appContext, rootAvailable)
-
-        val outcome = moveVirtualTaskToMainDisplay(
-            context = appContext,
-            displayId = snapshot.displayId,
-            packageName = snapshot.packageName,
-            rootAvailable = rootAvailable,
-        )
+        val outcome = runCatching {
+            moveVirtualTaskToMainDisplay(
+                context = appContext,
+                displayId = snapshot.displayId,
+                packageName = snapshot.packageName,
+                rootAvailable = rootAvailable,
+            )
+        }.getOrElse { HandoffMoveOutcome(false, HANDOFF_METHOD_FAILED, it.safeLogType()) }
+        val handoffStartedAtMs = SystemClock.elapsedRealtime()
+        synchronized(lock) {
+            if (!sessionState.isCurrent(token)) return outcome.moved
+            if (outcome.moved) {
+                mutableSnapshots.value = mutableSnapshots.value.copy(userControlling = false, materializingToMain = true)
+                highFrequencyPreview = true
+                restoreMutedPackages(appContext, rootAvailable)
+            } else {
+                handoffToken = null
+            }
+        }
 
         if (outcome.moved) {
             AndroidAgentLogger.info(
@@ -377,7 +534,7 @@ internal object VirtualDisplayController {
             )
         }
 
-        release(appContext, rootAvailable)
+        if (outcome.moved) releaseSession(appContext, rootAvailable, token)
         return outcome.moved
     }
 
@@ -561,6 +718,7 @@ internal object VirtualDisplayController {
         val resources = synchronized(lock) {
             if (expected != null && !sessionState.isCurrent(expected)) return
             sessionState.invalidate()
+            handoffToken = null
             highFrequencyPreview = false
             mutableSnapshots.value = VirtualDisplaySnapshot.Inactive
             if (context != null && mutedPackages.isNotEmpty()) {
@@ -751,8 +909,8 @@ internal object VirtualDisplayController {
                 "one.coing.app.agent.virtualdisplay.VirtualDisplayCommandMain"
             val req = JSONObject()
                 .put("action", "move_to_main")
-                .put("display_id", displayId)
                 .put("package_name", packageName)
+                .put("display_id", displayId)
                 .toString() + "\n"
             val supervisor = ShellProcessSupervisor(rootAvailable = rootAvailable)
             val proc = supervisor.startShellProcess("root", cmd, mergeStderr = true)

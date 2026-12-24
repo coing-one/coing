@@ -42,6 +42,7 @@ internal class GuiInteractionTools(
     private val setActiveDisplayId: (Int) -> Unit,
     private val isClosed: () -> Boolean,
     private val checkCancellation: () -> Unit,
+    private val lockedVirtualOnly: () -> Boolean,
 ) {
 
     private val publishedObservation = AtomicReference(PublishedObservation())
@@ -89,20 +90,24 @@ internal class GuiInteractionTools(
     /**
      * 成功的 GUI 动作附带一次轻量观察：只读 UI 树、不截图，节点数减半。
      * 模型据此确认动作生效并直接用新的 observation_id 继续操作，不必再单独 observe_screen；
-     * 失败或结果未知的动作不附带，保持"先重新观察"的既有约束。
+     * 虚拟屏文字输入未找到焦点时也附带一次新观察，供调用方按节点直接写入。
+     * 其他失败或结果未知的动作不附带观察。
      */
-    fun afterAction(raw: String): AgentModelClient.ToolResult {
+    fun afterAction(raw: String, recoverTextTarget: Boolean = false): AgentModelClient.ToolResult {
         checkCancellation()
-        val result = runCatching { JSONObject(raw) }.getOrNull()
-        if (result == null || !result.optBoolean("ok")) return AgentModelClient.ToolResult(raw)
+        val result = runCatching { JSONObject(raw) }.getOrNull() ?: return AgentModelClient.ToolResult(raw)
+        val textTargetMissing = recoverTextTarget && result.optString("code") == "NO_FOCUSED_EDITABLE" &&
+            CanvasRoutingPolicy.isVirtualDisplay(currentActiveDisplayId())
+        if (!result.optBoolean("ok") && !textTargetMissing) return AgentModelClient.ToolResult(raw)
+        val options = if (textTargetMissing) AFTER_ACTION_OPTIONS.copy(maxNodes = 120) else AFTER_ACTION_OPTIONS
         val before = publishedObservation.get().elements
         val after = runCatching {
             val displayId = currentActiveDisplayId()
-            screenObservationProvider?.invoke(AFTER_ACTION_OPTIONS)
+            screenObservationProvider?.invoke(options)
                 ?: deviceController.observe(
-                    includeScreenshot = false,
-                    includeUiTree = true,
-                    maxNodes = AFTER_ACTION_OPTIONS.maxNodes,
+                    includeScreenshot = options.includeScreenshot,
+                    includeUiTree = options.includeUiTree,
+                    maxNodes = options.maxNodes,
                     displayId = displayId,
                 )
         }.getOrElse { throwable ->
@@ -123,11 +128,22 @@ internal class GuiInteractionTools(
             )
         }
         // 新快照取代动作前的快照：旧 index 在界面变化后本就不可靠，继续保留只会让模型误用。
+        val afterAvailable = JSONObject(after.content).optBoolean("ok")
         publishObservation(
-            if (after.elementObservation == null) PublishedObservation()
-            else publishedObservation.get().copy(elements = after.elementObservation, coordinateSpace = after.coordinateSpace),
+            if (afterAvailable) publishedObservation.get().copy(
+                elements = after.elementObservation,
+                coordinateSpace = after.coordinateSpace,
+            ) else PublishedObservation(),
         )
         result.put("after", AgentAfterActionSummary.build(before, after))
+        if (textTargetMissing) {
+            val hasEditable = after.elementObservation?.nodes?.any { it.editable && it.enabled } == true
+            result.put("next_step", if (hasEditable) {
+                "本次未写入。请在 after 中确认目标 editable 节点，用其 index 和 observation_id 调用 type_text 的 replace 模式，无须等待键盘弹出。原请求是追加时，只有已确认完整文本和插入位置才可改用 replace。"
+            } else {
+                "本次未写入。刷新后仍没有可验证的输入框，请勿重复盲点。可先确认是否还有对话框遮挡；若仍无可编辑节点，调用 present_to_user 保留当前页面。"
+            })
+        }
         return AgentModelClient.ToolResult(result.toString())
     }
 
@@ -410,7 +426,11 @@ internal class GuiInteractionTools(
         deviceController.pasteText(args.requiredText("text"), currentActiveDisplayId())
 
     fun pressKey(args: JSONObject): String =
-        deviceController.pressKey(args.optString("button"), currentActiveDisplayId())
+        deviceController.pressKey(
+            args.optString("button"),
+            currentActiveDisplayId(),
+            allowGlobalActions = !lockedVirtualOnly(),
+        )
 
     fun waitMs(args: JSONObject): String =
         deviceController.waitMs(args.optInt("duration_ms", 1_000))
@@ -432,6 +452,9 @@ internal class GuiInteractionTools(
         )
 
     fun openSystemPanel(args: JSONObject): String {
+        if (lockedVirtualOnly()) {
+            return errorResult("LOCKED_MAIN_DISPLAY_UNAVAILABLE", "锁屏期间主屏操作需等设备解锁")
+        }
         clearObservation()
         setActiveDisplayId(Display.DEFAULT_DISPLAY)
         return deviceController.openSystemPanel(args.optString("panel"))
@@ -439,6 +462,11 @@ internal class GuiInteractionTools(
 
     private fun currentActiveDisplayId(): Int {
         val id = activeDisplayId()
+        if (lockedVirtualOnly()) {
+            if (VirtualDisplayController.isReadyForLockedOperation(context, id)) return id
+            clearObservation()
+            throw ActiveDisplayUnavailableException()
+        }
         if (!CanvasRoutingPolicy.isVirtualDisplay(id)) return Display.DEFAULT_DISPLAY
         val vd = VirtualDisplayController.snapshots.value
         return if (vd.active && vd.displayId == id) {

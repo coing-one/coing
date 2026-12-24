@@ -590,17 +590,21 @@ internal class RootShellDeviceController(
     fun pressKey(
         button: String,
         displayId: Int = Display.DEFAULT_DISPLAY,
+        allowGlobalActions: Boolean = true,
     ): String {
         val normalized = button.uppercase()
         // 先校验按键名，否则无效值会落到末尾的 Root 检查，被误报为无障碍未连接
         if (normalized !in PRESS_KEY_BUTTONS) return invalidPressKeyButton()
+        if (!allowGlobalActions && (normalized == "NOTIFICATIONS" || normalized == "QUICK_SETTINGS")) {
+            return errorJson("LOCKED_MAIN_DISPLAY_UNAVAILABLE", "锁屏期间主屏操作需等设备解锁")
+        }
         if (normalized == "PASTE" && !rootAvailable()) return rootRequired()
         val isVirtual = CanvasRoutingPolicy.isVirtualDisplay(displayId)
         AgentAccessibilityService.current()?.let { service ->
             when (normalized) {
                 "BACK", "HOME", "RECENTS", "NOTIFICATIONS", "QUICK_SETTINGS" -> {
                     // 虚拟屏上若存在 Root，优先通过 input -d 定向发送按键，避免 GLOBAL_ACTION 误作用于物理主屏。
-                    if (!isVirtual || !rootAvailable()) {
+                    if (allowGlobalActions && (!isVirtual || !rootAvailable())) {
                         val settleAnchor = service.currentUiActivitySequence()
                         val actionResult = service.globalActionResult(normalized)
                         if (actionResult.ok) {

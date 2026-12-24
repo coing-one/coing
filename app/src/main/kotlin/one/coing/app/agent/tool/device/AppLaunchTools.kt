@@ -10,6 +10,7 @@ import one.coing.app.agent.accessibility.AgentAccessibilityService
 import one.coing.app.agent.device.RootAccess
 import one.coing.app.agent.virtualdisplay.CanvasRoutingPolicy
 import one.coing.app.agent.virtualdisplay.VirtualDisplayController
+import one.coing.app.agent.virtualdisplay.VirtualDisplayController.LockedDisplayReadiness
 import one.coing.app.core.AgentLogger
 import java.util.Locale
 import org.json.JSONArray
@@ -27,6 +28,7 @@ internal class AppLaunchTools(
     private val activeDisplayId: () -> Int,
     private val setActiveDisplayId: (Int) -> Unit,
     private val checkCancellation: () -> Unit,
+    private val lockedVirtualOnly: () -> Boolean,
 ) {
 
     fun searchApps(args: JSONObject): String {
@@ -77,6 +79,7 @@ internal class AppLaunchTools(
         }
 
         val context = requireContext()
+        val locked = lockedVirtualOnly()
         val launchIntent = context.packageManager.getLaunchIntentForPackage(app.packageName)
             ?: return errorResult(
                 code = "APP_NOT_LAUNCHABLE",
@@ -95,7 +98,16 @@ internal class AppLaunchTools(
             targetPackage = app.packageName,
             foregroundPackageOnMainDisplay = mainForegroundPkg,
             ownPackage = context.packageName,
+            lockedVirtualOnly = locked,
         )
+        val lockedDisplayId = if (locked) {
+            setActiveDisplayId(Display.DEFAULT_DISPLAY)
+            if (launchPlan.target != CanvasRoutingPolicy.CanvasTarget.VIRTUAL_DISPLAY) return lockedRouteError(launchPlan)
+            when (val readiness = VirtualDisplayController.prepareForLockedRun(context, rootAvailable, checkCancellation)) {
+                is LockedDisplayReadiness.Ready -> readiness.displayId
+                is LockedDisplayReadiness.Failure -> return lockedDisplayError(readiness)
+            }
+        } else null
 
         val launchedVirtualId = if (launchPlan.target == CanvasRoutingPolicy.CanvasTarget.VIRTUAL_DISPLAY) {
             VirtualDisplayController.launchAppOnVirtualDisplay(
@@ -105,16 +117,18 @@ internal class AppLaunchTools(
                 launchIntent = launchIntent,
                 rootAvailable = rootAvailable,
                 checkCancellation = checkCancellation,
+                lockedDisplayId = lockedDisplayId,
             )
         } else {
             null
         }
 
         val finalDisplayId = if (launchedVirtualId != null && CanvasRoutingPolicy.isVirtualDisplay(launchedVirtualId)) {
-            setActiveDisplayId(launchedVirtualId)
+            if (!locked) setActiveDisplayId(launchedVirtualId)
             launchedVirtualId
         } else {
             checkCancellation()
+            if (locked || lockedVirtualOnly()) return lockedUnavailableError()
             setActiveDisplayId(Display.DEFAULT_DISPLAY)
             context.startActivity(launchIntent)
             Display.DEFAULT_DISPLAY
@@ -132,29 +146,18 @@ internal class AppLaunchTools(
             launchPlan.reason
         }
 
-        val verification = AppLaunchVerification.awaitWindow(
-            packageName = app.packageName,
-            displayId = finalDisplayId,
-            query = { remainingMillis ->
-                AgentAccessibilityService.current()?.observeNodeSnapshot(
-                    maxNodes = 1,
-                    displayId = finalDisplayId,
-                    includeNodes = false,
-                    timeoutMillis = remainingMillis,
-                ) ?: AgentAccessibilityService.NodeSnapshotObservation(
-                    status = AgentAccessibilityService.NodeSnapshotStatus.SERVICE_UNAVAILABLE,
-                    snapshot = null,
-                    window = null,
-                )
-            },
-            checkCancellation = checkCancellation,
-        )
+        val verification = verifyWindow(app.packageName, finalDisplayId, locked)
         logger.info(
             "Agent local tool action=launch_app outcome=${verification.launchStatus} " +
                 "canvas=$finalCanvas reason=$canvasReason display=$finalDisplayId " +
                 "root=${RootAccess.state.value.status.name.lowercase()} " +
                 "lsposed=${lsposedAvailable()}",
         )
+        if (locked) {
+            if (!verification.confirmed) return lockedWindowError()
+            if (!VirtualDisplayController.isReadyForLockedOperation(context, finalDisplayId)) return lockedUnavailableError()
+            setActiveDisplayId(finalDisplayId)
+        }
         return JSONObject()
             .put("ok", true)
             .put("tool", "launch_app")
@@ -174,23 +177,19 @@ internal class AppLaunchTools(
     }
 
     fun presentToUser(args: JSONObject): String {
+        if (lockedVirtualOnly()) return lockedMainDisplayError()
         val context = requireContext()
         val reason = args.optString("reason").trim()
         val vdSnapshot = VirtualDisplayController.snapshots.value
         val wasVirtual = vdSnapshot.active || CanvasRoutingPolicy.isVirtualDisplay(activeDisplayId())
-        val presented = if (wasVirtual) {
-            VirtualDisplayController.handoffToMainDisplay(context, rootAvailable)
-        } else {
-            true
-        }
-        setActiveDisplayId(Display.DEFAULT_DISPLAY)
-        val ok = !wasVirtual || presented
+        val ok = !wasVirtual || VirtualDisplayController.handoffToMainDisplay(context, rootAvailable)
+        if (ok) setActiveDisplayId(Display.DEFAULT_DISPLAY)
         return JSONObject()
             .put("ok", ok)
             .put("tool", "present_to_user")
-            .put("canvas", CanvasRoutingPolicy.CanvasTarget.MAIN_DISPLAY.wireName)
-            .put("display_id", Display.DEFAULT_DISPLAY)
-            .put("presented", presented)
+            .put("canvas", (if (ok) CanvasRoutingPolicy.CanvasTarget.MAIN_DISPLAY else CanvasRoutingPolicy.CanvasTarget.VIRTUAL_DISPLAY).wireName)
+            .put("display_id", if (ok) Display.DEFAULT_DISPLAY else vdSnapshot.displayId)
+            .put("presented", ok)
             .apply {
                 if (!ok) {
                     put("code", "PRESENT_FAILED")
@@ -213,6 +212,7 @@ internal class AppLaunchTools(
             return errorResult("INVALID_ARGUMENT", "uri 缺少 scheme")
         }
         val context = requireContext()
+        val locked = lockedVirtualOnly()
         val intent = Intent(Intent.ACTION_VIEW, uri)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         val resolvedActivity = context.packageManager.resolveActivity(intent, 0)
@@ -229,7 +229,16 @@ internal class AppLaunchTools(
             targetPackage = resolvedPkg,
             foregroundPackageOnMainDisplay = mainForegroundPkg,
             ownPackage = context.packageName,
+            lockedVirtualOnly = locked,
         )
+        val lockedDisplayId = if (locked) {
+            setActiveDisplayId(Display.DEFAULT_DISPLAY)
+            if (launchPlan.target != CanvasRoutingPolicy.CanvasTarget.VIRTUAL_DISPLAY) return lockedRouteError(launchPlan)
+            when (val readiness = VirtualDisplayController.prepareForLockedRun(context, rootAvailable, checkCancellation)) {
+                is LockedDisplayReadiness.Ready -> readiness.displayId
+                is LockedDisplayReadiness.Failure -> return lockedDisplayError(readiness)
+            }
+        } else null
         val virtualId = if (launchPlan.target == CanvasRoutingPolicy.CanvasTarget.VIRTUAL_DISPLAY) {
             VirtualDisplayController.openUriOnVirtualDisplay(
                 context = context,
@@ -238,15 +247,17 @@ internal class AppLaunchTools(
                 packageName = resolvedPkg.orEmpty(),
                 rootAvailable = rootAvailable,
                 checkCancellation = checkCancellation,
+                lockedDisplayId = lockedDisplayId,
             )
         } else {
             null
         }
         val finalDisplayId = if (virtualId != null && CanvasRoutingPolicy.isVirtualDisplay(virtualId)) {
-            setActiveDisplayId(virtualId)
+            if (!locked) setActiveDisplayId(virtualId)
             virtualId
         } else {
             checkCancellation()
+            if (locked || lockedVirtualOnly()) return lockedUnavailableError()
             setActiveDisplayId(Display.DEFAULT_DISPLAY)
             context.startActivity(intent)
             Display.DEFAULT_DISPLAY
@@ -263,7 +274,15 @@ internal class AppLaunchTools(
         } else {
             launchPlan.reason
         }
-        logger.info("Agent local tool action=open_uri outcome=started canvas=$finalCanvas reason=$canvasReason")
+        val verification = if (locked) {
+            val targetPackage = resolvedPkg ?: return lockedWindowError()
+            val result = verifyWindow(targetPackage, finalDisplayId, locked = true)
+            if (!result.confirmed) return lockedWindowError()
+            if (!VirtualDisplayController.isReadyForLockedOperation(context, finalDisplayId)) return lockedUnavailableError()
+            setActiveDisplayId(finalDisplayId)
+            result
+        } else null
+        logger.info("Agent local tool action=open_uri outcome=${verification?.launchStatus ?: "started"} canvas=$finalCanvas reason=$canvasReason")
         return JSONObject()
             .put("ok", true)
             .put("tool", "open_uri")
@@ -272,12 +291,59 @@ internal class AppLaunchTools(
             .put("canvas_reason", canvasReason)
             .put("display_id", finalDisplayId)
             .also { result ->
+                if (verification != null) {
+                    result.put("launch_status", verification.launchStatus)
+                    result.put("window_observation", verification.toJson())
+                }
                 if (uri.scheme.equals("https", true)) {
                     result.put("display_uri", uriText)
                 }
             }
             .toString()
     }
+
+    private fun verifyWindow(packageName: String, displayId: Int, locked: Boolean): AppLaunchVerification.Result {
+        val query: (Long) -> AgentAccessibilityService.NodeSnapshotObservation = { remainingMillis ->
+            AgentAccessibilityService.current()?.observeNodeSnapshot(
+                maxNodes = 1,
+                displayId = displayId,
+                includeNodes = false,
+                timeoutMillis = remainingMillis,
+            ) ?: AgentAccessibilityService.NodeSnapshotObservation(
+                status = AgentAccessibilityService.NodeSnapshotStatus.SERVICE_UNAVAILABLE,
+                snapshot = null,
+                window = null,
+            )
+        }
+        return if (locked) {
+            AppLaunchVerification.awaitWindow(packageName, displayId, query, checkCancellation, timeoutMillis = 5_000L)
+        } else {
+            AppLaunchVerification.awaitWindow(packageName, displayId, query, checkCancellation)
+        }
+    }
+
+    private fun lockedRouteError(plan: CanvasRoutingPolicy.CanvasLaunchPlan): String = when (plan.reason) {
+        "requested_main", "main_only_package" -> lockedMainDisplayError()
+        else -> lockedUnavailableError()
+    }
+
+    private fun lockedDisplayError(failure: LockedDisplayReadiness.Failure): String = errorResult(
+        "LOCKED_VIRTUAL_DISPLAY_UNAVAILABLE",
+        when (failure) {
+            LockedDisplayReadiness.Failure.CREATION_FAILED -> "锁屏任务无法创建后台虚拟屏"
+            LockedDisplayReadiness.Failure.ISOLATION_UNAVAILABLE -> "锁屏任务无法确认虚拟屏与主屏隔离"
+            LockedDisplayReadiness.Failure.WAKE_FAILED -> "锁屏任务未能唤醒后台虚拟屏"
+        },
+    )
+
+    private fun lockedWindowError(): String =
+        errorResult("LOCKED_VIRTUAL_WINDOW_UNCONFIRMED", "锁屏任务未在虚拟屏上确认目标窗口，请停止操作该页面")
+
+    private fun lockedUnavailableError(): String =
+        errorResult("LOCKED_VIRTUAL_DISPLAY_UNAVAILABLE", "锁屏任务无法在后台虚拟屏启动目标")
+
+    private fun lockedMainDisplayError(): String =
+        errorResult("LOCKED_MAIN_DISPLAY_UNAVAILABLE", "锁屏期间主屏操作需等设备解锁")
 
     private fun findAppByPackage(packageName: String): AppInfo? =
         installedLauncherApps().firstOrNull { it.packageName == packageName }

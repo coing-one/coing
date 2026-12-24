@@ -239,6 +239,10 @@
     <string name="scheduled_run_interrupted_process_exit">執行期間應用程式處理程序結束，任務已中斷</string>
     <string name="scheduled_skip_overlap_running">上一次執行尚未結束，已略過本次重疊觸發</string>
     <string name="scheduled_skip_locked_gui_deferred">裝置目前處於鎖定螢幕狀態且未啟用背景虛擬螢幕，已改為發送提醒，解鎖後點按通知即可執行</string>
+    <string name="scheduled_skip_locked_gui_display_unavailable">裝置目前處於鎖定螢幕狀態。%1$s 解鎖後點按提醒即可執行。</string>
+    <string name="scheduled_locked_gui_display_creation_failed">虛擬螢幕建立失敗。</string>
+    <string name="scheduled_locked_gui_display_isolation_failed">無法確認虛擬螢幕與鎖定螢幕隔離。</string>
+    <string name="scheduled_locked_gui_display_wake_failed">虛擬螢幕未能喚醒。</string>
     <string name="scheduled_skip_fgs_denied">系統拒絕在背景啟動前景執行服務，請檢查精確鬧鐘與電池無限制權限</string>
     <string name="scheduled_error_no_model_configured">尚未設定可用的模型，請在「模型供應商」中設定後再試</string>
     <string name="scheduled_run_timeout_summary">任務執行超過 %1$d 秒上限，已自動中止</string>

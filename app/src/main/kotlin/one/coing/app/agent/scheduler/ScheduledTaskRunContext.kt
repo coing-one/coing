@@ -1,5 +1,7 @@
 package one.coing.app.agent.scheduler
 
+import android.app.KeyguardManager
+import android.content.Context
 import one.coing.app.data.model.ScheduledTask
 import one.coing.app.data.model.ScheduledTaskCapabilities
 import one.coing.app.data.model.ScheduledTaskDeliveryMode
@@ -29,6 +31,9 @@ internal data class ScheduledTaskRunContext(
     val scheduledForAt: Long?,
     val startedAt: Long,
 ) {
+    fun requiresLockedVirtualDisplay(context: Context): Boolean =
+        requiresLockedVirtualDisplay(context, triggerSource, capabilities.guiTools)
+
     fun toAdapterPayload(): JSONObject = JSONObject()
         .put(KEY_MARKER, true)
         .put(KEY_TASK_ID, taskId)
@@ -92,6 +97,18 @@ internal data class ScheduledTaskRunContext(
     }
 
     companion object {
+        internal const val RUN_ID_PREFIX = "sched-"
+
+        fun requiresLockedVirtualDisplay(
+            context: Context,
+            triggerSource: ScheduledTaskTriggerSource,
+            guiTools: Boolean,
+        ): Boolean {
+            if (!guiTools || triggerSource == ScheduledTaskTriggerSource.MANUAL) return false
+            val keyguard = context.getSystemService(KeyguardManager::class.java) ?: return false
+            return keyguard.isKeyguardLocked || keyguard.isDeviceLocked
+        }
+
         private const val KEY_MARKER = "scheduled_task"
         private const val KEY_TASK_ID = "task_id"
         private const val KEY_TASK_NAME = "task_name"

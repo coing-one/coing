@@ -128,8 +128,7 @@ internal class AgentRuntimeService : Service(), LifecycleOwner, SavedStateRegist
         serviceScope.launch {
             VirtualDisplayController.snapshots.collect { snapshot ->
                 if (overlayHost.updateVirtualDisplay(snapshot)) {
-                    displayedRun?.let(::syncActiveRunOverlayVisibility)
-                    publishExecutionState()
+                    applyGuiControlState(guiControl.state.value)
                 }
             }
         }
@@ -584,7 +583,8 @@ internal class AgentRuntimeService : Service(), LifecycleOwner, SavedStateRegist
             }
             runCatching {
                 run.overlayState = run.overlayState.applyEvent(event)
-                if (displayedRun === run && ownsGui && !run.session.isTerminal) {
+                if (displayedRun === run && !run.session.isTerminal &&
+                    (ownsGui || (guiState.ownerRunId == null && overlayHost.virtualDisplayActive))) {
                     overlayHost.overlayState = run.overlayState
                     syncActiveRunOverlayVisibility(run)
                 }
@@ -951,9 +951,8 @@ internal class AgentRuntimeService : Service(), LifecycleOwner, SavedStateRegist
         }
     }
 
-    private fun requestPause(runId: String?) {
-        if (runId != null) guiControl.pauseForUser(runId)
-    }
+    private fun requestPause(runId: String?): Boolean =
+        runId != null && guiControl.pauseForUser(runId)
 
     private fun requestResume() {
         guiControl.resumeForUser()
@@ -1080,6 +1079,9 @@ internal class AgentRuntimeService : Service(), LifecycleOwner, SavedStateRegist
                 }
                 overlayHost.overlayState = owner.overlayState
                 syncActiveRunOverlayVisibility(owner)
+            }
+            overlayHost.virtualDisplayActive && displayedRun?.session?.isTerminal == false -> {
+                ensureOverlayVisible()
             }
             else -> removeAmbientWindows()
         }
@@ -1225,6 +1227,18 @@ internal class AgentRuntimeService : Service(), LifecycleOwner, SavedStateRegist
         overlayHost.overlayState = finalState
 
         val run = displayedRun
+        val uiConversationId = run?.request?.handoff
+            ?.takeIf { it.source == AgentRuntimeWire.AGENT_UI_HANDOFF_SOURCE }
+            ?.let { AgentUiHandoffPayload.from(it.payload).conversationId }
+            .orEmpty()
+        TaskCompletionNotifier.show(
+            context = this,
+            ok = finalState.phase == AgentOverlayPhase.FINISHED,
+            detail = finalState.detailText,
+            stopped = finalState.status == AgentOverlayStatus.Stopping,
+            conversationId = uiConversationId,
+            runId = run?.runId.orEmpty(),
+        )
         if (AgentOverlayVisibilityPolicy.shouldShowResultCard(
                 hasExecutedForegroundTool = run?.hasExecutedForegroundTool == true,
                 handoffSource = run?.request?.handoff?.source,

@@ -23,6 +23,7 @@ internal object VirtualDisplaySystemHooks {
 
     private const val DMS_CLASS = "com.android.server.display.DisplayManagerService"
     private const val DMS_BINDER_CLASS = "com.android.server.display.DisplayManagerService\$BinderService"
+    private const val DGA_CLASS = "com.android.server.display.DisplayGroupAllocator"
     private const val ATMS_CLASS = "com.android.server.wm.ActivityTaskManagerService"
     private const val ATS_CLASS = "com.android.server.wm.ActivityTaskSupervisor"
 
@@ -37,6 +38,7 @@ internal object VirtualDisplaySystemHooks {
         val hooks = HookRegistrar(module, rootLogger, "VirtualDisplay")
         return hooks.install {
             installDisplayManagerHooks(module, hooks, classLoader)
+            installDisplayGroupHooks(hooks, classLoader)
             installCrossAppLaunchHooks(hooks, classLoader)
             installTaskMoveHooks(hooks, classLoader)
         }
@@ -145,6 +147,48 @@ internal object VirtualDisplaySystemHooks {
             }
         }
     }
+
+    /**
+     * Android 17+ 启用 separateTimeouts 后，LogicalDisplayMapper 会先经 DisplayGroupAllocator 决策分组类型；
+     * 默认返回 "" 会命中 Group 0（与物理主屏同组），导致锁屏/息屏时虚拟屏随之休眠。
+     * 此处仅对 coing 自身虚拟屏返回专属分组名，使其落入独立 DisplayGroup，锁屏时仍可正常唤醒与渲染。
+     */
+    private fun installDisplayGroupHooks(hooks: HookRegistrar, classLoader: ClassLoader) {
+        val dgaClass = HookSupport.findClassOrNull(classLoader, DGA_CLASS) ?: return
+        val decideMethod = HookSupport.findDeclaredMethods(dgaClass, makeAccessible = true) { method ->
+            method.name == "decideRequiredGroupTypeLocked" &&
+                method.parameterCount == 2 &&
+                method.returnType == String::class.java
+        }.firstOrNull() ?: return
+
+        hooks.intercept(
+            id = "system.virtual-display-group-allocator",
+            executable = decideMethod,
+            description = "DisplayGroupAllocator.decideRequiredGroupTypeLocked",
+        ) { chain ->
+            if (!Prefs.isEnabled(Prefs.Keys.AGENT_VIRTUAL_DISPLAY_ENABLED)) {
+                return@intercept chain.proceed()
+            }
+            val logicalDisplay = chain.args.getOrNull(0)
+            if (logicalDisplay != null && isEtaLogicalDisplay(logicalDisplay)) {
+                CanvasRoutingPolicy.VIRTUAL_DISPLAY_GROUP_NAME
+            } else {
+                chain.proceed()
+            }
+        }
+    }
+
+    private fun isEtaLogicalDisplay(logicalDisplay: Any): Boolean = runCatching {
+        val device = logicalDisplay.javaClass.getMethod("getPrimaryDisplayDeviceLocked").invoke(logicalDisplay)
+            ?: return@runCatching false
+        val info = device.javaClass.getMethod("getDisplayDeviceInfoLocked").invoke(device)
+            ?: return@runCatching false
+        val infoClass = info.javaClass
+        val name = infoClass.getField("name").get(info) as? String
+        if (name != CanvasRoutingPolicy.VIRTUAL_DISPLAY_NAME) return@runCatching false
+        val ownerPkg = infoClass.getField("ownerPackageName").get(info) as? String
+        ownerPkg == "android" || ownerPkg == ModuleConfig.ETA_PACKAGE
+    }.getOrDefault(false)
 
     /**
      * 放行虚拟屏内部的跨应用 Activity 启动（App A -> App B），避免 ActivityTaskSupervisor 因跨 UID 拦截导致崩溃。

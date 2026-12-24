@@ -71,7 +71,7 @@ internal class AgentRuntimeOverlayHost(
     private val mainHandler: Handler,
     private val currentDisplayedRun: () -> RuntimeRunRegistry.Run?,
     private val isKeepScreenOn: () -> Boolean,
-    private val onPause: (String?) -> Unit,
+    private val onPause: (String?) -> Boolean,
     private val onResume: () -> Unit,
     private val onStop: (String?) -> Unit,
     private val onSupplement: (String?, String) -> Unit,
@@ -225,14 +225,29 @@ internal class AgentRuntimeOverlayHost(
     }
 
     fun updateVirtualDisplay(snapshot: VirtualDisplaySnapshot): Boolean {
-        val wasActive = virtualDisplayState.value.active
+        val previous = virtualDisplayState.value
+        val wasActive = previous.active
         virtualDisplayState.value = snapshot
-        if (wasActive != snapshot.active) {
+        if (wasActive != snapshot.active || previous.displayId != snapshot.displayId) {
+            // Reattach through the runtime service when the virtual display outlives accessibility.
+            if (snapshot.active && stageParams?.type == WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY &&
+                Settings.canDrawOverlays(serviceContext)
+            ) {
+                removeAmbientWindows()
+            }
             if (!snapshot.active) {
                 VirtualDisplayController.setStageExpanded(false)
                 cancelAutoSidePark()
             }
-            if (capsuleView != null && !gestureEngine.isDragging) {
+            // An automatic placement belongs only to this display. Keep deliberate user anchors.
+            if (!snapshot.active && !hasUserCustomizedDock && !gestureEngine.isDragging) {
+                if (capsuleView != null && !capsuleExpanded.value && !isCollapsingStage) {
+                    gestureEngine.animateFlightToAnchor(OverlayAnchor.TopCenter, isWindowAttached = true)
+                } else {
+                    spatialState.snapToAnchor(OverlayAnchor.TopCenter, false)
+                    syncOverlayWindowFlagsAndProxy()
+                }
+            } else if (capsuleView != null && !gestureEngine.isDragging) {
                 if (capsuleExpanded.value || isCollapsingStage) {
                     val updatedRect = AgentOverlayDockGeometry.resolveAnchorRect(
                         anchor = spatialState.anchor,
@@ -260,7 +275,7 @@ internal class AgentRuntimeOverlayHost(
             }
             return true
         }
-        return false
+        return snapshot.active && previous.frame == null && snapshot.frame != null && capsuleView == null
     }
 
     fun resetExpansion() {
@@ -324,8 +339,7 @@ internal class AgentRuntimeOverlayHost(
                     onSupplement = { onSupplement(controlRunId, it) },
                     virtualDisplay = virtualDisplayState.value,
                     onTakeOverVirtualDisplay = {
-                        VirtualDisplayController.setUserControlling(true)
-                        onPause(controlRunId)
+                        if (onPause(controlRunId)) VirtualDisplayController.setUserControlling(true)
                     },
                     onResumeVirtualDisplay = {
                         VirtualDisplayController.setUserControlling(false)
@@ -387,8 +401,9 @@ internal class AgentRuntimeOverlayHost(
                     virtualDisplayState.value.packageName.isNotBlank(),
                 onOpenVirtualApp = {
                     thread(name = "eta-vd-result-handoff", isDaemon = true) {
-                        VirtualDisplayController.handoffToMainDisplay(serviceContext)
-                        mainHandler.post { onDismissResult(resultRun) }
+                        if (VirtualDisplayController.handoffToMainDisplay(serviceContext)) {
+                            mainHandler.post { onDismissResult(resultRun) }
+                        }
                     }
                 },
             )
@@ -493,6 +508,7 @@ internal class AgentRuntimeOverlayHost(
                 edge = OverlayDockEdge.RIGHT,
                 verticalFraction = AgentOverlayDockGeometry.DEFAULT_SIDE_VERTICAL_FRACTION,
             )
+            is OverlayAnchor.Free -> OverlayAnchor.EdgePeek(AgentOverlaySpatialState.resolveEdge(current), current.verticalFraction)
             is OverlayAnchor.SideMini -> OverlayAnchor.EdgePeek(
                 edge = current.edge,
                 verticalFraction = current.verticalFraction,
@@ -534,7 +550,7 @@ internal class AgentRuntimeOverlayHost(
         cancelAutoSidePark()
         if (hasUserCustomizedDock) return
         if (spatialState.anchor !is OverlayAnchor.TopCenter) return
-        mainHandler.postDelayed(autoSideParkRunnable, AUTO_SIDE_PARK_DELAY_MS)
+        mainHandler.post(autoSideParkRunnable)
     }
 
     private fun cancelAutoSidePark() {
@@ -546,7 +562,7 @@ internal class AgentRuntimeOverlayHost(
         if (hasUserCustomizedDock || capsuleExpanded.value || gestureEngine.isDragging || isCollapsingStage) return
         if (spatialState.anchor !is OverlayAnchor.TopCenter) return
         gestureEngine.animateFlightToAnchor(
-            targetAnchor = AgentOverlayDockGeometry.defaultSideAnchor(),
+            targetAnchor = OverlayAnchor.EdgePeek(OverlayDockEdge.RIGHT, AgentOverlayDockGeometry.DEFAULT_SIDE_VERTICAL_FRACTION),
             isWindowAttached = true,
         )
     }
@@ -899,14 +915,15 @@ internal class AgentRuntimeOverlayHost(
         }
 
     private fun overlayType(): Int =
-        if (AgentAccessibilityService.current() != null) {
+        if (overlayContext() is AgentAccessibilityService) {
             WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY
         } else {
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
         }
 
     private fun overlayContext(): Context =
-        AgentAccessibilityService.current() ?: serviceContext
+        if (virtualDisplayState.value.active && Settings.canDrawOverlays(serviceContext)) serviceContext
+        else AgentAccessibilityService.current() ?: serviceContext
 
     private fun screenCornerRadii(): ScreenCornerRadii {
         val display = (overlayContext().getSystemService(Context.DISPLAY_SERVICE) as? DisplayManager)
@@ -942,7 +959,6 @@ internal class AgentRuntimeOverlayHost(
                 WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
 
         const val RESULT_CARD_HEIGHT_RATIO = 0.5f
-        const val AUTO_SIDE_PARK_DELAY_MS = 1_600L
         /** 注入点击只是一个点，目标控件常贴着浮窗边缘，判定范围向外多留一点。 */
         const val CAPSULE_CLEARANCE_SLOP_DP = 8
         const val FALLBACK_SCREEN_CORNER_DP = 28

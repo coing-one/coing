@@ -177,6 +177,8 @@ class AgentPromptBuilderTest {
         val terminal = (messages[2] as AgentMessage.System).content
         assertTrue(terminal.contains("优先用文件工具而非 Shell 拼命令"))
         assertTrue(terminal.contains("read_image"))
+        assertTrue(terminal.contains("原生支持 HEIC/HEIF"))
+        assertTrue(terminal.contains("图片仅当前轮可见"))
         assertTrue(terminal.contains("相关应用私有文件与数据库"))
         assertTrue((messages[3] as AgentMessage.System).content.contains("<subagent>"))
         assertFalse(messages.systemContents().any { it.contains("<web_and_browser>") })

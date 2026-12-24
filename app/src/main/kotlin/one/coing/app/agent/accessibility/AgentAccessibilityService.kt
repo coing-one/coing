@@ -245,7 +245,8 @@ class AgentAccessibilityService : AccessibilityService() {
         AndroidAgentLogger.debug {
             "Agent accessibility action=observe_tree observation=${snapshot.id} " +
                 "display=$displayId nodes=${snapshot.nodes.size} visited=${traversal.visitedNodes} " +
-                "truncated=${traversal.truncated} elapsed_ms=${SystemClock.elapsedRealtime() - startedAt}"
+                "depth=${traversal.deepestLevel} truncated=${traversal.truncated} " +
+                "elapsed_ms=${SystemClock.elapsedRealtime() - startedAt}"
         }
         return NodeSnapshotObservation(
             status = if (snapshot.nodes.isEmpty()) NodeSnapshotStatus.EMPTY else NodeSnapshotStatus.AVAILABLE,
@@ -1273,7 +1274,7 @@ class AgentAccessibilityService : AccessibilityService() {
         val inputFocus = runCatching {
             root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
         }.getOrNull()
-        if (inputFocus?.isUsableInputTarget() == true) return inputFocus
+        if (inputFocus?.isUsableInputTarget() == true && inputFocus.windowId == root.windowId) return inputFocus
         return AccessibilityNodeTreeCollector.findNode(root, queryExecutor::ensureActive) { node ->
             node.isFocused && node.isUsableInputTarget()
         }
@@ -1900,7 +1901,8 @@ class AgentAccessibilityService : AccessibilityService() {
     companion object {
         private const val CLIP_LABEL = "eta_agent"
         private const val WINDOW_POLL_FALLBACK_MS = 80L
-        private const val MAX_UI_TREE_DEPTH = 24
+        // 部分应用把可交互控件放在多层布局容器内，仍由节点数和查询超时限制遍历开销。
+        private const val MAX_UI_TREE_DEPTH = 64
         private const val UI_TREE_VISIT_MULTIPLIER = 8
         private const val MIN_UI_TREE_VISITED_NODES = 128
         private const val MAX_UI_TREE_VISITED_NODES = 960

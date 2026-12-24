@@ -201,7 +201,7 @@ internal fun AgentOverlayCapsule(
     val accent by animateColorAsState(overlayPhaseAccent(state.phase), tween(240), label = "capsule_accent")
     val statusText = state.status.localizedText()
     val isPeekAnchor = spatialState.anchor is OverlayAnchor.EdgePeek
-    val isDockedAtSide = spatialState.anchor !is OverlayAnchor.TopCenter
+    val isDockedAtSide = isPeekAnchor || spatialState.anchor is OverlayAnchor.SideMini
     val accessibilityLabel = stringResource(
         if (isPeekAnchor) R.string.overlay_peek_restore else R.string.overlay_capsule_toggle,
         statusText,

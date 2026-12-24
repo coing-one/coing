@@ -12,6 +12,10 @@ class AgentFileVisionToolCatalogTest {
         assertTrue("read_image" in names(terminalTools = true, sensitiveReads = false))
         assertTrue(readImageDescription().contains("同一轮最多调用一次"))
         assertTrue(readImageDescription().contains("下一轮读取下一张"))
+        assertTrue(readImageDescription().contains("当前轮次可见"))
+        assertTrue(readImageDescription().contains("记录关键结论"))
+        assertTrue(readImageDescription().contains("HEIC/HEIF"))
+        assertTrue(readImageDescription().contains("无需先在终端转码或用 ffmpeg 拼图"))
     }
 
     private fun readImageDescription(): String {

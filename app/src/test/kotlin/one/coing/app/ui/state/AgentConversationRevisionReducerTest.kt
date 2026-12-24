@@ -3,6 +3,8 @@ package one.coing.app.ui.state
 import one.coing.app.agent.model.provider.AgentModelClient
 import one.coing.app.ui.model.AgentChatUiState
 import one.coing.app.ui.model.AgentMessageUi
+import one.coing.app.ui.model.MediaKind
+import one.coing.app.ui.model.MediaMessageUi
 import one.coing.app.ui.model.ThinkingMessageUi
 import one.coing.app.ui.model.ToolActivityMessageUi
 import one.coing.app.ui.model.ToolActivityStatusUi
@@ -116,6 +118,129 @@ class AgentConversationRevisionReducerTest {
         )
         assertEquals(listOf("user", "assistant", "tool", "assistant"), revised.history.map { it.role })
         assertEquals(listOf("run-1", "run-2"), revised.appliedRuntimeRunIds)
+    }
+
+    @Test
+    fun deleteSingleRemovesOnlyTargetAndKeepsLaterTurns() {
+        val history = listOf(
+            AgentModelClient.ConversationMessage(role = "user", content = "第一问", messageId = "user-1"),
+            AgentModelClient.ConversationMessage(role = "assistant", content = "第一答", messageId = "assistant-1"),
+            AgentModelClient.ConversationMessage(role = "user", content = "第二问", messageId = "user-2"),
+            AgentModelClient.ConversationMessage(role = "assistant", content = "第二答", messageId = "assistant-2"),
+        )
+        val state = conversationState().copy(
+            messages = listOf(
+                UserMessageUi(id = "user-1", content = "第一问"),
+                AgentMessageUi(id = "assistant-1", content = "第一答"),
+                UserMessageUi(id = "user-2", content = "第二问"),
+                AgentMessageUi(id = "assistant-2", content = "第二答"),
+            ),
+            history = history,
+            journal = history,
+        )
+
+        val revised = AgentConversationRevisionReducer.deleteSingle(state, "assistant-1")!!
+
+        assertEquals(listOf("user-1", "user-2", "assistant-2"), revised.messages.map { it.id })
+        assertEquals(listOf("user-1", "user-2", "assistant-2"), revised.history.map { it.messageId })
+        assertEquals(listOf("user-1", "user-2", "assistant-2"), revised.journal.map { it.messageId })
+    }
+
+    @Test
+    fun deleteSingleAssistantUiMessageMapsToHistoryMessageId() {
+        val state = conversationState().copy(
+            messages = listOf(
+                UserMessageUi(id = "user-1", content = "第一问"),
+                AgentMessageUi(id = "assistant-run-1-1-0", content = "第一答"),
+            ),
+            history = listOf(
+                AgentModelClient.ConversationMessage(role = "user", content = "第一问", messageId = "user-1"),
+                AgentModelClient.ConversationMessage(role = "assistant", content = "第一答", messageId = "assistant-run-1-1"),
+            ),
+            journal = listOf(
+                AgentModelClient.ConversationMessage(role = "user", content = "第一问", messageId = "user-1"),
+                AgentModelClient.ConversationMessage(role = "assistant", content = "第一答", messageId = "assistant-run-1-1"),
+            ),
+        )
+
+        val revised = AgentConversationRevisionReducer.deleteSingle(state, "assistant-run-1-1-0")!!
+
+        assertEquals(listOf("user-1"), revised.messages.map { it.id })
+        assertEquals(listOf("user-1"), revised.history.map { it.messageId })
+        assertEquals(listOf("user-1"), revised.journal.map { it.messageId })
+    }
+
+    @Test
+    fun deleteSingleMediaMessagePrunesToolResultAndToolCall() {
+        val assistantTools = """[{"id":"call-1","type":"function","function":{"name":"send_media","arguments":"{}"}},""" +
+            """{"id":"call-2","type":"function","function":{"name":"send_message","arguments":"{}"}}]"""
+        val state = conversationState().copy(
+            messages = listOf(
+                UserMessageUi(id = "user-1", content = "发图"),
+                MediaMessageUi(
+                    id = "run-1-tool-1-call-1",
+                    kind = MediaKind.Image,
+                    filePath = "/tmp/a.png",
+                ),
+                AgentMessageUi(id = "assistant-run-1-2-0", content = "已发送"),
+            ),
+            history = listOf(
+                AgentModelClient.ConversationMessage(role = "user", content = "发图", messageId = "user-1"),
+                AgentModelClient.ConversationMessage(
+                    role = "assistant", content = "", toolCallsJson = assistantTools, messageId = "assistant-run-1-1",
+                ),
+                AgentModelClient.ConversationMessage(role = "tool", content = "图1", toolCallId = "call-1"),
+                AgentModelClient.ConversationMessage(role = "tool", content = "文字", toolCallId = "call-2"),
+                AgentModelClient.ConversationMessage(role = "assistant", content = "已发送", messageId = "assistant-run-1-2"),
+            ),
+            journal = listOf(
+                AgentModelClient.ConversationMessage(role = "user", content = "发图", messageId = "user-1"),
+                AgentModelClient.ConversationMessage(
+                    role = "assistant", content = "", toolCallsJson = assistantTools, messageId = "assistant-run-1-1",
+                ),
+                AgentModelClient.ConversationMessage(role = "tool", content = "图1", toolCallId = "call-1"),
+                AgentModelClient.ConversationMessage(role = "tool", content = "文字", toolCallId = "call-2"),
+                AgentModelClient.ConversationMessage(role = "assistant", content = "已发送", messageId = "assistant-run-1-2"),
+            ),
+        )
+
+        val revised = AgentConversationRevisionReducer.deleteSingle(state, "run-1-tool-1-call-1")!!
+
+        assertEquals(listOf("user-1", "assistant-run-1-2-0"), revised.messages.map { it.id })
+        assertEquals(listOf("user", "assistant", "tool", "assistant"), revised.history.map { it.role })
+        assertTrue(revised.history.none { it.toolCallId == "call-1" })
+        assertTrue(revised.history.any { it.toolCallId == "call-2" })
+        val toolsJson = revised.history.first { it.role == "assistant" }.toolCallsJson
+        assertFalse(toolsJson.contains("call-1"))
+        assertTrue(toolsJson.contains("call-2"))
+        assertEquals(revised.history.map { it.role }, revised.journal.map { it.role })
+        assertTrue(revised.journal.none { it.toolCallId == "call-1" })
+    }
+
+    @Test
+    fun deleteSingleDropsOrphanToolResultWhenAssistantToolCallWasRemoved() {
+        val state = conversationState().copy(
+            messages = listOf(
+                UserMessageUi(id = "user-1", content = "执行"),
+                AgentMessageUi(id = "assistant-run-1-1-0", content = "完成"),
+            ),
+            history = listOf(
+                AgentModelClient.ConversationMessage(role = "user", content = "执行", messageId = "user-1"),
+                AgentModelClient.ConversationMessage(
+                    role = "assistant", content = "",
+                    toolCallsJson = """[{"id":"call-1","type":"function","function":{"name":"run","arguments":"{}"}}]""",
+                    messageId = "assistant-run-1-1",
+                ),
+                AgentModelClient.ConversationMessage(role = "tool", content = "ok", toolCallId = "call-1"),
+                AgentModelClient.ConversationMessage(role = "assistant", content = "完成", messageId = "assistant-run-1-2"),
+            ),
+        )
+
+        val revised = AgentConversationRevisionReducer.deleteSingle(state, "assistant-run-1-1-0")!!
+
+        assertEquals(listOf("user", "assistant"), revised.history.map { it.role })
+        assertEquals("user-1", revised.history[0].messageId)
+        assertEquals("assistant-run-1-2", revised.history[1].messageId)
     }
 
     @Test

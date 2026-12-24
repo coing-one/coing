@@ -286,9 +286,11 @@ class AgentImageToolsTest {
     }
 
     private fun assertShellSyntaxValid(script: String) {
-        val process = ProcessBuilder("/bin/sh", "-n", "-c", script)
+        val process = ProcessBuilder("sh", "-n")
             .redirectErrorStream(true)
             .start()
+        // Pass literal quotes and line breaks through stdin, including on Windows.
+        process.outputStream.bufferedWriter(Charsets.UTF_8).use { it.write(script) }
         val output = process.inputStream.bufferedReader().readText()
         val exitCode = process.waitFor()
         assertEquals("shell 语法校验失败：$output\n脚本：$script", 0, exitCode)

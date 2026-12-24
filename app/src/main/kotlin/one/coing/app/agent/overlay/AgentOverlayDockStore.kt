@@ -33,6 +33,10 @@ internal class AgentOverlayDockStore(
             return Snapshot(OverlayAnchor.TopCenter, userCustomized = false)
         }
         val mode = prefs.getString(KEY_MODE, MODE_TOP_CENTER)
+        if (mode == MODE_FREE) {
+            fun fraction(key: String) = prefs.getFloat(key, 0.5f).takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: 0.5f
+            return Snapshot(OverlayAnchor.Free(fraction(KEY_CENTER_X), fraction(KEY_VERTICAL_FRACTION)), true)
+        }
         if (mode != MODE_SIDE_MINI) {
             return Snapshot(OverlayAnchor.TopCenter, userCustomized = true)
         }
@@ -53,6 +57,11 @@ internal class AgentOverlayDockStore(
         val prefs = preferencesProvider() ?: return
         val editor = prefs.edit().putBoolean(KEY_CUSTOMIZED, true)
         when (anchor) {
+            is OverlayAnchor.Free -> {
+                editor.putString(KEY_MODE, MODE_FREE)
+                    .putFloat(KEY_CENTER_X, anchor.centerXFraction)
+                    .putFloat(KEY_VERTICAL_FRACTION, anchor.verticalFraction)
+            }
             OverlayAnchor.TopCenter -> {
                 editor.putString(KEY_MODE, MODE_TOP_CENTER)
             }
@@ -73,6 +82,8 @@ internal class AgentOverlayDockStore(
     }
 
     companion object {
+        private const val MODE_FREE = "free"
+        private const val KEY_CENTER_X = "agent_overlay_dock_center_x"
         private const val KEY_CUSTOMIZED = "agent_overlay_dock_customized"
         private const val KEY_MODE = "agent_overlay_dock_mode"
         private const val KEY_EDGE = "agent_overlay_dock_edge"
