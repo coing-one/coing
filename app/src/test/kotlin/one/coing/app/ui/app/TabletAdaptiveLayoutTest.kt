@@ -2,7 +2,6 @@ package one.coing.app.ui.app
 
 import android.content.res.Configuration
 import android.os.Looper
-import android.os.SystemClock
 import android.view.View
 import android.view.ViewGroup
 import androidx.activity.ComponentActivity
@@ -28,7 +27,6 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import one.coing.app.EtaApp
 import one.coing.app.R
@@ -263,8 +261,13 @@ class TabletAdaptiveLayoutTest {
             val emptyHint = activity.getString(R.string.settings_select_item_hint)
             val backLabel = activity.getString(R.string.action_back)
             val appearanceTitle = activity.getString(R.string.appearance_title)
+            val modelProvidersTitle = activity.getString(R.string.ui_model_provider_e8c7f5)
+            val providerCategoryVideoLabel = activity.getString(R.string.provider_category_video)
+            val speechCategoryLabel = activity.getString(R.string.provider_category_speech)
             val speechTitle = activity.getString(R.string.speech_settings_title)
+            val speechSettingsSummary = activity.getString(R.string.provider_speech_settings_summary)
             val speechRecognitionTitle = activity.getString(R.string.speech_recognition_title)
+            val speechSynthesisTitle = activity.getString(R.string.speech_synthesis_title)
 
             val leftTitleBounds = findNodeWithText(activity, settingsTitle)?.boundsInWindow
             val hintBounds = findNodeWithText(activity, emptyHint)?.boundsInWindow
@@ -293,17 +296,53 @@ class TabletAdaptiveLayoutTest {
                 findBackButtons(activity, backLabel).size,
             )
 
-            // 切换到语音设置并在右栏继续深入三级页（depth == 2）：右栏显示返回键，点击仅退回语音根详情页。
-            scrollAndClickInMasterSettings(activity, frameClock, speechTitle)
-            pumpFrames(activity, frameClock, frames = 12)
-            assertEquals(1, findBackButtons(activity, backLabel).size)
+            // 旧语音设置入口已收编进模型提供商页的语音分类：先进入模型提供商根详情（depth == 1），
+            // 再切到语音分类点击收编后的语音设置入口（depth == 2），最后深入语音识别（depth == 3）。
+            scrollAndClickInMasterSettings(activity, frameClock, modelProvidersTitle)
+            pumpFrames(activity, frameClock, frames = 20)
 
+            assertEquals(
+                "Model providers root detail page (depth == 1) must hide redundant TopBarBackButton",
+                1,
+                findBackButtons(activity, backLabel).size,
+            )
+            assertNotNull(
+                "Model providers category tabs should render in right pane",
+                findClickableNodeWithLabel(activity, providerCategoryVideoLabel),
+            )
+
+            // 切到语音分类：语音设置入口只在语音分类下出现（设置主列表已无旧入口）。
+            clickByLabel(activity, speechCategoryLabel)
+            pumpFrames(activity, frameClock, frames = 20)
+            assertNotNull(
+                "Speech category should expose the migrated speech settings entry",
+                findSpeechSettingsEntry(activity, speechTitle, speechSettingsSummary),
+            )
+            clickSpeechSettingsEntry(activity, speechTitle, speechSettingsSummary)
+            pumpFrames(activity, frameClock, frames = 40)
+
+            val speechRootBackButtons = findBackButtons(activity, backLabel).sortedBy { it.boundsInWindow.left }
+            assertEquals(
+                "Speech settings detail (depth == 2) must show right-pane TopBarBackButton",
+                2,
+                speechRootBackButtons.size,
+            )
+            assertTrue(
+                "Right-pane back button should sit in the right detail pane",
+                speechRootBackButtons[1].boundsInWindow.left > 600f,
+            )
+            assertNotNull(
+                "Speech settings screen should render speech recognition entry",
+                findClickableNodeWithLabel(activity, speechRecognitionTitle),
+            )
+
+            // 继续深入语音识别（depth == 3）：右栏保持返回键，点击仅退回上一级。
             clickByLabel(activity, speechRecognitionTitle)
             pumpFrames(activity, frameClock, frames = 40)
 
             val nestedBackButtons = findBackButtons(activity, backLabel).sortedBy { it.boundsInWindow.left }
             assertEquals(
-                "Drilling into 3rd-level detail (depth == 2) must show right-pane TopBarBackButton",
+                "Drilling into nested SpeechRecognition detail (depth == 3) must show right-pane TopBarBackButton",
                 2,
                 nestedBackButtons.size,
             )
@@ -341,11 +380,39 @@ class TabletAdaptiveLayoutTest {
             val restoredBackButtons = findBackButtons(activity, backLabel).sortedBy { it.boundsInWindow.left }
             assertEquals(2, restoredBackButtons.size)
 
-            // 点击右栏返回按钮：退回语音根详情页（depth == 1），右栏返回键隐藏。
+            // 点击右栏返回按钮：只退一层到语音设置详情（depth == 2），右栏返回键仍在。
             val poppedRight = restoredBackButtons[1].config[SemanticsActions.OnClick].action?.invoke()
             assertEquals(true, poppedRight)
             pumpFrames(activity, frameClock, frames = 40)
-            assertEquals(1, findBackButtons(activity, backLabel).size)
+            assertEquals(
+                "Popping SpeechRecognition must return exactly one level to SpeechSettings (depth == 2)",
+                2,
+                findBackButtons(activity, backLabel).size,
+            )
+            assertNotNull(
+                "SpeechSettings content should be visible after single-level pop",
+                findClickableNodeWithLabel(activity, speechSynthesisTitle),
+            )
+
+            // 再点右栏返回按钮：退回模型提供商根详情页（depth == 1），右栏返回键隐藏。
+            val secondRightBack = findBackButtons(activity, backLabel)
+                .sortedBy { it.boundsInWindow.left }[1]
+            assertEquals(true, secondRightBack.config[SemanticsActions.OnClick].action?.invoke())
+            pumpFrames(activity, frameClock, frames = 40)
+            assertEquals(
+                "Root detail page (depth == 1) must hide redundant TopBarBackButton",
+                1,
+                findBackButtons(activity, backLabel).size,
+            )
+            assertEquals(
+                "SpeechSettings detail must be popped after returning to Model providers root detail",
+                null,
+                findClickableNodeWithLabel(activity, speechSynthesisTitle),
+            )
+            assertNotNull(
+                "Model providers root detail should remain active after popping to depth == 1",
+                findClickableNodeWithLabel(activity, providerCategoryVideoLabel),
+            )
 
             // 点击左栏返回按钮退出设置页：退场滑出动画期间右栏不得闪烁回“选择一个设置项”空状态。
             val exitSettingsButton = findBackButtons(activity, backLabel).single()
@@ -416,28 +483,108 @@ class TabletAdaptiveLayoutTest {
         }
     }
 
+    private fun findMasterSettingsList(activity: ComponentActivity): SemanticsNode? =
+        collectSemanticsNodes(activity.window.decorView)
+            .filter { node -> node.config.contains(SemanticsActions.ScrollToIndex) }
+            .minByOrNull { node -> node.boundsInWindow.left }
+
+    private fun findClickableInMasterPane(
+        activity: ComponentActivity,
+        masterList: SemanticsNode,
+        label: String,
+    ): SemanticsNode? {
+        val masterBounds = masterList.boundsInWindow
+        return collectSemanticsNodes(activity.window.decorView).firstOrNull { node ->
+            node.config.contains(SemanticsActions.OnClick) &&
+                node.boundsInWindow.left < masterBounds.right &&
+                node.boundsInWindow.right > masterBounds.left &&
+                (
+                    node.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == label } ||
+                        node.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().any { it == label }
+                    )
+        }
+    }
+
     private fun scrollAndClickInMasterSettings(
         activity: ComponentActivity,
         frameClock: BroadcastFrameClock,
         targetLabel: String,
     ) {
-        for (index in 0..12 step 3) {
-            val existing = findClickableNodeWithLabel(activity, targetLabel)
-            if (existing != null) {
-                val clicked = existing.config[SemanticsActions.OnClick].action?.invoke()
-                assertEquals(true, clicked)
+        val initialMaster = findMasterSettingsList(activity)
+        assertNotNull("Expected scrollable master Settings list in dual-pane layout", initialMaster)
+        val declaredItemCount = initialMaster!!
+            .config.getOrNull(SemanticsProperties.CollectionInfo)
+            ?.rowCount
+            ?.takeIf { it > 0 }
+        val maxScrollIndex = (declaredItemCount ?: 64) - 1
+        var scrolledSteps = 0
+        for (index in 0..maxScrollIndex) {
+            val masterList = findMasterSettingsList(activity)
+                ?: error("Master Settings list disappeared while looking for '$targetLabel'")
+            val target = findClickableInMasterPane(activity, masterList, targetLabel)
+            if (target != null) {
+                assertEquals(true, target.config[SemanticsActions.OnClick].action?.invoke())
                 return
             }
-            val masterLazyList = collectSemanticsNodes(activity.window.decorView)
-                .lastOrNull { node ->
-                    node.boundsInWindow.left < 760f &&
-                        node.config.contains(SemanticsActions.ScrollToIndex)
-                } ?: break
-            val scrolled = masterLazyList.config[SemanticsActions.ScrollToIndex].action?.invoke(index)
-            assertEquals(true, scrolled)
+            val scrollAction = masterList.config[SemanticsActions.ScrollToIndex].action
+            val scrollResult = runCatching { scrollAction?.invoke(index) }
+            if (scrollResult.isFailure) {
+                if (declaredItemCount != null) {
+                    throw AssertionError(
+                        "Failed to scroll master Settings list to index $index " +
+                            "(itemCount=$declaredItemCount) while looking for '$targetLabel'",
+                        scrollResult.exceptionOrNull(),
+                    )
+                }
+                break
+            }
+            if (scrollResult.getOrNull() != true) {
+                if (declaredItemCount != null) {
+                    throw AssertionError(
+                        "Master Settings list rejected ScrollToIndex($index) " +
+                            "(itemCount=$declaredItemCount) while looking for '$targetLabel'",
+                    )
+                }
+                break
+            }
+            scrolledSteps++
             pumpFrames(activity, frameClock, frames = 4)
         }
-        clickByLabel(activity, targetLabel)
+        val finalMaster = findMasterSettingsList(activity)
+        val target = finalMaster?.let { findClickableInMasterPane(activity, it, targetLabel) }
+        assertNotNull(
+            "Master Settings item '$targetLabel' not found after $scrolledSteps scroll step(s) " +
+                "(itemCount=${declaredItemCount ?: "unknown"})",
+            target,
+        )
+        assertEquals(true, target!!.config[SemanticsActions.OnClick].action?.invoke())
+    }
+
+    private fun findSpeechSettingsEntry(
+        activity: ComponentActivity,
+        title: String,
+        summary: String,
+    ): SemanticsNode? {
+        val candidates = collectSemanticsNodes(activity.window.decorView).filter { node ->
+            node.config.contains(SemanticsActions.OnClick) &&
+                node.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == title }
+        }
+        return candidates.firstOrNull { node ->
+            node.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == summary }
+        } ?: candidates.lastOrNull()
+    }
+
+    private fun clickSpeechSettingsEntry(
+        activity: ComponentActivity,
+        title: String,
+        summary: String,
+    ) {
+        val entry = findSpeechSettingsEntry(activity, title, summary)
+        assertNotNull(
+            "Expected clickable speech settings entry (title='$title') under Model providers -> Speech category",
+            entry,
+        )
+        assertEquals(true, entry!!.config[SemanticsActions.OnClick].action?.invoke())
     }
 
     private fun applyRuntimeQualifiers(activity: ComponentActivity, qualifiers: String) {
