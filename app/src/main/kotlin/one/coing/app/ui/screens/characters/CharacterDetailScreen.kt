@@ -261,6 +261,9 @@ internal fun CharacterDetailScreen(
                 ArrowPreference(title = editPersonaTitle, onClick = { onNavigate(AppRoute.CharacterPersona) })
             }
         }
+        item(key = "character_voice") {
+            CharacterVoiceCard(profile = profile, store = store, onNavigate = onNavigate)
+        }
         item(key = "greetings") {
             SmallTitle(greetingsSectionTitle)
             val greetings = remember(profile.card, userName) {

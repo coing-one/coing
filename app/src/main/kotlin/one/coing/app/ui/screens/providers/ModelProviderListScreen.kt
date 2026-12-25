@@ -72,13 +72,17 @@ import kotlinx.coroutines.Job
 import one.coing.app.EtaApp
 import one.coing.app.R
 import one.coing.app.data.model.ProviderSetting
-import one.coing.app.data.model.ProviderSourceTypes
-import one.coing.app.data.model.typeLabel
+import one.coing.app.data.model.ProviderCategories
+import one.coing.app.data.model.ImageGenBackend
+import one.coing.app.data.model.SpeechProtocol
+import one.coing.app.data.model.SpeechProviderSetting
+import one.coing.app.data.model.VideoProviderSetting
 import one.coing.app.data.provider.BuiltinProviders
 import one.coing.app.data.provider.effectiveProtocol
 import one.coing.app.data.provider.hasModelProtocolOverrides
 import one.coing.app.data.repository.ProviderRepository
 import one.coing.app.data.repository.RuntimeConfigRepository
+import one.coing.app.data.repository.SpeechProviderRepository
 import one.coing.app.ui.components.DialogActions
 import one.coing.app.ui.components.PreferenceGroupItem
 import one.coing.app.ui.components.ScaffoldPage
@@ -93,7 +97,10 @@ import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.InputField
 import top.yukonga.miuix.kmp.basic.SmallTitle
+import top.yukonga.miuix.kmp.basic.Switch
 import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.basic.TextButton
+import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.glass.GlassDialog
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Add
@@ -107,8 +114,8 @@ import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
-// 顶部 header_controls (index 0) 与 primary_title (index 1) 在排序期间始终常驻，保证首行索引稳定。
-private const val REORDER_FIRST_ITEM_INDEX = 2
+// 顶部 category_tabs (0)、header_controls (1) 与 primary_title (2) 在排序期间始终常驻，保证首行索引稳定。
+internal const val REORDER_FIRST_ITEM_INDEX = 3
 private const val ReorderMotionMillis = 280
 private val ReorderEasing = CubicBezierEasing(0.2f, 0f, 0f, 1f)
 
@@ -177,6 +184,11 @@ internal fun ModelProviderListScreen(
     val density = LocalDensity.current
     val haptics = LocalHapticFeedback.current
     val providers by ProviderRepository.providersFlow().collectAsStateWithLifecycle(initialValue = emptyList())
+    val speechProviders by SpeechProviderRepository.providersFlow()
+        .collectAsStateWithLifecycle(initialValue = emptyList())
+    val videoProviders by SpeechProviderRepository.videoProvidersFlow()
+        .collectAsStateWithLifecycle(initialValue = emptyList())
+    var category by rememberSaveable { mutableStateOf(ProviderCategories.TEXT) }
     val selectedProviderId by RuntimeConfigRepository.selectedProviderIdFlow().collectAsStateWithLifecycle(initialValue = null)
     var searchQuery by remember { mutableStateOf("") }
     var showDisabled by rememberSaveable { mutableStateOf(false) }
@@ -192,6 +204,12 @@ internal fun ModelProviderListScreen(
     var providerToDelete by remember { mutableStateOf<ProviderSetting?>(null) }
     var retainedProviderToDelete by remember { mutableStateOf<ProviderSetting?>(null) }
     if (providerToDelete != null) retainedProviderToDelete = providerToDelete
+    var speechProviderToDelete by remember { mutableStateOf<SpeechProviderSetting?>(null) }
+    var retainedSpeechProviderToDelete by remember { mutableStateOf<SpeechProviderSetting?>(null) }
+    if (speechProviderToDelete != null) retainedSpeechProviderToDelete = speechProviderToDelete
+    var videoProviderToDelete by remember { mutableStateOf<VideoProviderSetting?>(null) }
+    var retainedVideoProviderToDelete by remember { mutableStateOf<VideoProviderSetting?>(null) }
+    if (videoProviderToDelete != null) retainedVideoProviderToDelete = videoProviderToDelete
 
     val enabledProviders = remember(providers) { providers.filter(ProviderSetting::isEnabled) }
     val disabledProviders = remember(providers) { providers.filterNot(ProviderSetting::isEnabled) }
@@ -340,7 +358,8 @@ internal fun ModelProviderListScreen(
                 protocol.shortLabel.contains(query, ignoreCase = true)
         }
     }
-    val showReorderButton = providers.size > 1 && (reordering || !isSearching)
+    val showReorderButton = category == ProviderCategories.TEXT &&
+        providers.size > 1 && (reordering || !isSearching)
     val primaryProviders = when {
         reordering -> orderedProviders
         isSearching -> filteredProviders
@@ -386,6 +405,138 @@ internal fun ModelProviderListScreen(
             }
         },
     ) {
+        item(key = "category_tabs", contentType = "header") {
+            val categories = listOf(
+                ProviderCategories.TEXT to stringResource(R.string.provider_category_text),
+                ProviderCategories.SPEECH to stringResource(R.string.provider_category_speech),
+                ProviderCategories.IMAGE to stringResource(R.string.provider_category_image),
+                ProviderCategories.VIDEO to stringResource(R.string.provider_category_video),
+            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp)
+                    .padding(top = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                categories.forEach { (value, label) ->
+                    TextButton(
+                        text = label,
+                        modifier = Modifier.weight(1f),
+                        colors = if (category == value) {
+                            ButtonDefaults.textButtonColorsPrimary()
+                        } else {
+                            ButtonDefaults.textButtonColors()
+                        },
+                        onClick = {
+                            category = value
+                            reordering = false
+                        },
+                    )
+                }
+            }
+        }
+        if (category != ProviderCategories.TEXT) {
+            when (category) {
+                ProviderCategories.SPEECH -> {
+                    item(key = "speech_settings_entry") {
+                        ProviderSection(title = stringResource(R.string.provider_category_speech)) {
+                            ArrowPreference(
+                                title = stringResource(R.string.speech_settings_title),
+                                summary = stringResource(R.string.provider_speech_settings_summary),
+                                onClick = { onNavigate(AppRoute.SpeechSettings) },
+                            )
+                        }
+                    }
+                    item(key = "speech_presets_title") {
+                        SmallTitle(stringResource(R.string.provider_speech_presets_title))
+                    }
+                    itemsIndexed(
+                        items = speechProviders,
+                        key = { _, provider -> providerRowKey(provider.id) },
+                    ) { _, provider ->
+                        SpeechProviderRow(
+                            provider = provider,
+                            onOpen = { onNavigate(AppRoute.SpeechProviderEdit(provider.id)) },
+                            onToggle = { enabled ->
+                                scope.launch { SpeechProviderRepository.setEnabled(provider.id, enabled) }
+                            },
+                            onDelete = { speechProviderToDelete = provider },
+                        )
+                    }
+                    item(key = "speech_add_custom") {
+                        ProviderSection(title = stringResource(R.string.provider_speech_presets_title)) {
+                            ArrowPreference(
+                                title = stringResource(R.string.voice_provider_add_speech),
+                                summary = stringResource(R.string.voice_provider_add_speech_summary),
+                                onClick = { onNavigate(AppRoute.SpeechProviderEdit()) },
+                            )
+                        }
+                    }
+                    item(key = "speech_note") {
+                        Text(
+                            text = stringResource(R.string.provider_speech_presets_note),
+                            style = MiuixTheme.textStyles.footnote2,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                            modifier = Modifier.padding(horizontal = 28.dp, vertical = 8.dp),
+                        )
+                    }
+                }
+                ProviderCategories.IMAGE -> {
+                    item(key = "image_note") {
+                        SmallTitle(stringResource(R.string.provider_category_image))
+                    }
+                    itemsIndexed(
+                        items = ImageGenBackend.entries.toList(),
+                        key = { _, backend -> "image-backend-${backend.wireValue}" },
+                    ) { _, backend ->
+                        ProviderSection(title = stringResource(R.string.provider_image_existing_title)) {
+                            ArrowPreference(
+                                title = imageBackendLabel(backend),
+                                summary = stringResource(R.string.provider_image_backend_summary),
+                                onClick = { onNavigate(AppRoute.ImageGenSettings) },
+                            )
+                        }
+                    }
+                    item(key = "image_settings_entry") {
+                        ArrowPreference(
+                            title = stringResource(R.string.imagegen_settings_title),
+                            summary = stringResource(R.string.provider_image_settings_summary),
+                            onClick = { onNavigate(AppRoute.ImageGenSettings) },
+                        )
+                    }
+                }
+                ProviderCategories.VIDEO -> {
+                    item(key = "video_note") {
+                        SmallTitle(stringResource(R.string.provider_category_video))
+                        Text(
+                            text = stringResource(R.string.voice_provider_video_not_connected),
+                            style = MiuixTheme.textStyles.footnote2,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                            modifier = Modifier.padding(horizontal = 28.dp, vertical = 4.dp),
+                        )
+                    }
+                    itemsIndexed(
+                        items = videoProviders,
+                        key = { _, provider -> providerRowKey(provider.id) },
+                    ) { _, provider ->
+                        VideoProviderRow(
+                            provider = provider,
+                            onOpen = { onNavigate(AppRoute.VideoProviderEdit(provider.id)) },
+                            onDelete = { videoProviderToDelete = provider },
+                        )
+                    }
+                    item(key = "video_add_custom") {
+                        ArrowPreference(
+                            title = stringResource(R.string.voice_provider_add_video),
+                            summary = stringResource(R.string.voice_provider_add_video_summary),
+                            onClick = { onNavigate(AppRoute.VideoProviderEdit()) },
+                        )
+                    }
+                }
+            }
+            return@ScaffoldPage
+        }
         item(key = "header_controls", contentType = "header") {
             AnimatedVisibility(
                 visible = !reordering,
@@ -668,6 +819,152 @@ internal fun ModelProviderListScreen(
             onConfirm = onConfirmDelete,
         )
     }
+    val activeSpeechDelete = speechProviderToDelete ?: retainedSpeechProviderToDelete
+    GlassDialog(
+        show = speechProviderToDelete != null,
+        backdrop = currentGlassOverlayBackdrop(),
+        title = stringResource(R.string.ui_remove_provider_9f848f),
+        summary = stringResource(R.string.provider_delete_summary, activeSpeechDelete?.name.orEmpty()),
+        onDismissRequest = { speechProviderToDelete = null },
+        onDismissFinished = {
+            if (speechProviderToDelete == null) retainedSpeechProviderToDelete = null
+        },
+    ) {
+        DialogActions(
+            confirmText = stringResource(R.string.ui_delete_3755f5),
+            destructive = true,
+            onCancel = { speechProviderToDelete = null },
+            onConfirm = {
+                activeSpeechDelete?.let { provider ->
+                    scope.launch { SpeechProviderRepository.delete(provider.id) }
+                }
+                speechProviderToDelete = null
+            },
+        )
+    }
+    val activeVideoDelete = videoProviderToDelete ?: retainedVideoProviderToDelete
+    GlassDialog(
+        show = videoProviderToDelete != null,
+        backdrop = currentGlassOverlayBackdrop(),
+        title = stringResource(R.string.ui_remove_provider_9f848f),
+        summary = stringResource(R.string.provider_delete_summary, activeVideoDelete?.name.orEmpty()),
+        onDismissRequest = { videoProviderToDelete = null },
+        onDismissFinished = {
+            if (videoProviderToDelete == null) retainedVideoProviderToDelete = null
+        },
+    ) {
+        DialogActions(
+            confirmText = stringResource(R.string.ui_delete_3755f5),
+            destructive = true,
+            onCancel = { videoProviderToDelete = null },
+            onConfirm = {
+                activeVideoDelete?.let { provider ->
+                    scope.launch { SpeechProviderRepository.deleteVideoProvider(provider.id) }
+                }
+                videoProviderToDelete = null
+            },
+        )
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun SpeechProviderRow(
+    provider: SpeechProviderSetting,
+    onOpen: () -> Unit,
+    onToggle: (Boolean) -> Unit,
+    onDelete: (() -> Unit)?,
+) {
+    val protocolLabel = when (provider.protocol) {
+        SpeechProtocol.FISH -> stringResource(R.string.voice_protocol_fish)
+        SpeechProtocol.MIMO -> stringResource(R.string.voice_protocol_mimo)
+        SpeechProtocol.BAILIAN -> stringResource(R.string.voice_protocol_bailian)
+        SpeechProtocol.OPENAI_COMPATIBLE -> stringResource(R.string.voice_protocol_openai)
+    }
+    BasicComponent(
+        modifier = Modifier
+            .fillMaxWidth()
+            .combinedClickable(onClick = onOpen, onLongClick = onDelete),
+        endActions = {
+            Switch(
+                checked = provider.isEnabled,
+                onCheckedChange = onToggle,
+                modifier = Modifier.align(Alignment.CenterVertically),
+            )
+        },
+    ) {
+        Text(
+            text = provider.name,
+            fontSize = MiuixTheme.textStyles.headline1.fontSize,
+            fontWeight = FontWeight.Medium,
+            color = MiuixTheme.colorScheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Text(
+            text = provider.baseUrl,
+            style = MiuixTheme.textStyles.body2,
+            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(top = 2.dp),
+        )
+        Text(
+            text = listOf(
+                protocolLabel,
+                provider.model,
+                provider.displayApiKeySummary,
+                stringResource(R.string.ui_disabled_0fe5a9).takeIf { !provider.isEnabled },
+            ).filterNotNull().filter { it.isNotBlank() }.joinToString(" · "),
+            style = MiuixTheme.textStyles.footnote1,
+            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(top = 4.dp),
+        )
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun VideoProviderRow(
+    provider: VideoProviderSetting,
+    onOpen: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    BasicComponent(
+        modifier = Modifier
+            .fillMaxWidth()
+            .combinedClickable(onClick = onOpen, onLongClick = onDelete),
+    ) {
+        Text(
+            text = provider.name,
+            fontSize = MiuixTheme.textStyles.headline1.fontSize,
+            fontWeight = FontWeight.Medium,
+            color = MiuixTheme.colorScheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Text(
+            text = listOf(provider.baseUrl, provider.model, provider.displayApiKeySummary)
+                .filter { it.isNotBlank() }.joinToString(" · "),
+            style = MiuixTheme.textStyles.footnote1,
+            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(top = 4.dp),
+        )
+    }
+}
+
+@Composable
+private fun imageBackendLabel(backend: ImageGenBackend): String = when (backend) {
+    ImageGenBackend.GEMINI -> "Gemini"
+    ImageGenBackend.OPENAI_COMPATIBLE -> stringResource(R.string.imagegen_backend_openai_compatible)
+    ImageGenBackend.XAI -> "xAI"
+    ImageGenBackend.DOUBAO -> stringResource(R.string.imagegen_backend_doubao)
+    ImageGenBackend.QWEN -> stringResource(R.string.imagegen_backend_qwen)
+    ImageGenBackend.SILICONFLOW -> stringResource(R.string.imagegen_backend_siliconflow)
 }
 
 @Composable

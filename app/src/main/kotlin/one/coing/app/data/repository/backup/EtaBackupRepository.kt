@@ -13,11 +13,13 @@ import one.coing.app.data.db.ConversationEntity
 import one.coing.app.data.db.ConversationMessageEntity
 import one.coing.app.data.db.ConversationStateEntity
 import one.coing.app.data.db.EtaDatabase
+import one.coing.app.data.db.PresetSeedStateEntity
 import one.coing.app.data.db.ProjectEntity
 import one.coing.app.data.db.ProviderEntity
 import one.coing.app.data.db.ProviderModelEntity
 import one.coing.app.data.db.ProviderWithModelsSeed
 import one.coing.app.data.model.ProviderAuthModes
+import one.coing.app.agent.media.MediaMessagePayload
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -43,6 +45,10 @@ internal data class EtaBackupDocument(
     val schemaVersion: Int = SCHEMA_VERSION,
     val exportedAt: Long,
     val providers: List<EtaBackupProvider> = emptyList(),
+    /** 语音 / 视频供应商登记（无密钥）；旧备份缺省为空。 */
+    val categoryProviders: List<ProviderEntity> = emptyList(),
+    /** 预设播种标记；旧备份缺省为空。恢复后已删除的预设不复活。 */
+    val presetSeedKeys: List<String> = emptyList(),
     val catalogRevision: Int = 0,
     val selectedProviderId: String? = null,
     val selectedModelId: String? = null,
@@ -75,6 +81,7 @@ internal data class EtaBackupSummary(
     val memoryBytes: Int,
     val characterCount: Int = 0,
     val projectCount: Int = 0,
+    val categoryProviderCount: Int = 0,
 )
 
 internal class EtaBackupException(message: String, cause: Throwable? = null) :
@@ -97,12 +104,26 @@ internal object EtaBackupRepository {
                     val providers = database.providerDao().providers().map {
                         EtaBackupProvider(it.provider.withoutOAuthSecrets(), it.models)
                     }
+                    val categoryProviders = database.providerDao().allCategoryProviders().map {
+                        it.copy(apiKey = "")
+                    }
+                    val presetSeedKeys = database.providerDao().seededPresetKeys().sorted()
                     val memory = AgentMemoryRepository.snapshot().content
                     val projects = database.projectDao().projects()
                     writer.value("format", String.serializer(), EtaBackupDocument.FORMAT)
                     writer.value("schemaVersion", Int.serializer(), EtaBackupDocument.SCHEMA_VERSION)
                     writer.value("exportedAt", Long.serializer(), System.currentTimeMillis())
                     writer.value("providers", ListSerializer(EtaBackupProvider.serializer()), providers)
+                    writer.value(
+                        "categoryProviders",
+                        ListSerializer(ProviderEntity.serializer()),
+                        categoryProviders,
+                    )
+                    writer.value(
+                        "presetSeedKeys",
+                        ListSerializer(String.serializer()),
+                        presetSeedKeys,
+                    )
                     writer.value("catalogRevision", Int.serializer(), catalogRevision)
                     writer.value("selectedProviderId", String.serializer().nullable, settings.selectedProviderId)
                     writer.value("selectedModelId", String.serializer().nullable, settings.selectedModelId)
@@ -115,7 +136,7 @@ internal object EtaBackupRepository {
                     phase = "export_conversations"
                     writer.beginArray(EtaBackupJsonStreams.CONVERSATIONS)
                     exportRows({ dao.conversationEntityRowsPage(EXPORT_PAGE_SIZE, it) }) { raw ->
-                        val row = dao.restoreConversation(raw)
+                        val row = CharacterBackupTransfer.sanitizeConversation(dao.restoreConversation(raw))
                         writer.record(ConversationEntity.serializer(), row)
                         CharacterBackupTransfer.avatarReference(row)?.let { (id, avatar) ->
                             if (id !in boundAvatars) boundAvatars[id] = avatar
@@ -126,8 +147,12 @@ internal object EtaBackupRepository {
                     phase = "export_messages"
                     writer.beginArray(EtaBackupJsonStreams.MESSAGES)
                     exportRows({ dao.allMessageRowsPage(EXPORT_PAGE_SIZE, it) }) { raw ->
-                        writer.record(ConversationMessageEntity.serializer(), dao.restoreMessage(raw))
-                        messageCount++
+                        val row = dao.restoreMessage(raw)
+                        // 语音条带本机文件路径，备份不导该条（恢复后不出现坏条）。
+                        if (!isAudioMessage(row.content)) {
+                            writer.record(ConversationMessageEntity.serializer(), row)
+                            messageCount++
+                        }
                     }
                     writer.endArray()
                     phase = "export_checkpoints"
@@ -140,7 +165,8 @@ internal object EtaBackupRepository {
                     val roleplay = CharacterBackupTransfer.snapshot(appContext, boundAvatars)
                     writer.value("roleplay", CharacterBackupData.serializer().nullable, roleplay)
                     EtaBackupSummary(providers.size, providers.sumOf { it.models.size }, conversationCount,
-                        messageCount, memory.toByteArray(Charsets.UTF_8).size, roleplay.characters.size, projects.size)
+                        messageCount, memory.toByteArray(Charsets.UTF_8).size, roleplay.characters.size,
+                        projects.size, categoryProviders.size)
                 }
             }
         } catch (failure: Throwable) {
@@ -173,6 +199,10 @@ internal object EtaBackupRepository {
                 val oauthProviders = document.providers.map { it.provider }
                     .filter { ProviderAuthModes.isOAuth(it.authMode) }
                 val credentialIds = document.providers.mapTo(linkedSetOf()) { it.provider.id }
+                document.categoryProviders.mapTo(credentialIds) { it.id }
+                val restoredCategoryProviders = document.categoryProviders.map {
+                    it.copy(apiKey = "", authMode = ProviderAuthModes.API_KEY)
+                }
                 // 显式检查原任务取消，使 Room 提交到凭据清理之间不留下被取消打断的空隙。
                 withContext(NonCancellable) {
                     var memoryWriteStarted = false
@@ -184,6 +214,15 @@ internal object EtaBackupRepository {
                             database.providerDao().replaceAll(document.providers.map {
                                 ProviderWithModelsSeed(it.provider.awaitingCredentialCleanup(), it.models)
                             })
+                            if (restoredCategoryProviders.isNotEmpty()) {
+                                credentialIds += database.providerDao().allCategoryProviders().map { it.id }
+                                database.providerDao().replaceCategoryProviders(restoredCategoryProviders)
+                            }
+                            document.presetSeedKeys.forEach { key ->
+                                database.providerDao().insertPresetSeedState(
+                                    PresetSeedStateEntity(key, System.currentTimeMillis()),
+                                )
+                            }
                             val dao = database.conversationDao()
                             val projectDao = database.projectDao()
                             phase = "clear_conversations"
@@ -205,12 +244,17 @@ internal object EtaBackupRepository {
                                 } else {
                                     row
                                 }
-                                dao.insertConversations(listOf(CharacterBackupTransfer.remapConversation(normalized, avatarPaths)))
+                                val sanitizedRow = CharacterBackupTransfer.sanitizeConversation(normalized)
+                                dao.insertConversations(
+                                    listOf(CharacterBackupTransfer.remapConversation(sanitizedRow, avatarPaths)),
+                                )
                             }
                             phase = "restore_messages"
                             staged.messages {
                                 cancellation.ensureActive()
-                                dao.insertMessages(listOf(it))
+                                if (!isAudioMessage(it.content)) {
+                                    dao.insertMessages(listOf(it))
+                                }
                             }
                             phase = "restore_checkpoints"
                             staged.checkpoints {
@@ -220,8 +264,24 @@ internal object EtaBackupRepository {
                             document.conversationState?.let { dao.insertState(it) }
                             phase = "restore_roleplay"
                             document.roleplay?.let { roleplay ->
+                                val bindingProviders = if (restoredCategoryProviders.isNotEmpty()) {
+                                    restoredCategoryProviders
+                                } else {
+                                    database.providerDao().allCategoryProviders()
+                                }
                                 database.characterDao().replaceAll(
-                                    roleplay.characters.map { it.copy(avatarPath = avatarPaths[it.id]) }, roleplay.persona,
+                                    roleplay.characters.map { character ->
+                                        val sanitized = CharacterBackupTransfer.sanitizeCharacterForImport(character)
+                                        val voiceBinding = roleplay.voiceBindings[character.id]
+                                        CharacterBackupTransfer.resolveLocalBinding(
+                                            context = appContext,
+                                            entity = sanitized,
+                                            providers = bindingProviders,
+                                            originalProviderId = voiceBinding?.providerId.orEmpty(),
+                                            originalSampleFileName = voiceBinding?.sampleFileName.orEmpty(),
+                                        ).copy(avatarPath = avatarPaths[character.id])
+                                    },
+                                    roleplay.persona,
                                 )
                             }
                             phase = "restore_memory"
@@ -310,6 +370,9 @@ internal object EtaBackupRepository {
 
     private fun ProviderEntity.withoutOAuthSecrets(): ProviderEntity =
         if (authMode == ProviderAuthModes.API_KEY) this else copy(apiKey = "")
+
+    private fun isAudioMessage(content: String): Boolean =
+        MediaMessagePayload.decode(content)?.kind == MediaMessagePayload.KIND_AUDIO
 
     private fun ProviderEntity.awaitingCredentialCleanup(): ProviderEntity =
         if (ProviderAuthModes.isOAuth(authMode)) {

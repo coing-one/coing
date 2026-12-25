@@ -19,12 +19,19 @@ import one.coing.app.agent.roleplay.CharacterCardFormat
 import one.coing.app.agent.roleplay.CharacterProfile
 import one.coing.app.agent.roleplay.RoleplayBinding
 import one.coing.app.agent.roleplay.UserPersona
+import one.coing.app.agent.roleplay.CharacterVoiceConfig
+import one.coing.app.agent.voice.audio.SpeechFailure
+import one.coing.app.agent.voice.character.CharacterVoiceCloner
+import one.coing.app.agent.voice.character.CharacterVoiceProtocol
+import one.coing.app.agent.voice.character.VoiceSampleStore
 import one.coing.app.core.AndroidAgentLogger
 import one.coing.app.core.AppStrings
 import one.coing.app.data.repository.AgentMemorySnapshot
 import one.coing.app.data.repository.AgentMemoryWriteResult
 import one.coing.app.data.repository.CharacterMemoryRepository
 import one.coing.app.data.repository.CharacterRepository
+import one.coing.app.data.model.SpeechProviderSetting
+import one.coing.app.data.repository.SpeechProviderRepository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -71,7 +78,7 @@ internal class CharacterLibraryStore(
     var notice by mutableStateOf<String?>(null)
         private set
     private var operation: Job? = null
-    private var pendingLoad: (() -> Unit)? = null
+    private val pendingOperations = ArrayDeque<() -> Unit>()
     private var editingProfile: CharacterProfile? = null
     private var editorKey: String? = null
     private var editorLoaded = false
@@ -286,6 +293,106 @@ internal class CharacterLibraryStore(
         }
     }
 
+    /** 角色语音绑定：写入角色卡 extensions.coing_character_voice，重启后还在。 */
+    fun setCharacterVoice(id: String, config: CharacterVoiceConfig, onSaved: (CharacterVoiceConfig) -> Unit = {}) =
+        runOperation(
+            R.string.character_error_save,
+            "角色语音设置保存失败，请重试",
+        ) {
+            saveCharacterVoice(id, config, onSaved)
+        }
+
+    /** 上传样本建克隆：一次有界尝试，失败透传真实原因并落 failed 状态，不自动重试。 */
+    fun cloneCharacterVoice(
+        id: String,
+        provider: SpeechProviderSetting,
+        apiKey: String,
+        config: CharacterVoiceConfig,
+        onFinished: (CharacterVoiceConfig) -> Unit = {},
+    ) = runOperation(
+        R.string.character_error_save,
+        "角色语音克隆失败，请重试",
+    ) {
+        val liveProvider = try {
+            SpeechProviderRepository.providerById(provider.id)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            null
+        }
+        if (liveProvider == null || !liveProvider.isEnabled) {
+            val reason = if (liveProvider == null) {
+                AppStrings.get(
+                    R.string.character_voice_need_reconfigure,
+                    "需重新配置：当前设备没有该语音供应商",
+                )
+            } else {
+                AppStrings.get(R.string.character_voice_provider_disabled, "供应商已停用")
+            }
+            val failed = config.copy(
+                providerId = provider.id,
+                providerType = (liveProvider ?: provider).protocol.wireValue,
+                status = "failed",
+                error = reason,
+            )
+            saveCharacterVoice(id, failed, onFinished)
+            return@runOperation
+        }
+        val cloning = config.copy(
+            providerId = liveProvider.id,
+            providerType = liveProvider.protocol.wireValue,
+            status = "cloning",
+            error = "",
+        )
+        try {
+            saveCharacterVoice(id, cloning)
+            val result = try {
+                val voiceId = io {
+                    CharacterVoiceCloner.clone(
+                        context = context,
+                        provider = liveProvider,
+                        apiKey = apiKey,
+                        samplePath = cloning.samplePath,
+                        transcript = cloning.transcript,
+                        characterName = profileFor(id)?.card?.name.orEmpty().ifBlank { "coing character" },
+                    )
+                }
+                cloning.copy(voiceId = voiceId, status = "ready", error = "")
+            } catch (error: Exception) {
+                if (error is CancellationException) throw error
+                val raw = (error as? SpeechFailure)?.userMessage
+                    ?: error.message
+                    ?: AppStrings.get(R.string.character_voice_error_clone_failed, "建克隆失败")
+                val reason = CharacterVoiceProtocol.redactKey(raw, apiKey)
+                cloning.copy(status = "failed", error = reason.take(200))
+            }
+            saveCharacterVoice(id, result, onFinished)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            val reason = AppStrings.get(R.string.character_voice_error_clone_failed, "建克隆失败")
+            onFinished(cloning.copy(status = "failed", error = reason))
+            throw error
+        }
+    }
+
+    private suspend fun saveCharacterVoice(
+        id: String,
+        config: CharacterVoiceConfig,
+        onSaved: (CharacterVoiceConfig) -> Unit = {},
+    ) {
+        val profile = io { CharacterRepository.get(id) } ?: error("CHARACTER_NOT_FOUND")
+        val previousSamplePath = profile.card.characterVoice.samplePath
+        val saved = io { CharacterRepository.save(profile.copy(card = profile.card.withCharacterVoice(config))) }
+        // 绑定已成功落库，再删除不再被引用的旧样本文件，避免用户放弃时悬空或提前删除。
+        if (previousSamplePath.isNotBlank() && previousSamplePath != config.samplePath) {
+            io { VoiceSampleStore.delete(context, previousSamplePath) }
+        }
+        if (selected?.id == id) selected = saved
+        characters = io { CharacterRepository.list() }
+        onSaved(config)
+    }
+
     /** 更换头像：图片统一转为 PNG 存入角色目录，导出 PNG 角色卡时即使用新头像。 */
     fun changeAvatar(id: String, uri: Uri) = runOperation(
         R.string.character_error_change_avatar,
@@ -440,17 +547,17 @@ internal class CharacterLibraryStore(
         block: suspend () -> Unit,
     ) {
         if (operation?.isActive == true) {
-            if (queueIfBusy) {
-                pendingLoad = {
-                    runOperation(
-                        failureRes = failureRes,
-                        failureFallback = failureFallback,
-                        queueIfBusy = true,
-                        lockUi = lockUi,
-                        onFinally = onFinally,
-                        block = block,
-                    )
-                }
+            // 所有操作排队执行，避免静默丢弃导致回调不触发或界面与落库不一致。
+            pendingOperations.addLast {
+                runOperation(
+                    failureRes = failureRes,
+                    failureFallback = failureFallback,
+                    queueIfBusy = queueIfBusy,
+                    lockUi = lockUi,
+                    diagnoseCardImport = diagnoseCardImport,
+                    onFinally = onFinally,
+                    block = block,
+                )
             }
             return
         }
@@ -471,9 +578,9 @@ internal class CharacterLibraryStore(
                 if (lockUi) busy = false
                 onFinally()
                 operation = null
-                val next = pendingLoad
-                pendingLoad = null
-                next?.invoke()
+                if (pendingOperations.isNotEmpty()) {
+                    pendingOperations.removeFirst().invoke()
+                }
             }
         }
     }

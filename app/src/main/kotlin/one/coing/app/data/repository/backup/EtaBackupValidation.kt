@@ -7,6 +7,7 @@ import one.coing.app.data.db.ConversationStateEntity
 import one.coing.app.data.model.ApiProtocol
 import one.coing.app.data.model.Model
 import one.coing.app.data.model.ProviderAuthModes
+import one.coing.app.data.model.ProviderCategories
 
 /** 校验只保留标识与角色关联所需的消息类型，正文和检查点逐条读取后释放。 */
 internal object EtaBackupValidation {
@@ -102,6 +103,7 @@ internal object EtaBackupValidation {
                 memoryBytes = header.memoryMd.toByteArray(Charsets.UTF_8).size,
                 characterCount = header.roleplay?.characters?.size ?: 0,
                 projectCount = header.projects.size,
+                categoryProviderCount = header.categoryProviders.size,
             )
         } catch (failure: IllegalArgumentException) {
             if (failure is EtaBackupException) throw failure
@@ -249,6 +251,45 @@ internal object EtaBackupValidation {
                 AppStrings.get(
                     R.string.backup_err_memory_too_large,
                     "MEMORY.md 超过 1 MiB 限制",
+                ),
+            )
+        }
+        val categoryIds = document.categoryProviders.map { it.id }
+        if (categoryIds.size != categoryIds.toSet().size || categoryIds.any(String::isBlank)) {
+            throw EtaBackupException(
+                AppStrings.get(
+                    R.string.backup_err_invalid_speech_provider,
+                    "备份中的语音/视频供应商 ID 重复或无效",
+                ),
+            )
+        }
+        if (categoryIds.any { it in providerIds }) {
+            throw EtaBackupException(
+                AppStrings.get(
+                    R.string.backup_err_provider_id_conflict,
+                    "备份中的语音/视频供应商 ID 与文本供应商 ID 冲突",
+                ),
+            )
+        }
+        if (document.categoryProviders.any {
+                it.category != ProviderCategories.SPEECH && it.category != ProviderCategories.VIDEO
+            }
+        ) {
+            throw EtaBackupException(
+                AppStrings.get(
+                    R.string.backup_err_invalid_speech_provider,
+                    "备份中的语音/视频供应商 ID 重复或无效",
+                ),
+            )
+        }
+        val seedKeys = document.presetSeedKeys
+        if (seedKeys.size != seedKeys.toSet().size ||
+            seedKeys.any { it.isBlank() || it.length > 128 }
+        ) {
+            throw EtaBackupException(
+                AppStrings.get(
+                    R.string.backup_err_invalid_records_or_characters,
+                    "备份中的记录或角色数据无效",
                 ),
             )
         }

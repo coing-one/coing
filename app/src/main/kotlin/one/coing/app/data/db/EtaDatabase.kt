@@ -16,6 +16,7 @@ import androidx.room.migration.Migration
         ConversationStateEntity::class,
         ProviderEntity::class,
         ProviderModelEntity::class,
+        PresetSeedStateEntity::class,
         RuntimeResultEntity::class,
         RuntimeArchiveRunEntity::class,
         RuntimeArchiveEventEntity::class,
@@ -30,7 +31,7 @@ import androidx.room.migration.Migration
         ProjectEntity::class,
         SubagentSessionEntity::class,
     ],
-    version = 38,
+    version = 39,
     exportSchema = false,
 )
 internal abstract class EtaDatabase : RoomDatabase() {
@@ -88,6 +89,7 @@ internal abstract class EtaDatabase : RoomDatabase() {
                         MIGRATION_35_36,
                         MIGRATION_36_37,
                         MIGRATION_37_38,
+                        MIGRATION_38_39,
                     )
                     .addCallback(object : Callback() {
                         override fun onCreate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
@@ -376,6 +378,42 @@ internal abstract class EtaDatabase : RoomDatabase() {
             }
             database.execSQL(
                 "CREATE INDEX IF NOT EXISTS index_conversations_project_id ON conversations (project_id)"
+            )
+        }
+
+        /**
+         * v4.3.0 模型供应商分类：既有文本供应商默认归入 text；语音/视频供应商复用
+         * model_providers 表，通过 category + default_model/default_voice 区分，
+         * 密钥走加密凭据存储而非 api_key 列。preset_seed_state 记录预设播种历史，
+         * 用户删除预设后不会在下次启动被复活。
+         */
+        internal val MIGRATION_38_39 = Migration(38, 39) { database ->
+            database.addColumnIfMissing(
+                "model_providers",
+                "category",
+                "TEXT NOT NULL DEFAULT 'text'",
+            )
+            database.addColumnIfMissing(
+                "model_providers",
+                "default_model",
+                "TEXT NOT NULL DEFAULT ''",
+            )
+            database.addColumnIfMissing(
+                "model_providers",
+                "default_voice",
+                "TEXT NOT NULL DEFAULT ''",
+            )
+            database.addColumnIfMissing(
+                "model_providers",
+                "is_seeded",
+                "INTEGER NOT NULL DEFAULT 0",
+            )
+            database.execSQL(
+                "CREATE TABLE IF NOT EXISTS preset_seed_state (" +
+                    "seed_key TEXT NOT NULL PRIMARY KEY, seeded_at INTEGER NOT NULL)",
+            )
+            database.execSQL(
+                "UPDATE model_providers SET category = 'text' WHERE category IS NULL OR category = ''",
             )
         }
 

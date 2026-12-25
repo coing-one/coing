@@ -80,13 +80,14 @@ internal object CharacterCardCodec {
 
     fun exportView(card: CharacterCard, version: Int): String {
         require(version == 2 || version == 3)
-        val fields = card.data.toMutableMap()
+        val sanitized = sanitizedForExport(card)
+        val fields = sanitized.data.toMutableMap()
         textFields.forEach { fields.putIfAbsent(it, JsonPrimitive("")) }
         fields.putIfAbsent("tags", JsonArray(emptyList()))
         fields.putIfAbsent("alternate_greetings", JsonArray(emptyList()))
         fields.putIfAbsent("extensions", JsonObject(emptyMap()))
         if (version == 3) fields.putIfAbsent("group_only_greetings", JsonArray(emptyList()))
-        val root = card.raw.toMutableMap().apply {
+        val root = sanitized.raw.toMutableMap().apply {
             put("spec", JsonPrimitive("chara_card_v$version"))
             put("spec_version", JsonPrimitive("$version.0"))
             put("data", JsonObject(fields))
@@ -94,6 +95,46 @@ internal object CharacterCardCodec {
             textFields.forEach { key -> if (containsKey(key)) fields[key]?.let { put(key, it) } }
         }
         return json.encodeToString(JsonObject.serializer(), JsonObject(root))
+    }
+
+    /** 角色卡导出统一脱敏：只保留语音供应商类型与 voiceId，剥离本机路径/样本/密钥/状态。 */
+    fun sanitizedForExport(card: CharacterCard): CharacterCard {
+        val dataExtensions = card.data["extensions"] as? JsonObject
+        val topLevelExtensions = card.raw["extensions"] as? JsonObject
+        if (dataExtensions == null && topLevelExtensions == null) return card
+        val sanitizedDataExtensions = dataExtensions?.let(::sanitizeExtensions)
+        val sanitizedTopLevelExtensions = topLevelExtensions?.let(::sanitizeExtensions)
+        val fields = card.data.toMutableMap().apply {
+            if (sanitizedDataExtensions != null) put("extensions", sanitizedDataExtensions)
+        }
+        return CharacterCard(JsonObject(card.raw.toMutableMap().apply {
+            if (card.raw["data"] is JsonObject) {
+                put("data", JsonObject(fields))
+            }
+            if (sanitizedTopLevelExtensions != null) put("extensions", sanitizedTopLevelExtensions)
+        }))
+    }
+
+    private fun sanitizeExtensions(extensions: JsonObject): JsonObject {
+        if (!extensions.containsKey(CHARACTER_VOICE_EXTENSION_KEY)) return extensions
+        val voice = extensions[CHARACTER_VOICE_EXTENSION_KEY] as? JsonObject
+        if (voice == null) {
+            // 白名单覆盖非对象形态：畸形 voice 扩展直接丢弃，不原样带出。
+            return JsonObject(
+                extensions.toMutableMap().apply { remove(CHARACTER_VOICE_EXTENSION_KEY) },
+            )
+        }
+        val sanitizedVoice = JsonObject(
+            mapOf(
+                "enabled" to (voice["enabled"] ?: JsonPrimitive(false)),
+                "providerType" to (voice["providerType"] ?: JsonPrimitive("")),
+                "voiceSource" to (voice["voiceSource"] ?: JsonPrimitive("")),
+                "voiceId" to (voice["voiceId"] ?: JsonPrimitive("")),
+            ),
+        )
+        return JsonObject(
+            extensions.toMutableMap().apply { put(CHARACTER_VOICE_EXTENSION_KEY, sanitizedVoice) },
+        )
     }
 
     private fun validateBook(book: JsonObject) {

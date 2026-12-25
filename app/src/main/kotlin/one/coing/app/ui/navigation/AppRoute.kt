@@ -143,6 +143,12 @@ sealed interface AppRoute : NavKey {
     data class ModelProviderNew(val providerType: NewProviderType = NewProviderType.Custom) : AppRoute
 
     @Serializable
+    data class SpeechProviderEdit(val providerId: String? = null) : AppRoute
+
+    @Serializable
+    data class VideoProviderEdit(val providerId: String? = null) : AppRoute
+
+    @Serializable
     data class ModelEditor(val providerId: String, val modelId: String? = null) : AppRoute
 }
 

@@ -25,6 +25,19 @@ internal data class MediaMessagePayload(
     val coverPath: String = "",
     /** 视频时长（毫秒）；图片消息为 0。 */
     val durationMs: Long = 0L,
+    /** 角色回复语音条：关联的助手文字消息 ID（重试幂等键）。 */
+    val assistantMessageId: String = "",
+    /** 语音转写文本（长按「转文字」展示）。 */
+    val transcript: String = "",
+    /** 语音供应商协议（fish/mimo/bailian/openai_compatible）。 */
+    val provider: String = "",
+    /** 使用的音色 ID（样本随请求时为空）。 */
+    val voiceId: String = "",
+    /** 超过 6 段时只合成前 6 段，语音条标注节选。 */
+    val excerpt: Boolean = false,
+    /** ready / failed。 */
+    val status: String = "ready",
+    val error: String = "",
 ) {
     fun encode(): String = json.encodeToString(this)
 
@@ -32,6 +45,7 @@ internal data class MediaMessagePayload(
         const val VERSION = 1
         const val KIND_IMAGE = "image"
         const val KIND_VIDEO = "video"
+        const val KIND_AUDIO = "audio"
 
         private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
@@ -41,7 +55,7 @@ internal data class MediaMessagePayload(
             if (!trimmed.startsWith("{")) return null
             return runCatching {
                 json.decodeFromString<MediaMessagePayload>(trimmed)
-            }.getOrNull()?.takeIf { it.filePath.isNotBlank() }
+            }.getOrNull()?.takeIf { it.filePath.isNotBlank() || it.kind == KIND_AUDIO }
         }
     }
 }

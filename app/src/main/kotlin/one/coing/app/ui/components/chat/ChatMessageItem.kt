@@ -97,6 +97,7 @@ import one.coing.app.ui.model.AgentChatMessageUi
 import one.coing.app.ui.model.AgentMessageUi
 import one.coing.app.ui.model.InteractionMessageUi
 import one.coing.app.ui.model.MediaMessageUi
+import one.coing.app.ui.model.MediaKind
 import one.coing.app.ui.model.RunTraceMessageUi
 import one.coing.app.ui.model.SuggestionChipsMessageUi
 import one.coing.app.ui.model.SystemNoticeCode
@@ -401,17 +402,32 @@ internal fun ChatMessageItem(
                 compact = compact,
             )
         }
-        is MediaMessageUi -> if (wechat != null) {
-            WeChatOtherRow(wechat = wechat, modifier = modifier) {
-                MediaMessageCard(message = message, assistantOverlay = assistantOverlay)
+        is MediaMessageUi -> when {
+            message.kind == MediaKind.Audio && wechat != null -> {
+                WeChatOtherRow(wechat = wechat, modifier = modifier) {
+                    CharacterVoiceBubble(message = message, wechat = wechat)
+                }
             }
-        } else {
-            MediaMessageCard(
-                message = message,
-                assistantOverlay = assistantOverlay,
-                onDelete = if (messageActionsEnabled) ({ onDeleteMessage(message.id) }) else null,
-                modifier = modifier,
-            )
+            message.kind == MediaKind.Audio -> {
+                CharacterVoiceBubble(
+                    message = message,
+                    wechat = null,
+                    modifier = modifier,
+                )
+            }
+            wechat != null -> {
+                WeChatOtherRow(wechat = wechat, modifier = modifier) {
+                    MediaMessageCard(message = message, assistantOverlay = assistantOverlay)
+                }
+            }
+            else -> {
+                MediaMessageCard(
+                    message = message,
+                    assistantOverlay = assistantOverlay,
+                    onDelete = if (messageActionsEnabled) ({ onDeleteMessage(message.id) }) else null,
+                    modifier = modifier,
+                )
+            }
         }
         is InteractionMessageUi -> if (wechat != null) {
             // 待答复的交互必须保留，做成对方气泡形态；已终态的隐藏。

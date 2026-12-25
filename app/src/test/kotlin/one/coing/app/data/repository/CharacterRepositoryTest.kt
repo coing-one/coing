@@ -1,9 +1,11 @@
 package one.coing.app.data.repository
 
 import one.coing.app.agent.roleplay.CharacterCardCodec
+import one.coing.app.agent.roleplay.CharacterVoiceConfig
 import one.coing.app.agent.roleplay.UserPersona
 import one.coing.app.data.db.ConversationEntity
 import one.coing.app.data.db.EtaDatabase
+import java.io.ByteArrayInputStream
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -82,5 +84,59 @@ class CharacterRepositoryTest {
         }
         assertTrue(failed)
         assertEquals("原角色", CharacterRepository.get(profile.id)?.card?.name)
+    }
+
+    @Test
+    fun importStripsLocalVoiceFieldsFromExternalCard() = runBlocking {
+        val card = CharacterCardCodec.create("小满").withCharacterVoice(
+            CharacterVoiceConfig(
+                enabled = true,
+                providerId = "builtin-speech-fish",
+                providerType = "fish",
+                voiceSource = "upload_clone",
+                voiceId = "voice-123",
+                samplePath = "/data/user/0/one.coing.app/files/character_voice_samples/c1/sample.mp3",
+                transcript = "样本原文",
+                status = "ready",
+                error = "旧错误",
+            ),
+        )
+        val json = CharacterCardCodec.encodeJson(card).toByteArray(Charsets.UTF_8)
+        val imported = CharacterRepository.import(ByteArrayInputStream(json))
+        val voice = requireNotNull(CharacterRepository.get(imported.id)).card.characterVoice
+        assertEquals("fish", voice.providerType)
+        assertEquals("voice-123", voice.voiceId)
+        assertEquals("", voice.providerId)
+        assertEquals("", voice.samplePath)
+        assertEquals("", voice.transcript)
+        assertEquals("unconfigured", voice.status)
+        assertEquals("", voice.error)
+    }
+
+    @Test
+    fun duplicateStripsSharedSamplePathAndTranscriptButKeepsReadyVoice() = runBlocking {
+        val original = CharacterRepository.create(
+            CharacterCardCodec.create("小满").withCharacterVoice(
+                CharacterVoiceConfig(
+                    enabled = true,
+                    providerId = "builtin-speech-fish",
+                    providerType = "fish",
+                    voiceSource = "upload_clone",
+                    voiceId = "voice-123",
+                    samplePath = "/data/user/0/one.coing.app/files/character_voice_samples/c1/sample.mp3",
+                    transcript = "样本原文",
+                    status = "ready",
+                    error = "旧错误",
+                ),
+            ),
+        )
+        val copy = CharacterRepository.duplicate(original.id)
+        val voice = copy.card.characterVoice
+        assertEquals("", voice.samplePath)
+        assertEquals("", voice.transcript)
+        // voiceId 保留可直接合成，副本状态与状态行一致显示 ready。
+        assertEquals("ready", voice.status)
+        assertEquals("", voice.error)
+        assertEquals("voice-123", voice.voiceId)
     }
 }

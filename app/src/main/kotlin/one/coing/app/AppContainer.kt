@@ -5,6 +5,7 @@ import one.coing.app.agent.device.RootAccess
 import one.coing.app.agent.skill.SkillRuntime
 import one.coing.app.agent.terminal.TerminalRuntime
 import one.coing.app.agent.voice.asr.SpeechOssUpload
+import one.coing.app.agent.voice.character.CharacterVoicePlaybackController
 import one.coing.app.core.AndroidAgentLogger
 import one.coing.app.core.safeLogType
 import one.coing.app.data.datastore.SettingsDataStore
@@ -56,6 +57,7 @@ internal class AppContainer(
 
         agentMemoryRepository.init(appContext)
         providerRepository.init(appContext)
+        CharacterVoicePlaybackController.init(appContext)
         mcpServerRepository.init(appContext)
         scheduledTaskRepository.init(appContext)
 

@@ -59,4 +59,37 @@ class MediaMessagePayloadTest {
         assertEquals(MediaMessagePayload.KIND_VIDEO, decoded?.kind)
         assertEquals("/tmp/a.mp4", decoded?.filePath)
     }
+
+    @Test
+    fun audioPayloadRoundTripKeepsTranscriptProviderVoiceAndExcerpt() {
+        val payload = MediaMessagePayload(
+            kind = MediaMessagePayload.KIND_AUDIO,
+            filePath = "/data/user/0/one.coing.app/files/character_voice/c1-m1.mp3",
+            mimeType = "audio/mpeg",
+            durationMs = 12_345L,
+            assistantMessageId = "assistant-1",
+            transcript = "你好，我是小满。",
+            provider = "fish",
+            voiceId = "voice-123",
+            excerpt = true,
+            status = "ready",
+        )
+        assertEquals(payload, MediaMessagePayload.decode(payload.encode()))
+    }
+
+    @Test
+    fun failedAudioBarWithoutFileStillDecodes() {
+        val payload = MediaMessagePayload(
+            kind = MediaMessagePayload.KIND_AUDIO,
+            filePath = "",
+            assistantMessageId = "assistant-1",
+            provider = "fish",
+            status = "failed",
+            error = "Fish 建克隆被拒：quota 0/0",
+        )
+        val decoded = MediaMessagePayload.decode(payload.encode())
+        assertEquals(MediaMessagePayload.KIND_AUDIO, decoded?.kind)
+        assertEquals("failed", decoded?.status)
+        assertEquals("Fish 建克隆被拒：quota 0/0", decoded?.error)
+    }
 }

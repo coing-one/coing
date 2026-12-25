@@ -125,6 +125,13 @@ internal fun DataBackupScreen(
                         ),
                         Toast.LENGTH_SHORT,
                     ).show()
+                    if (summary.categoryProviderCount > 0) {
+                        Toast.makeText(
+                            context,
+                            context.getString(R.string.data_backup_imported_speech_keys),
+                            Toast.LENGTH_LONG,
+                        ).show()
+                    }
                 } catch (throwable: Throwable) {
                     showFailure(throwable)
                 } finally {

@@ -11,21 +11,21 @@ import kotlinx.coroutines.flow.Flow
 @Dao
 internal interface ProviderDao {
     @Transaction
-    @Query("SELECT * FROM model_providers ORDER BY sort_order ASC")
+    @Query("SELECT * FROM model_providers WHERE category = 'text' ORDER BY sort_order ASC")
     fun providersFlow(): Flow<List<ProviderWithModels>>
 
     @Transaction
-    @Query("SELECT * FROM model_providers ORDER BY sort_order ASC")
+    @Query("SELECT * FROM model_providers WHERE category = 'text' ORDER BY sort_order ASC")
     suspend fun providers(): List<ProviderWithModels>
 
     @Query("DELETE FROM provider_models")
     suspend fun deleteAllModels()
 
-    @Query("DELETE FROM model_providers")
+    @Query("DELETE FROM model_providers WHERE category = 'text'")
     suspend fun deleteAllProviders()
 
     @Transaction
-    @Query("SELECT * FROM model_providers WHERE id = :id")
+    @Query("SELECT * FROM model_providers WHERE id = :id AND category = 'text'")
     suspend fun providerById(id: String): ProviderWithModels?
 
     @Transaction
@@ -34,11 +34,45 @@ internal interface ProviderDao {
         SELECT model_providers.*
         FROM model_providers
         INNER JOIN provider_models ON provider_models.provider_id = model_providers.id
-        WHERE provider_models.id = :modelId
+        WHERE provider_models.id = :modelId AND model_providers.category = 'text'
         LIMIT 1
         """
     )
     suspend fun providerByModelId(modelId: String): ProviderWithModels?
+
+    // ── 语音 / 视频分类供应商（v4.3.0） ─────────────────────────────────────
+    // 这些行没有 provider_models 子表记录，模型与音色存在 model_providers 的
+    // default_model / default_voice 列，密钥走加密凭据存储。
+
+    @Query("SELECT * FROM model_providers WHERE category = :category ORDER BY sort_order ASC")
+    fun categoryProvidersFlow(category: String): Flow<List<ProviderEntity>>
+
+    @Query("SELECT * FROM model_providers WHERE category = :category ORDER BY sort_order ASC")
+    suspend fun categoryProviders(category: String): List<ProviderEntity>
+
+    @Query("SELECT * FROM model_providers WHERE category != 'text' ORDER BY sort_order ASC")
+    suspend fun allCategoryProviders(): List<ProviderEntity>
+
+    @Query("DELETE FROM model_providers WHERE category != 'text'")
+    suspend fun deleteAllCategoryProviders()
+
+    @Query("SELECT * FROM model_providers WHERE id = :id AND category = :category")
+    suspend fun categoryProviderById(id: String, category: String): ProviderEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertCategoryProvider(provider: ProviderEntity)
+
+    @Query("UPDATE model_providers SET is_enabled = :isEnabled WHERE id = :id AND category = :category")
+    suspend fun updateCategoryProviderEnabled(id: String, category: String, isEnabled: Boolean): Int
+
+    @Query("DELETE FROM model_providers WHERE id = :id AND category = :category")
+    suspend fun deleteCategoryProvider(id: String, category: String): Int
+
+    @Query("SELECT seed_key FROM preset_seed_state")
+    suspend fun seededPresetKeys(): List<String>
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertPresetSeedState(state: PresetSeedStateEntity)
 
     @Query("SELECT * FROM provider_models WHERE provider_id = :providerId ORDER BY sort_order ASC")
     fun modelsFlow(providerId: String): Flow<List<ProviderModelEntity>>
@@ -165,6 +199,12 @@ internal interface ProviderDao {
         deleteAllModels()
         deleteAllProviders()
         insertProvidersWithModels(providers)
+    }
+
+    @Transaction
+    suspend fun replaceCategoryProviders(providers: List<ProviderEntity>) {
+        deleteAllCategoryProviders()
+        if (providers.isNotEmpty()) upsertProviders(providers)
     }
 }
 

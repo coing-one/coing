@@ -2,6 +2,7 @@ package one.coing.app.data.repository
 
 import android.content.Context
 import one.coing.app.R
+import one.coing.app.core.AndroidAgentLogger
 import one.coing.app.core.AppStrings
 import one.coing.app.data.datastore.SettingsDataStore
 import one.coing.app.data.db.EtaDatabase
@@ -50,6 +51,8 @@ internal object ProviderRepository {
     fun init(context: Context) {
         applicationContext = context.applicationContext
         ProviderCredentialRepository.init(context)
+        ProviderKeyStore.init(context)
+        SpeechProviderRepository.init(context)
     }
 
     fun cachedProviders(): List<ProviderSetting> = cachedProviders
@@ -223,6 +226,22 @@ internal object ProviderRepository {
                 }
                 SettingsDataStore.setOfficialModelCatalogRevision(OfficialModelCatalog.CURRENT_REVISION)
             }
+        }
+        // 文本供应商为空时也必须在 withLock 之外执行语音预设播种与旧设置迁移。
+        try {
+            SpeechProviderRepository.ensurePresets()
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            AndroidAgentLogger.warn("speech_presets_seed_failed type=${failure.javaClass.simpleName}")
+        }
+        try {
+            SpeechProviderRepository.migrateLegacySpeechSettings(appContext())
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            // 失败不写迁移标记，下次启动/合并可重试。
+            AndroidAgentLogger.warn("speech_legacy_migrate_failed type=${failure.javaClass.simpleName}")
         }
         repairSelection()
     }

@@ -54,9 +54,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -127,6 +131,7 @@ import one.coing.app.ui.model.SystemNoticeCode
 import one.coing.app.ui.model.SystemNoticeMessageUi
 import one.coing.app.ui.model.ThinkingMessageUi
 import one.coing.app.ui.model.ToolActivityMessageUi
+import one.coing.app.agent.voice.character.CharacterVoicePlaybackController
 import one.coing.app.ui.model.ToolSummaryMessageUi
 import one.coing.app.ui.model.UserMessageUi
 import one.coing.app.ui.model.branchMessageOutline
@@ -281,6 +286,17 @@ internal fun AgentChatBody(
     val imeBottomPx = WindowInsets.ime.getBottom(density)
     val isKeyboardVisible = imeBottomPx > 0
     val wechat = LocalWeChatChat.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    LaunchedEffect(conversationId) {
+        CharacterVoicePlaybackController.stop()
+    }
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_STOP) CharacterVoicePlaybackController.stop()
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
     val browserSession = LocalAgentBrowserSession.current
     val browserSnapshot = browserSession?.snapshots?.collectAsStateWithLifecycle()?.value
         ?: BrowserSessionSnapshot()

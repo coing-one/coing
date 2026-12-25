@@ -14,12 +14,15 @@ import one.coing.app.agent.roleplay.CharacterCardException
 import one.coing.app.agent.roleplay.CharacterCardFormat
 import one.coing.app.agent.roleplay.CharacterCardPng
 import one.coing.app.agent.roleplay.CharacterProfile
+import one.coing.app.agent.roleplay.CHARACTER_VOICE_EXTENSION_KEY
 import one.coing.app.agent.roleplay.RoleplayBinding
 import one.coing.app.agent.roleplay.UserPersona
 import one.coing.app.core.AppStrings
 import one.coing.app.data.db.CharacterEntity
 import one.coing.app.data.db.EtaDatabase
 import one.coing.app.data.db.UserPersonaEntity
+import one.coing.app.data.model.VoiceSource
+import one.coing.app.agent.voice.character.VoiceSampleStore
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.InputStream
@@ -105,7 +108,25 @@ internal object CharacterRepository {
             AppStrings.get(R.string.character_repo_not_found, "角色已不存在"),
         )
         val copyName = AppStrings.get(R.string.character_duplicate_name, "%1\$s 副本", profile.card.name)
-        createStored(validated(profile.card.withEdits(name = copyName)), avatarBytes(profile.avatarPath))
+        // 副本不共享本机样本路径与样本原文：保留 voiceId 的绑定可直接合成，状态与状态行保持一致。
+        val copiedCard = profile.card.let { card ->
+            if (card.extensions[CHARACTER_VOICE_EXTENSION_KEY] == null) {
+                card
+            } else {
+                val voice = card.characterVoice
+                val keepVoiceId = voice.voiceSource != VoiceSource.SAMPLE_PER_REQUEST.wireValue &&
+                    voice.voiceId.isNotBlank()
+                card.withCharacterVoice(
+                    voice.copy(
+                        samplePath = "",
+                        transcript = "",
+                        status = if (keepVoiceId) "ready" else "unconfigured",
+                        error = "",
+                    ),
+                )
+            }
+        }
+        createStored(validated(copiedCard.withEdits(name = copyName)), avatarBytes(profile.avatarPath))
     }
 
     /** 删除角色及其图片、剧情记忆目录；已有对话保留当时的角色快照，不受影响。 */
@@ -115,6 +136,7 @@ internal object CharacterRepository {
         )
         dao().deleteCharacter(id)
         CharacterMemoryRepository.discard(appContext(), id)
+        VoiceSampleStore.deleteAllForCharacter(appContext(), id)
     }
 
     /** 新角色库播种一次默认角色；已有角色的库和删除过默认角色都不再播种。 */
@@ -142,9 +164,9 @@ internal object CharacterRepository {
             if (png) {
                 val card = CharacterCardPng.read(bytes)
                 // 保留原始 PNG 的非角色数据块，后续导出只替换角色定义块。
-                createStored(validated(card), bytes)
+                createStored(validated(sanitizedImportCard(card)), bytes)
             } else {
-                create(CharacterCardCodec.decodeBytes(bytes))
+                create(sanitizedImportCard(CharacterCardCodec.decodeBytes(bytes)))
             }
         } catch (failure: CharacterCardException) {
             throw failure
@@ -162,8 +184,13 @@ internal object CharacterRepository {
             AppStrings.get(R.string.character_repo_not_found, "角色已不存在"),
         )
         val bytes = when (format) {
-            CharacterCardFormat.JSON -> CharacterCardCodec.encodeJson(profile.card).toByteArray(Charsets.UTF_8)
-            CharacterCardFormat.PNG -> CharacterCardPng.write(avatarBytes(profile.avatarPath) ?: defaultAvatar(profile.card.name), profile.card)
+            CharacterCardFormat.JSON -> CharacterCardCodec.encodeJson(
+                CharacterCardCodec.sanitizedForExport(profile.card),
+            ).toByteArray(Charsets.UTF_8)
+            CharacterCardFormat.PNG -> CharacterCardPng.write(
+                avatarBytes(profile.avatarPath) ?: defaultAvatar(profile.card.name),
+                CharacterCardCodec.sanitizedForExport(profile.card),
+            )
         }
         output.write(bytes)
         output.flush()
@@ -265,6 +292,10 @@ internal object CharacterRepository {
         }
         return CharacterCardCodec.decodeJson(CharacterCardCodec.encodeJson(card.withEdits(name = card.name.trim())))
     }
+
+    /** 外部角色卡导入与导出脱敏同口径：剥离 providerId / samplePath / transcript / status。 */
+    private fun sanitizedImportCard(card: CharacterCard): CharacterCard =
+        CharacterCardCodec.sanitizedForExport(card)
 
     private fun discardNewAvatar(path: String?, failure: Throwable) {
         if (path != null && File(path).exists() && !File(path).delete()) {

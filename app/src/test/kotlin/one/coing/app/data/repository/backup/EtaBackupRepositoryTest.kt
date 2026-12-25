@@ -1,6 +1,7 @@
 package one.coing.app.data.repository.backup
 
 import one.coing.app.agent.roleplay.CharacterCardCodec
+import one.coing.app.agent.media.MediaMessagePayload
 import one.coing.app.agent.roleplay.RoleplayBinding
 import one.coing.app.agent.roleplay.RoleplayMessageLink
 import one.coing.app.agent.roleplay.RoleplayMessageState
@@ -13,10 +14,12 @@ import one.coing.app.data.db.ConversationMessageEntity
 import one.coing.app.data.db.ConversationStateEntity
 import one.coing.app.data.db.EtaDatabase
 import one.coing.app.data.db.ProjectEntity
+import one.coing.app.data.db.ProviderEntity
 import one.coing.app.data.model.Model
 import one.coing.app.data.model.ModelSource
 import one.coing.app.data.model.OpenAiCompatibleProviderSetting
 import one.coing.app.data.model.ProviderAuthModes
+import one.coing.app.data.model.ProviderCategories
 import one.coing.app.data.model.withApiKey
 import one.coing.app.data.provider.BuiltinProviders
 import one.coing.app.data.provider.OfficialModelCatalog
@@ -31,6 +34,7 @@ import kotlinx.coroutines.job
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -43,6 +47,7 @@ import one.coing.app.data.repository.CharacterMemoryRepository
 import one.coing.app.data.repository.CharacterRepository
 import one.coing.app.data.repository.ModelRepository
 import one.coing.app.data.repository.ProviderRepository
+import one.coing.app.data.repository.SpeechProviderRepository
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
@@ -476,5 +481,196 @@ class EtaBackupRepositoryTest {
         assertEquals(listOf(project), database.projectDao().projects())
         assertEquals(project.id, database.conversationDao().conversationProjectId("conv-in-project"))
         assertEquals(null, database.conversationDao().conversationProjectId("conv-standalone"))
+    }
+
+    @Test
+    fun backupSkipsAudioBarsAndExportsCategoryProvidersWithoutKeys() = runBlocking {
+        val database = EtaDatabase.get(context)
+        val dao = database.conversationDao()
+        val conversation = ConversationEntity(
+            id = "audio-conversation",
+            title = "语音会话",
+            thinkingEnabled = false,
+            createdAt = 1,
+            updatedAt = 1,
+        )
+        val audioPayload = MediaMessagePayload(
+            kind = MediaMessagePayload.KIND_AUDIO,
+            filePath = "/data/user/0/one.coing.app/files/character_voice/c1-a1.mp3",
+            assistantMessageId = "assistant-1",
+            transcript = "你好",
+            status = "ready",
+        )
+        dao.insertConversations(listOf(conversation))
+        dao.insertMessages(
+            listOf(
+                ConversationMessageEntity(
+                    id = "voice-assistant-1",
+                    conversationId = conversation.id,
+                    sortIndex = 0,
+                    type = "media",
+                    content = audioPayload.encode(),
+                ),
+                ConversationMessageEntity(
+                    id = "text-1",
+                    conversationId = conversation.id,
+                    sortIndex = 1,
+                    type = "assistant",
+                    content = "你好",
+                ),
+            ),
+        )
+        database.providerDao().upsertProvider(
+            ProviderEntity(
+                id = "speech-backup",
+                type = "fish",
+                name = "Fish Audio",
+                baseUrl = "https://api.fish.audio",
+                apiKey = "fixture-should-not-export",
+                isEnabled = true,
+                isBuiltIn = true,
+                sortOrder = 0,
+                systemPrompt = null,
+                customHeadersJson = "[]",
+                customBodyJson = "[]",
+                createdAt = 1,
+                endpointMode = "",
+                hostedWebSearchEnabled = false,
+                anthropicVersion = "",
+                category = ProviderCategories.SPEECH,
+            ),
+        )
+        val output = ByteArrayOutputStream()
+        EtaBackupRepository.export(context, output)
+        val raw = output.toString(Charsets.UTF_8.name())
+        assertFalse(raw.contains("fixture-should-not-export"))
+        assertFalse(raw.contains("/files/character_voice/c1-a1.mp3"))
+        val document = Json.decodeFromString<EtaBackupDocument>(raw)
+        assertTrue(document.messages.none { it.id == "voice-assistant-1" })
+        assertTrue(document.messages.any { it.id == "text-1" })
+        val exportedProvider = document.categoryProviders.single { it.id == "speech-backup" }
+        assertEquals("", exportedProvider.apiKey)
+    }
+
+    @Test
+    fun importRestoresCategoryProvidersAndClearsTheirKeys() = runBlocking {
+        val provider = ProviderEntity(
+            id = "speech-restore",
+            type = "fish",
+            name = "Fish Audio",
+            baseUrl = "https://api.fish.audio",
+            apiKey = "fixture-backup-key",
+            isEnabled = true,
+            isBuiltIn = true,
+            sortOrder = 0,
+            systemPrompt = null,
+            customHeadersJson = "[]",
+            customBodyJson = "[]",
+            createdAt = 1,
+            endpointMode = "",
+            hostedWebSearchEnabled = false,
+            anthropicVersion = "",
+            category = ProviderCategories.SPEECH,
+            defaultModel = "s3-pro-free",
+        )
+        val document = EtaBackupDocument(exportedAt = 0, categoryProviders = listOf(provider))
+        val cleared = mutableListOf<String>()
+        EtaBackupRepository.import(
+            context,
+            ByteArrayInputStream(Json.encodeToString(document).toByteArray()),
+            forgetCredentials = { cleared += it },
+        )
+        val restored = EtaDatabase.get(context).providerDao()
+            .categoryProviderById("speech-restore", ProviderCategories.SPEECH)
+        assertNotNull(restored)
+        assertEquals("", restored!!.apiKey)
+        assertEquals("s3-pro-free", restored.defaultModel)
+        assertTrue("speech-restore" in cleared)
+    }
+
+    @Test
+    fun rejectsBackupWhenCategoryProviderIdConflictsWithTextProvider() = runBlocking {
+        val database = EtaDatabase.get(context)
+        val conversationDao = database.conversationDao()
+        conversationDao.insertConversations(
+            listOf(ConversationEntity("keep", "保留会话", false, createdAt = 1, updatedAt = 1)),
+        )
+        val textProvider = ProviderEntity(
+            id = "shared-provider-id",
+            type = "openai_compatible",
+            name = "文本",
+            baseUrl = "https://example.invalid/v1",
+            apiKey = "",
+            isEnabled = true,
+            isBuiltIn = false,
+            sortOrder = 0,
+            systemPrompt = null,
+            customHeadersJson = "[]",
+            customBodyJson = "[]",
+            createdAt = 1,
+            endpointMode = "chat_completions",
+            hostedWebSearchEnabled = false,
+            anthropicVersion = "",
+            category = ProviderCategories.TEXT,
+        )
+        val speechProvider = ProviderEntity(
+            id = "shared-provider-id",
+            type = "fish",
+            name = "语音",
+            baseUrl = "https://api.fish.audio",
+            apiKey = "",
+            isEnabled = true,
+            isBuiltIn = false,
+            sortOrder = 0,
+            systemPrompt = null,
+            customHeadersJson = "[]",
+            customBodyJson = "[]",
+            createdAt = 1,
+            endpointMode = "",
+            hostedWebSearchEnabled = false,
+            anthropicVersion = "",
+            category = ProviderCategories.SPEECH,
+            defaultModel = "s3-pro-free",
+        )
+        val document = EtaBackupDocument(
+            exportedAt = 0,
+            providers = listOf(EtaBackupProvider(textProvider)),
+            categoryProviders = listOf(speechProvider),
+        )
+        var failed = false
+        try {
+            EtaBackupRepository.import(
+                context,
+                ByteArrayInputStream(Json.encodeToString(document).toByteArray()),
+            )
+        } catch (_: EtaBackupException) {
+            failed = true
+        }
+        assertTrue(failed)
+        assertEquals(listOf("keep"), conversationDao.conversationEntities().map { it.id })
+    }
+
+    @Test
+    fun deletedPresetDoesNotResurrectAfterBackupRestore() = runBlocking {
+        SpeechProviderRepository.init(context)
+        SpeechProviderRepository.ensurePresets()
+        assertTrue(SpeechProviderRepository.delete(SpeechProviderRepository.FISH_ID))
+        val output = ByteArrayOutputStream()
+        EtaBackupRepository.export(context, output)
+        val document = Json.decodeFromString<EtaBackupDocument>(output.toString(Charsets.UTF_8.name()))
+        assertTrue(document.presetSeedKeys.contains("speech-preset:${SpeechProviderRepository.FISH_ID}"))
+
+        // 模拟全新目标机：语音供应商与播种标记都为空。
+        val database = EtaDatabase.get(context)
+        database.providerDao().deleteAllCategoryProviders()
+        database.openHelper.writableDatabase.execSQL("DELETE FROM preset_seed_state")
+        assertTrue(database.providerDao().seededPresetKeys().isEmpty())
+
+        EtaBackupRepository.import(context, ByteArrayInputStream(output.toByteArray()))
+
+        val ids = SpeechProviderRepository.providers().map { it.id }
+        assertFalse(SpeechProviderRepository.FISH_ID in ids)
+        assertTrue(SpeechProviderRepository.MIMO_ID in ids)
+        assertTrue(SpeechProviderRepository.BAILIAN_ID in ids)
     }
 }

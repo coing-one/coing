@@ -20,6 +20,7 @@ import one.coing.app.data.model.OpenAiCompatibleProviderSetting
 import one.coing.app.data.model.OpenAiEndpointMode
 import one.coing.app.data.model.ProviderSetting
 import one.coing.app.data.model.ProviderAuthModes
+import one.coing.app.data.model.ProviderCategories
 import one.coing.app.data.model.ProviderTypes
 import one.coing.app.data.provider.ProviderSourceRegistry
 import one.coing.app.data.provider.ProviderConnectionProfile
@@ -53,6 +54,26 @@ internal data class ProviderEntity(
     val vertexProject: String = "",
     @ColumnInfo(name = "vertex_location", defaultValue = "'global'")
     val vertexLocation: String = GeminiProviderSetting.DEFAULT_VERTEX_LOCATION,
+    /** 文本 / 语音 / 视频分类；生图继续使用 ImageGenSettings，不落本表。 */
+    @ColumnInfo(name = "category", defaultValue = "'text'")
+    val category: String = ProviderCategories.TEXT,
+    /** 语音或视频供应商的默认模型；文本供应商为空。 */
+    @ColumnInfo(name = "default_model", defaultValue = "''")
+    val defaultModel: String = "",
+    /** 语音供应商的默认音色或 voice_id；为空表示需在角色卡绑定。 */
+    @ColumnInfo(name = "default_voice", defaultValue = "''")
+    val defaultVoice: String = "",
+    /** 是否为内置预设播种行，仅用于审计与迁移，不参与业务判断。 */
+    @ColumnInfo(name = "is_seeded", defaultValue = "0")
+    val isSeeded: Boolean = false,
+)
+
+/** 记录已经播种过的预设 ID；用户删掉预设后此行仍在，保证重复启动不复活预设。 */
+@Serializable
+@Entity(tableName = "preset_seed_state")
+internal data class PresetSeedStateEntity(
+    @PrimaryKey @ColumnInfo(name = "seed_key") val seedKey: String,
+    @ColumnInfo(name = "seeded_at") val seededAt: Long,
 )
 
 @Serializable
@@ -145,6 +166,7 @@ internal fun ProviderSetting.toEntity(): ProviderEntity =
             ?.trim()
             ?.ifBlank { GeminiProviderSetting.DEFAULT_VERTEX_LOCATION }
             ?: GeminiProviderSetting.DEFAULT_VERTEX_LOCATION,
+        category = ProviderCategories.TEXT,
     )
 
 internal fun ProviderSetting.toModelEntities(): List<ProviderModelEntity> =

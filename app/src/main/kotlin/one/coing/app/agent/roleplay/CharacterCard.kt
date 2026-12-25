@@ -35,6 +35,30 @@ internal data class CharacterProfile(
 
 internal data class CharacterDepthPrompt(val prompt: String, val depth: Int, val role: String)
 
+/**
+ * 角色语音绑定，存在角色卡 extensions.coing_character_voice。
+ * 仅本机字段（providerId / samplePath / transcript / status / error）导出时剥离，
+ * 导出只保留 enabled、providerType、voiceSource、voiceId；密钥从不写入角色卡。
+ */
+internal data class CharacterVoiceConfig(
+    val enabled: Boolean = false,
+    val providerId: String = "",
+    /** 供应商协议类型（fish/mimo/bailian/openai_compatible），跨机导入时据此匹配。 */
+    val providerType: String = "",
+    val voiceSource: String = "existing",
+    val voiceId: String = "",
+    /** 本机样本文件路径，仅本机使用，导出剥离。 */
+    val samplePath: String = "",
+    val transcript: String = "",
+    /** unconfigured / cloning / ready / failed */
+    val status: String = "unconfigured",
+    val error: String = "",
+) {
+    val isUsable: Boolean
+        get() = enabled && providerType.isNotBlank() &&
+            (voiceId.isNotBlank() || samplePath.isNotBlank())
+}
+
 /** 原始树保留未实现的字段，界面编辑仅覆盖所属字段。 */
 internal data class CharacterCard(val raw: JsonObject) {
     val data: JsonObject get() = raw["data"] as? JsonObject ?: raw
@@ -66,6 +90,46 @@ internal data class CharacterCard(val raw: JsonObject) {
      */
     val wechatUiEnabled: Boolean
         get() = (extensions[WECHAT_UI_EXTENSION_KEY] as? JsonPrimitive)?.booleanOrNull ?: false
+
+    val characterVoice: CharacterVoiceConfig
+        get() {
+            val obj = extensions[CHARACTER_VOICE_EXTENSION_KEY] as? JsonObject
+                ?: return CharacterVoiceConfig()
+            return CharacterVoiceConfig(
+                enabled = (obj["enabled"] as? JsonPrimitive)?.booleanOrNull ?: false,
+                providerId = obj.text("providerId"),
+                providerType = obj.text("providerType"),
+                voiceSource = obj.text("voiceSource").ifBlank { "existing" },
+                voiceId = obj.text("voiceId"),
+                samplePath = obj.text("samplePath"),
+                transcript = obj.text("transcript"),
+                status = obj.text("status").ifBlank { "unconfigured" },
+                error = obj.text("error"),
+            )
+        }
+
+    fun withCharacterVoice(config: CharacterVoiceConfig): CharacterCard {
+        val voice = JsonObject(
+            mapOf(
+                "enabled" to JsonPrimitive(config.enabled),
+                "providerId" to JsonPrimitive(config.providerId),
+                "providerType" to JsonPrimitive(config.providerType),
+                "voiceSource" to JsonPrimitive(config.voiceSource),
+                "voiceId" to JsonPrimitive(config.voiceId),
+                "samplePath" to JsonPrimitive(config.samplePath),
+                "transcript" to JsonPrimitive(config.transcript),
+                "status" to JsonPrimitive(config.status),
+                "error" to JsonPrimitive(config.error),
+            ),
+        )
+        val updatedExtensions = JsonObject(
+            extensions.toMutableMap().apply { put(CHARACTER_VOICE_EXTENSION_KEY, voice) },
+        )
+        val updatedData = JsonObject(data.toMutableMap().apply { put("extensions", updatedExtensions) })
+        return CharacterCard(JsonObject(raw.toMutableMap().apply {
+            if (raw["data"] is JsonObject) put("data", updatedData) else put("extensions", updatedExtensions)
+        }))
+    }
 
     fun withWeChatUi(enabled: Boolean): CharacterCard {
         val updatedExtensions = JsonObject(
@@ -139,6 +203,12 @@ internal data class CharacterCard(val raw: JsonObject) {
 }
 
 internal const val WECHAT_UI_EXTENSION_KEY = "coing_wechat_ui"
+internal const val CHARACTER_VOICE_EXTENSION_KEY = "coing_character_voice"
+
+/** 会话绑定快照里的角色语音配置；旧卡无字段或损坏时返回默认未配置，不崩。 */
+internal fun RoleplayBinding.characterVoiceInSnapshot(): CharacterVoiceConfig =
+    runCatching { CharacterCardCodec.decodeJson(cardSnapshotJson).characterVoice }
+        .getOrDefault(CharacterVoiceConfig())
 
 /** 会话绑定快照里的微信界面开关；快照损坏或旧会话无此字段时按关处理，不崩。 */
 internal fun RoleplayBinding.wechatUiEnabledInSnapshot(): Boolean =

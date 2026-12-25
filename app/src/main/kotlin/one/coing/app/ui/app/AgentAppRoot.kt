@@ -117,6 +117,7 @@ import one.coing.app.ui.screens.projects.ProjectEmptyChatState
 import one.coing.app.ui.screens.providers.CommunityCatalogProviderScreen
 import one.coing.app.ui.screens.providers.CommunityCatalogScreen
 import one.coing.app.ui.screens.providers.ModelProviderDetailScreen
+import one.coing.app.ui.screens.providers.VoiceProviderEditorScreen
 import one.coing.app.ui.screens.providers.ModelProviderListScreen
 import one.coing.app.ui.screens.providers.ProviderModelEditScreen
 import one.coing.app.ui.screens.scheduled.ScheduledTaskDetailScreen
@@ -1111,6 +1112,20 @@ fun AgentAppRoot(
                 onBack = onPop,
             )
         }
+        secondaryEntry<AppRoute.SpeechProviderEdit>(swipeDismiss, showTopBarBackButton) { route ->
+            VoiceProviderEditorScreen(
+                isVideo = false,
+                providerId = route.providerId,
+                onBack = onPop,
+            )
+        }
+        secondaryEntry<AppRoute.VideoProviderEdit>(swipeDismiss, showTopBarBackButton) { route ->
+            VoiceProviderEditorScreen(
+                isVideo = true,
+                providerId = route.providerId,
+                onBack = onPop,
+            )
+        }
     }
 
     val swipeBackDirection = if (LocalLayoutDirection.current == LayoutDirection.Rtl) {
@@ -1967,5 +1982,7 @@ internal fun AppRoute.isSettingsDetailRoute(): Boolean = when (this) {
     is AppRoute.ModelProviderDetail,
     is AppRoute.ModelProviderNew,
     is AppRoute.ModelEditor,
+    is AppRoute.SpeechProviderEdit,
+    is AppRoute.VideoProviderEdit,
     -> true
 }

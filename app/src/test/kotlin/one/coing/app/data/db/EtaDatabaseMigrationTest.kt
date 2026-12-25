@@ -37,8 +37,15 @@ class EtaDatabaseMigrationTest {
     private val migrationsFrom30 = arrayOf(
         EtaDatabase.MIGRATION_30_31, EtaDatabase.MIGRATION_31_32, EtaDatabase.MIGRATION_32_33,
         EtaDatabase.MIGRATION_33_34, EtaDatabase.MIGRATION_34_35, EtaDatabase.MIGRATION_35_36,
-        EtaDatabase.MIGRATION_36_37, EtaDatabase.MIGRATION_37_38,
+        EtaDatabase.MIGRATION_36_37, EtaDatabase.MIGRATION_37_38, EtaDatabase.MIGRATION_38_39,
     )
+
+    private fun removeV39Schema(db: SupportSQLiteDatabase) {
+        db.execSQL("DROP TABLE preset_seed_state")
+        listOf("category", "default_model", "default_voice", "is_seeded").forEach {
+            db.execSQL("ALTER TABLE model_providers DROP COLUMN $it")
+        }
+    }
 
     @Test
     fun localVersion31ReturnsToUpstreamSchemaWithoutDeletingData() {
@@ -61,7 +68,7 @@ class EtaDatabaseMigrationTest {
             .build()
         try {
             val db = database.openHelper.readableDatabase
-            assertEquals(38, db.version)
+            assertEquals(39, db.version)
             assertEquals("answer", runBlocking(Dispatchers.IO) { database.runtimeRunDao().runtimeResults().single().content })
             db.query("SELECT flags FROM breeno_delivery_state WHERE run_id = 'pending'").use {
                 check(it.moveToFirst())
@@ -208,6 +215,7 @@ class EtaDatabaseMigrationTest {
                 EtaDatabase.MIGRATION_35_36,
                 EtaDatabase.MIGRATION_36_37,
                 EtaDatabase.MIGRATION_37_38,
+                EtaDatabase.MIGRATION_38_39,
             )
             .build()
         try {
@@ -406,6 +414,55 @@ class EtaDatabaseMigrationTest {
         } finally {
             database.close()
             context.deleteDatabase(databaseName)
+        }
+    }
+
+    @Test
+    fun migration38To39AddsProviderCategoryAndKeepsExistingProviders() {
+        val context = RuntimeEnvironment.getApplication()
+        val name = "voice-v38-${UUID.randomUUID()}.db"
+        val previous = Room.databaseBuilder(context, EtaDatabase::class.java, name).build()
+        try {
+            val db = previous.openHelper.writableDatabase
+            db.execSQL(
+                "INSERT INTO model_providers (id, type, name, base_url, api_key, is_enabled, is_built_in, " +
+                    "sort_order, system_prompt, custom_headers_json, custom_body_json, created_at, " +
+                    "endpoint_mode, hosted_web_search_enabled, anthropic_version, auth_mode, " +
+                    "vertex_project, vertex_location, category, default_model, default_voice, is_seeded) " +
+                    "VALUES ('legacy-text', 'openai_compatible', '旧文本', 'https://example.invalid/v1', " +
+                    "'fixture-key', 1, 0, 0, NULL, '[]', '[]', 1, 'chat_completions', 0, '', 'api_key', " +
+                    "'', 'global', 'text', '', '', 0)",
+            )
+            removeV39Schema(db)
+            db.version = 38
+        } finally {
+            previous.close()
+        }
+        val next = Room.databaseBuilder(context, EtaDatabase::class.java, name)
+            .addMigrations(EtaDatabase.MIGRATION_38_39)
+            .build()
+        try {
+            val db = next.openHelper.readableDatabase
+            assertEquals(39, db.version)
+            db.query(
+                "SELECT name, category, default_model, default_voice, is_seeded FROM model_providers WHERE id = 'legacy-text'",
+            ).use { cursor ->
+                check(cursor.moveToFirst())
+                assertEquals("旧文本", cursor.getString(0))
+                assertEquals("text", cursor.getString(1))
+                assertEquals("", cursor.getString(2))
+                assertEquals("", cursor.getString(3))
+                assertEquals(0, cursor.getInt(4))
+            }
+            db.query(
+                "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'preset_seed_state'",
+            ).use { cursor ->
+                check(cursor.moveToFirst())
+                assertEquals("preset_seed_state", cursor.getString(0))
+            }
+        } finally {
+            next.close()
+            context.deleteDatabase(name)
         }
     }
 

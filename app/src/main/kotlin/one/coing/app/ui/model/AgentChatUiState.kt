@@ -241,6 +241,7 @@ enum class ToolActivityStatusUi {
 enum class MediaKind {
     Image,
     Video,
+    Audio,
 }
 
 /**
@@ -259,6 +260,14 @@ data class MediaMessageUi(
     val coverPath: String = "",
     /** 视频时长（毫秒）；图片消息为 0。 */
     val durationMs: Long = 0L,
+    /** 语音条关联的助手文字消息 ID、转写、供应商与音色。 */
+    val assistantMessageId: String = "",
+    val transcript: String = "",
+    val provider: String = "",
+    val voiceId: String = "",
+    val excerpt: Boolean = false,
+    val status: String = "ready",
+    val error: String = "",
     override val createdAtMillis: Long = 0L,
 ) : AgentChatMessageUi
 

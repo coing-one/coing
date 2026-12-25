@@ -35,6 +35,7 @@ import one.coing.app.agent.runtime.ipc.AgentRuntimeClient
 import one.coing.app.agent.runtime.ipc.AgentRuntimeWire
 import one.coing.app.agent.runtime.ipc.AgentUiHandoffPayload
 import one.coing.app.agent.scheduler.ScheduledTaskRunContext
+import one.coing.app.agent.voice.character.CharacterVoicePlaybackController
 import one.coing.app.config.Prefs
 import one.coing.app.core.AndroidAgentLogger
 import one.coing.app.core.safeLogType
@@ -64,16 +65,17 @@ import one.coing.app.ui.model.AgentModelPickerUiState
 import one.coing.app.ui.model.ConversationHistoryLoadState
 import one.coing.app.ui.model.ConversationPaneUiState
 import one.coing.app.ui.model.MessageEditUiState
+import one.coing.app.ui.model.MediaMessageUi
 import one.coing.app.ui.model.PendingFileReferenceUi
 import one.coing.app.ui.model.PendingImageUi
 import one.coing.app.ui.model.ProjectSummaryUi
 import one.coing.app.ui.model.QueuedMessageUi
 import one.coing.app.ui.model.SkillItemUi
 import one.coing.app.ui.model.SystemNoticeCode
-import one.coing.app.ui.model.SystemNoticeMessageUi
 import one.coing.app.ui.model.UserMessageUi
 import java.io.InputStream
 import java.io.OutputStream
+import java.io.File
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CancellationException
@@ -131,6 +133,22 @@ internal class AgentAppState(
             updateCurrentConversation(next, updateTimestamp = updateTimestamp)
         },
         persistConversations = { persistConversations() },
+    )
+    private val characterVoiceReply = CharacterVoiceReplyController(
+        context = appContext,
+        scope = scope,
+        stateFor = { conversationId -> conversationsById[conversationId] },
+        findAudioOwner = { audioMessageId ->
+            conversationsById.entries.firstNotNullOfOrNull { (conversationId, state) ->
+                if (state.messages.any { it.id == audioMessageId }) conversationId to state else null
+            }
+        },
+        upsert = { conversationId, audio -> upsertCharacterVoiceAudio(conversationId, audio) },
+        onNotice = { message ->
+            scope.launch(Dispatchers.Main) {
+                Toast.makeText(appContext, message, Toast.LENGTH_SHORT).show()
+            }
+        },
     )
     private val summaryProjector = ConversationSummaryProjector(
         appContext = appContext,
@@ -209,6 +227,7 @@ internal class AgentAppState(
         }
 
     init {
+        CharacterVoiceBridge.retryHandler = { audioMessageId -> characterVoiceReply.retry(audioMessageId) }
         refreshConversationSummaries()
         observeRuntimeSelection()
         observeDefaultReasoningPreferences()
@@ -1134,6 +1153,7 @@ internal class AgentAppState(
     }
 
     fun selectConversation(conversationId: String) {
+        CharacterVoicePlaybackController.stop()
         if (homeState.messageEdit != null) cancelMessageEdit()
         val state = conversationsById[conversationId] ?: return
         if (conversationId == selectedConversationId &&
@@ -1684,12 +1704,17 @@ internal class AgentAppState(
     fun selectReplyCandidate(messageId: String, index: Int) {
         if (homeState.isStreaming || homeState.messageEdit != null || isBranchingCurrentConversation) return
         val updated = RoleplayConversationReducer.select(homeState, messageId, index) ?: return
-        updateCurrentConversation(updated)
+        selectedConversationId?.let { characterVoiceReply.cancelMessage(it, messageId) }
+        // 切换候选正文后旧语音条与新文字不一致：移除旧条并删文件，由用户重新合成。
+        val cleanedMessages = removeVoiceAudioFor(updated.messages, messageId)
+        cleanupOrphanVoiceFiles(homeState.messages, cleanedMessages)
+        updateCurrentConversation(updated.copy(messages = cleanedMessages))
         refreshConversationSummaries()
         persistConversations()
     }
 
     fun deleteConversation(conversationId: String) {
+        characterVoiceReply.cancelConversation(conversationId)
         val runId = runStore.activeRunId(conversationId)
         if (runId != null) {
             pendingConversationDeletes.add(conversationId)
@@ -1704,6 +1729,7 @@ internal class AgentAppState(
         if (uniqueIds.isEmpty()) return
         val settledIds = mutableListOf<String>()
         uniqueIds.forEach { conversationId ->
+            characterVoiceReply.cancelConversation(conversationId)
             val runId = runStore.activeRunId(conversationId)
             if (runId != null) {
                 pendingConversationDeletes.add(conversationId)
@@ -1726,6 +1752,7 @@ internal class AgentAppState(
         val idSet = conversationIds.toSet()
         idSet.forEach { conversationId ->
             pendingConversationDeletes.remove(conversationId)
+            characterVoiceReply.cancelConversation(conversationId)
             titleGenerationJobs.remove(conversationId)?.cancel()
             pendingAutoTitleFallbacks.remove(conversationId)
             autoTitleAttemptedIds.remove(conversationId)
@@ -1741,6 +1768,7 @@ internal class AgentAppState(
         conversationPinnedIds = conversationPinnedIds - idSet
         conversationProjectIds = conversationProjectIds - idSet
         if (wasSelected) {
+            CharacterVoicePlaybackController.stop()
             conversationSelectionVersion += 1
             cancelHistoryPageLoad()
             conversationSelectionJob?.cancel()
@@ -2386,10 +2414,13 @@ internal class AgentAppState(
         if (homeState.isStreaming || homeState.messageEdit != null || isBranchingCurrentConversation) return
         val conversationId = selectedConversationId ?: return
         if (homeState.messages.none { it.id == messageId }) return
+        cancelVoiceJobsForMessage(messageId)
         if (homeState.roleplay != null && messageId.startsWith("greeting-")) {
             val originalId = homeState.roleplayMessages.links[messageId]?.transcriptMessageId ?: return
+            val remaining = homeState.messages.filterNot { it.id == messageId }
+            val cleaned = cleanVoiceMessagesAfterDelete(remaining, messageId)
             val updated = homeState.copy(
-                messages = homeState.messages.filterNot { it.id == messageId },
+                messages = cleaned,
                 journal = homeState.journal.filterNot { it.messageId == originalId },
                 history = homeState.history.filterNot { it.messageId == originalId || it.contextSummary },
                 roleplayMessages = homeState.roleplayMessages.copy(
@@ -2399,15 +2430,18 @@ internal class AgentAppState(
                 messageEdit = null,
             )
             val history = RoleplayConversationReducer.projectJournal(updated) ?: return
+            cleanupOrphanVoiceFiles(homeState.messages, updated.messages)
             updateConversation(conversationId, updated.copy(history = history))
             refreshConversationSummaries()
             persistConversations()
             return
         }
         val removed = AgentConversationRevisionReducer.deleteSingle(homeState, messageId) ?: return
-        val revised = if (removed.roleplay == null) removed else {
-            val rebuilt = removed.copy(
-                roleplayMessages = removed.roleplayMessages.copy(
+        val cleanedMessages = cleanVoiceMessagesAfterDelete(removed.messages, messageId)
+        val removedCleaned = removed.copy(messages = cleanedMessages)
+        val revised = if (removedCleaned.roleplay == null) removedCleaned else {
+            val rebuilt = removedCleaned.copy(
+                roleplayMessages = removedCleaned.roleplayMessages.copy(
                     links = removed.roleplayMessages.links - messageId,
                     revisions = removed.roleplayMessages.revisions - messageId,
                 ),
@@ -2415,6 +2449,7 @@ internal class AgentAppState(
             val history = RoleplayConversationReducer.projectJournal(rebuilt)
             if (history != null) rebuilt.copy(history = history) else rebuilt
         }
+        cleanupOrphanVoiceFiles(homeState.messages, revised.messages)
         if (revised.messages.isEmpty() && !revised.hasEarlierMessages) {
             titleGenerationJobs.remove(conversationId)?.cancel()
             pendingAutoTitleFallbacks.remove(conversationId)
@@ -2444,8 +2479,11 @@ internal class AgentAppState(
         val conversationId = selectedConversationId ?: return
         if (homeState.roleplay != null && messageId.startsWith("greeting-")) {
             val originalId = homeState.roleplayMessages.links[messageId]?.transcriptMessageId ?: return
+            cancelVoiceJobsForMessage(messageId)
+            val remaining = homeState.messages.filterNot { it.id == messageId }
+            val cleaned = cleanVoiceMessagesAfterDelete(remaining, messageId)
             val updated = homeState.copy(
-                messages = homeState.messages.filterNot { it.id == messageId },
+                messages = cleaned,
                 journal = homeState.journal.filterNot { it.messageId == originalId },
                 history = homeState.history.filterNot { it.messageId == originalId || it.contextSummary },
                 roleplayMessages = homeState.roleplayMessages.copy(
@@ -2454,6 +2492,7 @@ internal class AgentAppState(
                 ),
             )
             val history = RoleplayConversationReducer.projectJournal(updated) ?: return
+            cleanupOrphanVoiceFiles(homeState.messages, updated.messages)
             updateConversation(conversationId, updated.copy(history = history))
             refreshConversationSummaries()
             persistConversations()
@@ -2468,6 +2507,8 @@ internal class AgentAppState(
             links = removed.roleplayMessages.links.filterKeys { it !in removedIds },
             revisions = removed.roleplayMessages.revisions.filterKeys { it !in removedIds },
         ))
+        cancelVoiceJobsForDropped(conversationId, homeState.messages, revised.messages)
+        cleanupOrphanVoiceFiles(homeState.messages, revised.messages)
         if (revised.messages.isEmpty() && !revised.hasEarlierMessages) {
             titleGenerationJobs.remove(conversationId)?.cancel()
             pendingAutoTitleFallbacks.remove(conversationId)
@@ -2500,11 +2541,17 @@ internal class AgentAppState(
             if (target != null) {
                 val prefix = RoleplayConversationReducer.rewriteHistory(homeState, messageId) ?: return
                 val runId = "run-${UUID.randomUUID()}"
+                characterVoiceReply.cancelMessage(conversationId, messageId)
+                val cleanedMessages = removeVoiceAudioFor(homeState.messages, messageId)
+                cleanupOrphanVoiceFiles(homeState.messages, cleanedMessages)
                 launchConversationRun(
-                    conversationId, runId, target.content, emptyList(), prefix, null, homeState.messages,
-                    homeState.copy(roleplayMessages = homeState.roleplayMessages.copy(
-                        pendingRewrites = homeState.roleplayMessages.pendingRewrites + (runId to messageId),
-                    )), homeState.reasoningEffort, operation = AgentRuntimeWire.OP_REWRITE_REPLY,
+                    conversationId, runId, target.content, emptyList(), prefix, null, cleanedMessages,
+                    homeState.copy(
+                        messages = cleanedMessages,
+                        roleplayMessages = homeState.roleplayMessages.copy(
+                            pendingRewrites = homeState.roleplayMessages.pendingRewrites + (runId to messageId),
+                        ),
+                    ), homeState.reasoningEffort, operation = AgentRuntimeWire.OP_REWRITE_REPLY,
                     rewriteTargetMessageId = messageId,
                 )
                 return
@@ -2526,6 +2573,8 @@ internal class AgentAppState(
         ).copy(messageId = boundary.userMessage.id)
         if (boundary.contextWasCompacted) showCompactedRevisionNotice()
         val keptMessages = homeState.messages.take(boundary.userMessageIndex + 1)
+        cancelVoiceJobsForDropped(conversationId, homeState.messages, keptMessages)
+        cleanupOrphanVoiceFiles(homeState.messages, keptMessages)
         val trimmedRoleplay = if (homeState.roleplay == null) {
             homeState.roleplayMessages
         } else {
@@ -2939,8 +2988,13 @@ internal class AgentAppState(
         if (rewriting) {
             val conversationId = conversationIdForRun(runId)
             val existing = conversationsById[conversationId]
+            val rewriteTarget = result.rewriteTargetMessageId
+                ?: existing?.roleplayMessages?.pendingRewrites?.get(runId)
             if (conversationId != null && existing != null && result.contextSnapshotRef.isBlank()) {
                 updateConversation(conversationId, RoleplayConversationReducer.applyRewrite(existing, runId, result).copy(isStreaming = true))
+                if (result.ok && result.content.isNotBlank() && rewriteTarget != null) {
+                    characterVoiceReply.onAssistantReply(conversationId, rewriteTarget, force = true)
+                }
             }
             runMessageProjector.clearRun(runId)
             refreshConversationSummaries()
@@ -3007,6 +3061,20 @@ internal class AgentAppState(
                             pendingUsage = pendingTurnUsage,
                         )
                         updateConversation(id, state.copy(messages = nextMessages, liveTurnUsage = null))
+                        if (result.ok && result.content.isNotBlank()) {
+                            // 只对本轮新产出的助手消息触发语音；一轮多条时取最后一条主回复。
+                            val beforeIds = state.messages.mapTo(HashSet()) { it.id }
+                            val newAssistants = nextMessages.filterIsInstance<AgentMessageUi>().filter {
+                                it.content.isNotBlank() &&
+                                    (it.id == "assistant-$runId" ||
+                                        it.id.startsWith("assistant-$runId-") ||
+                                        it.id !in beforeIds)
+                            }
+                            val produced = newAssistants.lastOrNull()
+                            if (produced != null) {
+                                characterVoiceReply.onAssistantReply(id, produced.id)
+                            }
+                        }
                     }
                 }
             }
@@ -3250,6 +3318,71 @@ internal class AgentAppState(
         }
         if (conversationId == selectedConversationId) {
             homeState = state
+        }
+    }
+
+    private fun upsertCharacterVoiceAudio(conversationId: String, audio: MediaMessageUi) {
+        val state = conversationsById[conversationId] ?: return
+        val old = state.messages.firstOrNull { it.id == audio.id } as? MediaMessageUi
+        // 重新合成失败保留旧可用条与旧文件，不让失败条覆盖。
+        if (voiceFailureKeepsExisting(old, audio)) return
+        val anchorId = audio.assistantMessageId.ifBlank { audio.id.removePrefix("voice-") }
+        if (audio.status == "ready" && audio.filePath.isNotBlank() &&
+            state.messages.none { it.id == anchorId && it is AgentMessageUi }
+        ) {
+            runCatching { File(audio.filePath).delete() }
+            return
+        }
+        if (old != null && audio.status == "ready" && audio.filePath.isNotBlank() &&
+            old.filePath.isNotBlank() && old.filePath != audio.filePath
+        ) {
+            runCatching { File(old.filePath).delete() }
+        }
+        val next = upsertVoiceAudioMessage(state.messages, audio)
+        if (next == state.messages) return
+        updateConversation(conversationId, state.copy(messages = next), updateTimestamp = false)
+        persistConversations()
+    }
+
+    private fun cleanupOrphanVoiceFiles(
+        before: List<AgentChatMessageUi>,
+        after: List<AgentChatMessageUi>,
+    ) {
+        orphanVoiceAudioFiles(before, after).forEach { path ->
+            runCatching { File(path).delete() }
+        }
+    }
+
+    private fun cancelVoiceJobsForMessage(messageId: String) {
+        val conversationId = selectedConversationId ?: return
+        characterVoiceReply.cancelMessage(conversationId, messageId)
+        val target = homeState.messages.firstOrNull { it.id == messageId } as? MediaMessageUi
+        if (target != null) {
+            val assistantId = target.assistantMessageId.ifBlank { target.id.removePrefix("voice-") }
+            if (assistantId.isNotBlank()) {
+                characterVoiceReply.cancelMessage(conversationId, assistantId)
+            }
+        }
+    }
+
+    private fun cancelVoiceJobsForDropped(
+        conversationId: String,
+        before: List<AgentChatMessageUi>,
+        after: List<AgentChatMessageUi>,
+    ) {
+        val kept = after.mapTo(HashSet()) { it.id }
+        before.forEach { message ->
+            if (message.id in kept) return@forEach
+            when (message) {
+                is AgentMessageUi -> characterVoiceReply.cancelMessage(conversationId, message.id)
+                is MediaMessageUi -> {
+                    val assistantId = message.assistantMessageId.ifBlank { message.id.removePrefix("voice-") }
+                    if (assistantId.isNotBlank()) {
+                        characterVoiceReply.cancelMessage(conversationId, assistantId)
+                    }
+                }
+                else -> Unit
+            }
         }
     }
 

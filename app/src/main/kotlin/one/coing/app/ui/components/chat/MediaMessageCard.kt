@@ -94,6 +94,9 @@ internal fun MediaMessageCard(
                 borderColor = borderColor,
                 onDelete = onDelete,
             )
+
+            // 语音条由 ChatMessageItem 路由到 CharacterVoiceBubble，不会落到这里。
+            MediaKind.Audio -> Unit
         }
     }
 }

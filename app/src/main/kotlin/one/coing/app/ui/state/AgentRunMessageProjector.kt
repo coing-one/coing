@@ -759,10 +759,10 @@ internal class AgentRunMessageProjector(
                     if (payload != null) {
                         return@mapIndexed MediaMessageUi(
                             id = message.id,
-                            kind = if (payload.kind == MediaMessagePayload.KIND_VIDEO) {
-                                MediaKind.Video
-                            } else {
-                                MediaKind.Image
+                            kind = when (payload.kind) {
+                                MediaMessagePayload.KIND_VIDEO -> MediaKind.Video
+                                MediaMessagePayload.KIND_AUDIO -> MediaKind.Audio
+                                else -> MediaKind.Image
                             },
                             filePath = payload.filePath,
                             mimeType = payload.mimeType,
@@ -770,6 +770,13 @@ internal class AgentRunMessageProjector(
                             height = payload.height,
                             coverPath = payload.coverPath,
                             durationMs = payload.durationMs,
+                            assistantMessageId = payload.assistantMessageId,
+                            transcript = payload.transcript,
+                            provider = payload.provider,
+                            voiceId = payload.voiceId,
+                            excerpt = payload.excerpt,
+                            status = payload.status,
+                            error = payload.error,
                             createdAtMillis = message.createdAtMillis.takeIf { it > 0L }
                                 ?: System.currentTimeMillis(),
                         )

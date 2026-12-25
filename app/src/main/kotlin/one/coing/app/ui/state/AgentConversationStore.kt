@@ -18,7 +18,6 @@ import one.coing.app.core.AndroidAgentLogger
 import one.coing.app.core.safeLogType
 import one.coing.app.core.safeStackTrace
 import one.coing.app.data.db.ChunkedTextDao
-import one.coing.app.data.db.ConversationContextCheckpointEntity
 import one.coing.app.data.db.ConversationDao
 import one.coing.app.data.db.ConversationEntity
 import one.coing.app.data.db.ConversationMessageEntity
@@ -801,6 +800,7 @@ internal object AgentConversationStore {
                     kind = when (kind) {
                         MediaKind.Image -> MediaMessagePayload.KIND_IMAGE
                         MediaKind.Video -> MediaMessagePayload.KIND_VIDEO
+                        MediaKind.Audio -> MediaMessagePayload.KIND_AUDIO
                     },
                     filePath = filePath,
                     mimeType = mimeType,
@@ -808,6 +808,13 @@ internal object AgentConversationStore {
                     height = height,
                     coverPath = coverPath,
                     durationMs = durationMs,
+                    assistantMessageId = assistantMessageId,
+                    transcript = transcript,
+                    provider = provider,
+                    voiceId = voiceId,
+                    excerpt = excerpt,
+                    status = status,
+                    error = error,
                 ).encode(),
             )
 
@@ -947,10 +954,10 @@ internal object AgentConversationStore {
             TYPE_MEDIA -> MediaMessagePayload.decode(content)?.let { payload ->
                 MediaMessageUi(
                     id = id,
-                    kind = if (payload.kind == MediaMessagePayload.KIND_VIDEO) {
-                        MediaKind.Video
-                    } else {
-                        MediaKind.Image
+                    kind = when (payload.kind) {
+                        MediaMessagePayload.KIND_VIDEO -> MediaKind.Video
+                        MediaMessagePayload.KIND_AUDIO -> MediaKind.Audio
+                        else -> MediaKind.Image
                     },
                     filePath = payload.filePath,
                     mimeType = payload.mimeType,
@@ -958,6 +965,13 @@ internal object AgentConversationStore {
                     height = payload.height,
                     coverPath = payload.coverPath,
                     durationMs = payload.durationMs,
+                    assistantMessageId = payload.assistantMessageId,
+                    transcript = payload.transcript,
+                    provider = payload.provider,
+                    voiceId = payload.voiceId,
+                    excerpt = payload.excerpt,
+                    status = payload.status,
+                    error = payload.error,
                     createdAtMillis = createdAtMillis,
                 )
             }
@@ -1036,16 +1050,9 @@ internal object AgentConversationStore {
                         )
                     }
                 // TYPE_USER_ANSWER 不计入：答复已在下方交互卡记录中。
-                TYPE_MEDIA -> AgentModelClient.ConversationMessage(
-                    role = "assistant",
-                    content = if (MediaMessagePayload.decode(message.content)?.kind ==
-                        MediaMessagePayload.KIND_VIDEO
-                    ) {
-                        "（已向用户发送一条视频消息）"
-                    } else {
-                        "（已向用户发送一条图片消息）"
-                    },
-                )
+                TYPE_MEDIA -> mediaLegacyHistoryText(MediaMessagePayload.decode(message.content))?.let { text ->
+                    AgentModelClient.ConversationMessage(role = "assistant", content = text)
+                }
                 TYPE_INTERACTION -> UserInteractionPayload.decode(message.content)?.let { payload ->
                     AgentModelClient.ConversationMessage(
                         role = "assistant",
@@ -1120,4 +1127,11 @@ internal object AgentConversationStore {
     private const val MESSAGE_LOAD_PAGE_SIZE = 128
     private const val STATS_LOAD_PAGE_SIZE = 256
     private const val LEGACY_UNNAMED_TITLE = "新对话"
+}
+
+/** 媒体消息进入旧版模型历史时的占位文本；语音条只做展示，不进模型历史。 */
+internal fun mediaLegacyHistoryText(payload: MediaMessagePayload?): String? = when (payload?.kind) {
+    MediaMessagePayload.KIND_VIDEO -> "（已向用户发送一条视频消息）"
+    MediaMessagePayload.KIND_IMAGE -> "（已向用户发送一条图片消息）"
+    else -> null
 }

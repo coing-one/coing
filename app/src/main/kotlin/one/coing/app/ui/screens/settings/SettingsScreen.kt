@@ -633,11 +633,6 @@ private fun SettingsPageContent(
                     onClick = { onNavigate(AppRoute.AppearanceSettings) },
                     holdDownState = selectedRoute.matchesSettingsEntry(AppRoute.AppearanceSettings),
                 )
-                ArrowPreference(
-                    title = stringResource(R.string.speech_settings_title),
-                    onClick = { onNavigate(AppRoute.SpeechSettings) },
-                    holdDownState = selectedRoute.matchesSettingsEntry(AppRoute.SpeechSettings),
-                )
                 LanguagePreference()
                 SwitchPref(
                     context = context,

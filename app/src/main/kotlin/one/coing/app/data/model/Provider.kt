@@ -10,6 +10,14 @@ internal object ProviderTypes {
     const val CUSTOM = "custom"
 }
 
+/** 模型供应商页的分类：文本与生图沿用既有能力，语音/视频为 v4.3.0 新增。 */
+internal object ProviderCategories {
+    const val TEXT = "text"
+    const val SPEECH = "speech"
+    const val IMAGE = "image"
+    const val VIDEO = "video"
+}
+
 internal object OpenAiEndpointMode {
     const val CHAT_COMPLETIONS = "chat_completions"
     const val RESPONSES = "responses"
