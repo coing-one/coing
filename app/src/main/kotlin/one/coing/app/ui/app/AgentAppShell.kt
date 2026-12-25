@@ -34,7 +34,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
@@ -102,7 +101,6 @@ import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
-import one.coing.app.ui.state.displayName
 
 /**
  * Agent App 统一壳层。
@@ -738,5 +736,7 @@ private fun titleForRoute(route: AppRoute?): String = when (route) {
     is AppRoute.ModelEditor -> stringResource(
         if (route.modelId.isNullOrBlank()) R.string.page_add_model_532a64 else R.string.page_edit_model_29e31e,
     )
+    is AppRoute.SpeechProviderEdit -> stringResource(R.string.voice_provider_edit_speech)
+    is AppRoute.VideoProviderEdit -> stringResource(R.string.voice_provider_edit_video)
     null -> stringResource(R.string.app_name)
 }

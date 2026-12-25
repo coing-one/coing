@@ -885,6 +885,8 @@ private fun AppRoute.settingsMasterEntry(): AppRoute? = when (this) {
     is AppRoute.ModelProviderDetail,
     is AppRoute.ModelProviderNew,
     is AppRoute.ModelEditor,
+    is AppRoute.SpeechProviderEdit,
+    is AppRoute.VideoProviderEdit,
     AppRoute.CommunityCatalog,
     is AppRoute.CommunityCatalogProvider,
     -> AppRoute.ModelProviders

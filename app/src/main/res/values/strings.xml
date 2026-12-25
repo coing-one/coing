@@ -1828,10 +1828,10 @@
   <string name="provider_image_backend_summary">Configure in AI image generation settings</string>
   <string name="provider_image_settings_summary">Open AI image generation settings</string>
   <string name="imagegen_settings_title">AI image generation</string>
-  <string name="imagegen_backend_openai_compatible">OpenAI compatible</string>
-  <string name="imagegen_backend_doubao">Doubao</string>
-  <string name="imagegen_backend_qwen">Qwen</string>
-  <string name="imagegen_backend_siliconflow">SiliconFlow</string>
+  <string name="provider_category_image_backend_openai_compatible">OpenAI compatible</string>
+  <string name="provider_category_image_backend_doubao">Doubao</string>
+  <string name="provider_category_image_backend_qwen">Qwen</string>
+  <string name="provider_category_image_backend_siliconflow">SiliconFlow</string>
   <string name="voice_provider_add_speech">Add custom speech provider</string>
   <string name="voice_provider_add_speech_summary">Name, Base URL, key, model and protocol (Fish / MiMo / Bailian / OpenAI compatible)</string>
   <string name="voice_provider_edit_speech">Edit speech provider</string>

@@ -10,7 +10,6 @@ import one.coing.app.data.model.ProviderAuthModes
 import one.coing.app.data.model.ProviderCategories
 import one.coing.app.data.model.SpeechProviderSetting
 import one.coing.app.data.model.SpeechProtocol
-import one.coing.app.data.model.SpeechSettings
 import one.coing.app.data.model.TtsProvider
 import one.coing.app.data.model.VideoProviderSetting
 import java.util.UUID

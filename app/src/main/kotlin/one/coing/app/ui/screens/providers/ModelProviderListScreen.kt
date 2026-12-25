@@ -960,11 +960,11 @@ private fun VideoProviderRow(
 @Composable
 private fun imageBackendLabel(backend: ImageGenBackend): String = when (backend) {
     ImageGenBackend.GEMINI -> "Gemini"
-    ImageGenBackend.OPENAI_COMPATIBLE -> stringResource(R.string.imagegen_backend_openai_compatible)
+    ImageGenBackend.OPENAI_COMPATIBLE -> stringResource(R.string.provider_category_image_backend_openai_compatible)
     ImageGenBackend.XAI -> "xAI"
-    ImageGenBackend.DOUBAO -> stringResource(R.string.imagegen_backend_doubao)
-    ImageGenBackend.QWEN -> stringResource(R.string.imagegen_backend_qwen)
-    ImageGenBackend.SILICONFLOW -> stringResource(R.string.imagegen_backend_siliconflow)
+    ImageGenBackend.DOUBAO -> stringResource(R.string.provider_category_image_backend_doubao)
+    ImageGenBackend.QWEN -> stringResource(R.string.provider_category_image_backend_qwen)
+    ImageGenBackend.SILICONFLOW -> stringResource(R.string.provider_category_image_backend_siliconflow)
 }
 
 @Composable

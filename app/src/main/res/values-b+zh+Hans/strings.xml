@@ -1806,10 +1806,10 @@
   <string name="provider_image_backend_summary">在 AI 生图设置中配置</string>
   <string name="provider_image_settings_summary">打开 AI 生图设置</string>
   <string name="imagegen_settings_title">AI 生图</string>
-  <string name="imagegen_backend_openai_compatible">OpenAI 兼容</string>
-  <string name="imagegen_backend_doubao">豆包</string>
-  <string name="imagegen_backend_qwen">千问</string>
-  <string name="imagegen_backend_siliconflow">硅基流动</string>
+  <string name="provider_category_image_backend_openai_compatible">OpenAI 兼容</string>
+  <string name="provider_category_image_backend_doubao">豆包</string>
+  <string name="provider_category_image_backend_qwen">千问</string>
+  <string name="provider_category_image_backend_siliconflow">硅基流动</string>
   <string name="voice_provider_add_speech">添加自定义语音供应商</string>
   <string name="voice_provider_add_speech_summary">名称、Base URL、Key、模型与协议（Fish / MiMo / 百炼 / OpenAI 兼容）</string>
   <string name="voice_provider_edit_speech">编辑语音供应商</string>
