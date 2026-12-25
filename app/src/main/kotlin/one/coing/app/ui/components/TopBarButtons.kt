@@ -1,14 +1,17 @@
 package one.coing.app.ui.components
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import one.coing.app.R
+import one.coing.app.ui.app.LocalEnableTopBarBackButtonSemantics
 import one.coing.app.ui.app.LocalShowTopBarBackButton
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.blur.Backdrop
@@ -29,6 +32,23 @@ fun TopBarBackButton(
     backdrop: Backdrop? = null,
 ) {
     if (!LocalShowTopBarBackButton.current) return
+    if (!LocalEnableTopBarBackButtonSemantics.current) {
+        // 视觉保留（下层页面仍参与转场绘制，避免顶栏跳变），但清除整棵子树的语义，
+        // 使被覆盖的下层返回键不可被无障碍服务读取或激活。
+        Box(modifier = modifier.clearAndSetSemantics {}) {
+            TopBarBackButtonContent(onClick = onClick, backdrop = backdrop)
+        }
+        return
+    }
+    TopBarBackButtonContent(onClick = onClick, modifier = modifier, backdrop = backdrop)
+}
+
+@Composable
+private fun TopBarBackButtonContent(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    backdrop: Backdrop? = null,
+) {
     GlassIconButton(
         onClick = onClick,
         backdrop = backdrop,

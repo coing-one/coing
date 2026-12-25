@@ -279,7 +279,12 @@ class TabletAdaptiveLayoutTest {
                 "Master Settings and detail placeholder must sit side-by-side: left=$leftTitleBounds right=$hintBounds",
                 leftTitleBounds!!.right < hintBounds!!.left,
             )
-            assertEquals("Only left master pane should show back button initially", 1, findBackButtons(activity, backLabel).size)
+            assertBackButtonCount(
+                activity,
+                backLabel,
+                1,
+                "Only left master pane should show back button initially",
+            )
 
             // 点击左侧条目在右栏打开根详情页（depth == 1）：隐藏冗余顶栏返回键。
             scrollAndClickInMasterSettings(activity, frameClock, appearanceTitle)
@@ -292,10 +297,11 @@ class TabletAdaptiveLayoutTest {
                 "Right detail content must render to the right of master list",
                 lightPreviewBounds!!.left > leftTitleBounds.right,
             )
-            assertEquals(
-                "Right root detail page (depth == 1) must hide redundant TopBarBackButton",
+            assertBackButtonCount(
+                activity,
+                backLabel,
                 1,
-                findBackButtons(activity, backLabel).size,
+                "Right root detail page (depth == 1) must hide redundant TopBarBackButton",
             )
 
             // 旧语音设置入口已收编进模型提供商页的语音分类：先进入模型提供商根详情（depth == 1），
@@ -303,10 +309,11 @@ class TabletAdaptiveLayoutTest {
             scrollAndClickInMasterSettings(activity, frameClock, modelProvidersTitle)
             pumpFrames(activity, frameClock, frames = 20)
 
-            assertEquals(
-                "Model providers root detail page (depth == 1) must hide redundant TopBarBackButton",
+            assertBackButtonCount(
+                activity,
+                backLabel,
                 1,
-                findBackButtons(activity, backLabel).size,
+                "Model providers root detail page (depth == 1) must hide redundant TopBarBackButton",
             )
             assertNotNull(
                 "Model providers category tabs should render in right pane",
@@ -323,11 +330,11 @@ class TabletAdaptiveLayoutTest {
             clickSpeechSettingsEntry(activity, speechTitle, speechSettingsSummary)
             pumpFrames(activity, frameClock, frames = 40)
 
-            val speechRootBackButtons = findBackButtons(activity, backLabel).sortedBy { it.boundsInWindow.left }
-            assertEquals(
-                "Speech settings detail (depth == 2) must show right-pane TopBarBackButton",
+            val speechRootBackButtons = assertBackButtonCount(
+                activity,
+                backLabel,
                 2,
-                speechRootBackButtons.size,
+                "Speech settings detail (depth == 2) must show right-pane TopBarBackButton",
             )
             assertTrue(
                 "Right-pane back button should sit in the right detail pane",
@@ -342,11 +349,11 @@ class TabletAdaptiveLayoutTest {
             clickByLabel(activity, speechRecognitionTitle)
             pumpFrames(activity, frameClock, frames = 40)
 
-            val nestedBackButtons = findBackButtons(activity, backLabel).sortedBy { it.boundsInWindow.left }
-            assertEquals(
-                "Drilling into nested SpeechRecognition detail (depth == 3) must show right-pane TopBarBackButton",
+            val nestedBackButtons = assertBackButtonCount(
+                activity,
+                backLabel,
                 2,
-                nestedBackButtons.size,
+                "Drilling into nested SpeechRecognition detail (depth == 3) must show right-pane TopBarBackButton",
             )
             assertTrue(
                 "Right-pane back button should sit in the right detail pane",
@@ -379,17 +386,22 @@ class TabletAdaptiveLayoutTest {
 
             assertNotNull("Master Settings should reappear on left after rotating back to wide", findNodeWithText(activity, settingsTitle))
             assertNotNull("3rd-level SpeechRecognition detail must stay active on right after rotating back to wide", findNodeWithText(activity, speechRecognitionTitle))
-            val restoredBackButtons = findBackButtons(activity, backLabel).sortedBy { it.boundsInWindow.left }
-            assertEquals(2, restoredBackButtons.size)
+            val restoredBackButtons = assertBackButtonCount(
+                activity,
+                backLabel,
+                2,
+                "Rotating back to wide screen must restore 2 back buttons (master + top detail)",
+            )
 
             // 点击右栏返回按钮：只退一层到语音设置详情（depth == 2），右栏返回键仍在。
             val poppedRight = restoredBackButtons[1].config[SemanticsActions.OnClick].action?.invoke()
             assertEquals(true, poppedRight)
             pumpFrames(activity, frameClock, frames = 40)
-            assertEquals(
-                "Popping SpeechRecognition must return exactly one level to SpeechSettings (depth == 2)",
+            assertBackButtonCount(
+                activity,
+                backLabel,
                 2,
-                findBackButtons(activity, backLabel).size,
+                "Popping SpeechRecognition must return exactly one level to SpeechSettings (depth == 2)",
             )
             assertNotNull(
                 "SpeechSettings content should be visible after single-level pop",
@@ -401,10 +413,11 @@ class TabletAdaptiveLayoutTest {
                 .sortedBy { it.boundsInWindow.left }[1]
             assertEquals(true, secondRightBack.config[SemanticsActions.OnClick].action?.invoke())
             pumpFrames(activity, frameClock, frames = 40)
-            assertEquals(
-                "Root detail page (depth == 1) must hide redundant TopBarBackButton",
+            assertBackButtonCount(
+                activity,
+                backLabel,
                 1,
-                findBackButtons(activity, backLabel).size,
+                "Root detail page (depth == 1) must hide redundant TopBarBackButton",
             )
             assertEquals(
                 "SpeechSettings detail must be popped after returning to Model providers root detail",
@@ -783,6 +796,32 @@ class TabletAdaptiveLayoutTest {
             node.config.contains(SemanticsActions.OnClick) &&
                 node.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().any { it == backLabel }
         }
+
+    private fun describeBackButtons(buttons: List<SemanticsNode>): String =
+        if (buttons.isEmpty()) {
+            "[]"
+        } else {
+            buttons.joinToString(prefix = "[", postfix = "]", separator = "; ") { node ->
+                val descriptions = node.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty()
+                "bounds=${node.boundsInWindow} contentDescription=$descriptions"
+            }
+        }
+
+    private fun assertBackButtonCount(
+        activity: ComponentActivity,
+        backLabel: String,
+        expected: Int,
+        scenario: String,
+    ): List<SemanticsNode> {
+        val buttons = findBackButtons(activity, backLabel).sortedBy { it.boundsInWindow.left }
+        assertEquals(
+            "$scenario; expected=$expected actual=${buttons.size}; " +
+                "backButtons=${describeBackButtons(buttons)}",
+            expected,
+            buttons.size,
+        )
+        return buttons
+    }
 
     private fun findNodeWithText(activity: ComponentActivity, text: String): SemanticsNode? =
         collectSemanticsNodes(activity.window.decorView).firstOrNull { node ->

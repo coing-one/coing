@@ -13,6 +13,9 @@ internal val LocalResolvedDarkMode = compositionLocalOf { false }
 internal val LocalPlatformDensity = compositionLocalOf<Density?> { null }
 internal val LocalHorizontalCutoutSides = compositionLocalOf { WindowInsetsSides.Horizontal }
 internal val LocalShowTopBarBackButton = compositionLocalOf { true }
+// 与 LocalShowTopBarBackButton 分离：被覆盖的下层页面在转场/栈保留期间仍可保留返回键视觉，
+// 但非顶层 entry 不得向无障碍语义树暴露可读、可激活的返回按钮。
+internal val LocalEnableTopBarBackButtonSemantics = compositionLocalOf { true }
 internal val LocalGlassSceneBackdrop = staticCompositionLocalOf<Backdrop?> { null }
 internal val LocalGlassPageBackdrop = staticCompositionLocalOf<Backdrop?> { null }
 internal val LocalTopLayer = staticCompositionLocalOf<TopLayerState?> { null }

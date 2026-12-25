@@ -647,8 +647,9 @@ fun AgentAppRoot(
         onPop: () -> Unit,
         onReplace: (AppRoute) -> Unit,
         showTopBarBackButton: (AppRoute) -> Boolean = { true },
+        enableTopBarBackButtonSemantics: (AppRoute) -> Boolean = { true },
     ) {
-        secondaryEntry<AppRoute.Tools>(swipeDismiss, showTopBarBackButton) {
+        secondaryEntry<AppRoute.Tools>(swipeDismiss, showTopBarBackButton, enableTopBarBackButtonSemantics) {
             AgentToolsScreen(
                 state = toolsState,
                 onAction = { action ->
@@ -663,28 +664,28 @@ fun AgentAppRoot(
                 },
             )
         }
-        secondaryEntry<AppRoute.WebToolsSettings>(swipeDismiss, showTopBarBackButton) {
+        secondaryEntry<AppRoute.WebToolsSettings>(swipeDismiss, showTopBarBackButton, enableTopBarBackButtonSemantics) {
             WebToolsSettingsScreen(onBack = onPop)
         }
-        secondaryEntry<AppRoute.ImageGenSettings>(swipeDismiss, showTopBarBackButton) {
+        secondaryEntry<AppRoute.ImageGenSettings>(swipeDismiss, showTopBarBackButton, enableTopBarBackButtonSemantics) {
             ImageGenSettingsScreen(
                 onBack = onPop,
                 onOpenGallery = { onPush(AppRoute.ImageGenGallery) },
             )
         }
-        secondaryEntry<AppRoute.ImageGenGallery>(swipeDismiss, showTopBarBackButton) {
+        secondaryEntry<AppRoute.ImageGenGallery>(swipeDismiss, showTopBarBackButton, enableTopBarBackButtonSemantics) {
             ImageGenGalleryScreen(onBack = onPop)
         }
-        secondaryEntry<AppRoute.Subagents>(swipeDismiss, showTopBarBackButton) {
+        secondaryEntry<AppRoute.Subagents>(swipeDismiss, showTopBarBackButton, enableTopBarBackButtonSemantics) {
             SubagentSettingsScreen(onBack = onPop)
         }
-        secondaryEntry<AppRoute.ConversationTitleSettings>(swipeDismiss, showTopBarBackButton) {
+        secondaryEntry<AppRoute.ConversationTitleSettings>(swipeDismiss, showTopBarBackButton, enableTopBarBackButtonSemantics) {
             ConversationTitleSettingsScreen(onBack = onPop)
         }
-        secondaryEntry<AppRoute.AssistantOverlaySettings>(swipeDismiss, showTopBarBackButton) {
+        secondaryEntry<AppRoute.AssistantOverlaySettings>(swipeDismiss, showTopBarBackButton, enableTopBarBackButtonSemantics) {
             AssistantOverlaySettingsScreen(onBack = onPop)
         }
-        secondaryEntry<AppRoute.Skills>(swipeDismiss, showTopBarBackButton) {
+        secondaryEntry<AppRoute.Skills>(swipeDismiss, showTopBarBackButton, enableTopBarBackButtonSemantics) {
             LaunchedEffect(Unit) {
                 skills.refreshSkills()
             }
@@ -704,7 +705,7 @@ fun AgentAppRoot(
                 },
             )
         }
-        secondaryEntry<AppRoute.Characters>(swipeDismiss, showTopBarBackButton) {
+        secondaryEntry<AppRoute.Characters>(swipeDismiss, showTopBarBackButton, enableTopBarBackButtonSemantics) {
             LaunchedEffect(Unit) {
                 characterStore.loadLibrary()
             }
@@ -714,7 +715,7 @@ fun AgentAppRoot(
                 onPop,
             )
         }
-        secondaryEntry<AppRoute.CharacterDetail>(swipeDismiss, showTopBarBackButton) { route ->
+        secondaryEntry<AppRoute.CharacterDetail>(swipeDismiss, showTopBarBackButton, enableTopBarBackButtonSemantics) { route ->
             LaunchedEffect(route.characterId) {
                 characterStore.loadDetail(route.characterId)
             }
@@ -734,7 +735,7 @@ fun AgentAppRoot(
                 }
             }
         }
-        secondaryEntry<AppRoute.CharacterEditor>(swipeDismiss, showTopBarBackButton) { route ->
+        secondaryEntry<AppRoute.CharacterEditor>(swipeDismiss, showTopBarBackButton, enableTopBarBackButtonSemantics) { route ->
             LaunchedEffect(route.characterId) {
                 characterStore.loadEditor(route.characterId)
             }
@@ -746,7 +747,7 @@ fun AgentAppRoot(
                 }
             }
         }
-        secondaryEntry<AppRoute.CharacterPersona>(swipeDismiss, showTopBarBackButton) {
+        secondaryEntry<AppRoute.CharacterPersona>(swipeDismiss, showTopBarBackButton, enableTopBarBackButtonSemantics) {
             LaunchedEffect(Unit) {
                 characterStore.loadPersona()
             }
@@ -754,13 +755,13 @@ fun AgentAppRoot(
                 if (currentRoute() == AppRoute.CharacterPersona) onPop()
             }
         }
-        secondaryEntry<AppRoute.CharacterMemory>(swipeDismiss, showTopBarBackButton) { route ->
+        secondaryEntry<AppRoute.CharacterMemory>(swipeDismiss, showTopBarBackButton, enableTopBarBackButtonSemantics) { route ->
             LaunchedEffect(route.characterId) {
                 characterStore.loadMemory(route.characterId)
             }
             CharacterMemoryScreen(route.characterId, characterStore, onPop)
         }
-        secondaryEntry<AppRoute.Permissions>(swipeDismiss, showTopBarBackButton) {
+        secondaryEntry<AppRoute.Permissions>(swipeDismiss, showTopBarBackButton, enableTopBarBackButtonSemantics) {
             LaunchedEffect(Unit) {
                 permissionHealth.refreshPermissionHealth()
             }
@@ -914,7 +915,7 @@ fun AgentAppRoot(
                 },
             )
         }
-        secondaryEntry<AppRoute.SystemEnhance>(swipeDismiss, showTopBarBackButton) {
+        secondaryEntry<AppRoute.SystemEnhance>(swipeDismiss, showTopBarBackButton, enableTopBarBackButtonSemantics) {
             SystemEnhanceScreen(
                 onAction = { action ->
                     when (action) {
@@ -925,28 +926,28 @@ fun AgentAppRoot(
                 },
             )
         }
-        secondaryEntry<AppRoute.SpeechSettings>(swipeDismiss, showTopBarBackButton) {
+        secondaryEntry<AppRoute.SpeechSettings>(swipeDismiss, showTopBarBackButton, enableTopBarBackButtonSemantics) {
             SpeechSettingsScreen(
                 onBack = onPop,
                 onNavigate = onPush,
             )
         }
-        secondaryEntry<AppRoute.SpeechRecognition>(swipeDismiss, showTopBarBackButton) {
+        secondaryEntry<AppRoute.SpeechRecognition>(swipeDismiss, showTopBarBackButton, enableTopBarBackButtonSemantics) {
             SpeechRecognitionScreen(
                 onBack = onPop,
                 onOpenOss = { onPush(AppRoute.SpeechOss) },
             )
         }
-        secondaryEntry<AppRoute.SpeechSynthesis>(swipeDismiss, showTopBarBackButton) {
+        secondaryEntry<AppRoute.SpeechSynthesis>(swipeDismiss, showTopBarBackButton, enableTopBarBackButtonSemantics) {
             SpeechSynthesisScreen(onBack = onPop)
         }
-        secondaryEntry<AppRoute.SpeechOss>(swipeDismiss, showTopBarBackButton) {
+        secondaryEntry<AppRoute.SpeechOss>(swipeDismiss, showTopBarBackButton, enableTopBarBackButtonSemantics) {
             SpeechOssScreen(onBack = onPop)
         }
-        secondaryEntry<AppRoute.AppearanceSettings>(swipeDismiss, showTopBarBackButton) {
+        secondaryEntry<AppRoute.AppearanceSettings>(swipeDismiss, showTopBarBackButton, enableTopBarBackButtonSemantics) {
             AppearanceSettingsScreen(onBack = onPop)
         }
-        secondaryEntry<AppRoute.DataBackup>(swipeDismiss, showTopBarBackButton) {
+        secondaryEntry<AppRoute.DataBackup>(swipeDismiss, showTopBarBackButton, enableTopBarBackButtonSemantics) {
             DataBackupScreen(
                 context = context,
                 onBack = onPop,
@@ -954,7 +955,7 @@ fun AgentAppRoot(
                 onImport = agentState::importBackup,
             )
         }
-        secondaryEntry<AppRoute.Memory>(swipeDismiss, showTopBarBackButton) {
+        secondaryEntry<AppRoute.Memory>(swipeDismiss, showTopBarBackButton, enableTopBarBackButtonSemantics) {
             LaunchedEffect(Unit) {
                 memory.refreshMemory()
             }
@@ -972,40 +973,40 @@ fun AgentAppRoot(
                 },
             )
         }
-        secondaryEntry<AppRoute.LinuxEnvironment>(swipeDismiss, showTopBarBackButton) {
+        secondaryEntry<AppRoute.LinuxEnvironment>(swipeDismiss, showTopBarBackButton, enableTopBarBackButtonSemantics) {
             LinuxEnvironmentScreen(
                 context = context,
                 onNavigate = onPush,
                 onBack = onPop,
             )
         }
-        secondaryEntry<AppRoute.SharedFolders>(swipeDismiss, showTopBarBackButton) {
+        secondaryEntry<AppRoute.SharedFolders>(swipeDismiss, showTopBarBackButton, enableTopBarBackButtonSemantics) {
             SharedFoldersScreen(
                 context = context,
                 onBack = onPop,
             )
         }
-        secondaryEntry<AppRoute.LinuxFiles>(swipeDismiss, showTopBarBackButton) { route ->
+        secondaryEntry<AppRoute.LinuxFiles>(swipeDismiss, showTopBarBackButton, enableTopBarBackButtonSemantics) { route ->
             LinuxFilesScreen(
                 context = context,
                 distribution = route.distribution,
                 onBack = onPop,
             )
         }
-        secondaryEntry<AppRoute.ModelProviders>(swipeDismiss, showTopBarBackButton) {
+        secondaryEntry<AppRoute.ModelProviders>(swipeDismiss, showTopBarBackButton, enableTopBarBackButtonSemantics) {
             ModelProviderListScreen(
                 onNavigate = onPush,
                 onBack = onPop,
             )
         }
-        secondaryEntry<AppRoute.CommunityCatalog>(swipeDismiss, showTopBarBackButton) {
+        secondaryEntry<AppRoute.CommunityCatalog>(swipeDismiss, showTopBarBackButton, enableTopBarBackButtonSemantics) {
             CommunityCatalogScreen(
                 store = communityCatalogStore,
                 onNavigate = onPush,
                 onBack = onPop,
             )
         }
-        secondaryEntry<AppRoute.CommunityCatalogProvider>(swipeDismiss, showTopBarBackButton) { route ->
+        secondaryEntry<AppRoute.CommunityCatalogProvider>(swipeDismiss, showTopBarBackButton, enableTopBarBackButtonSemantics) { route ->
             CommunityCatalogProviderScreen(
                 catalogId = route.catalogId,
                 store = communityCatalogStore,
@@ -1013,37 +1014,37 @@ fun AgentAppRoot(
                 onBack = onPop,
             )
         }
-        secondaryEntry<AppRoute.McpServers>(swipeDismiss, showTopBarBackButton) {
+        secondaryEntry<AppRoute.McpServers>(swipeDismiss, showTopBarBackButton, enableTopBarBackButtonSemantics) {
             McpServersScreen(
                 onNavigate = onPush,
                 onBack = onPop,
             )
         }
-        secondaryEntry<AppRoute.McpServerHost>(swipeDismiss, showTopBarBackButton) {
+        secondaryEntry<AppRoute.McpServerHost>(swipeDismiss, showTopBarBackButton, enableTopBarBackButtonSemantics) {
             McpServerHostScreen(
                 onNavigate = onPush,
                 onBack = onPop,
             )
         }
-        secondaryEntry<AppRoute.McpServerCalls>(swipeDismiss, showTopBarBackButton) {
+        secondaryEntry<AppRoute.McpServerCalls>(swipeDismiss, showTopBarBackButton, enableTopBarBackButtonSemantics) {
             McpServerCallsScreen(onBack = onPop)
         }
-        secondaryEntry<AppRoute.McpServerDetail>(swipeDismiss, showTopBarBackButton) { route ->
+        secondaryEntry<AppRoute.McpServerDetail>(swipeDismiss, showTopBarBackButton, enableTopBarBackButtonSemantics) { route ->
             McpServerDetailScreen(
                 serverId = route.serverId,
                 onBack = onPop,
             )
         }
-        secondaryEntry<AppRoute.RemoteAgents>(swipeDismiss, showTopBarBackButton) {
+        secondaryEntry<AppRoute.RemoteAgents>(swipeDismiss, showTopBarBackButton, enableTopBarBackButtonSemantics) {
             RemoteAgentsScreen(onBack = onPop)
         }
-        secondaryEntry<AppRoute.ScheduledTasks>(swipeDismiss, showTopBarBackButton) {
+        secondaryEntry<AppRoute.ScheduledTasks>(swipeDismiss, showTopBarBackButton, enableTopBarBackButtonSemantics) {
             ScheduledTasksScreen(
                 onNavigate = onPush,
                 onBack = onPop,
             )
         }
-        secondaryEntry<AppRoute.ScheduledTaskDetail>(swipeDismiss, showTopBarBackButton) { route ->
+        secondaryEntry<AppRoute.ScheduledTaskDetail>(swipeDismiss, showTopBarBackButton, enableTopBarBackButtonSemantics) { route ->
             ScheduledTaskDetailScreen(
                 taskId = route.taskId,
                 onNavigate = onPush,
@@ -1076,7 +1077,7 @@ fun AgentAppRoot(
                 onBack = onPop,
             )
         }
-        secondaryEntry<AppRoute.ScheduledTaskEditor>(swipeDismiss, showTopBarBackButton) { route ->
+        secondaryEntry<AppRoute.ScheduledTaskEditor>(swipeDismiss, showTopBarBackButton, enableTopBarBackButtonSemantics) { route ->
             ScheduledTaskEditorScreen(
                 taskId = route.taskId,
                 presetId = route.presetId,
@@ -1090,35 +1091,35 @@ fun AgentAppRoot(
                 onBack = onPop,
             )
         }
-        secondaryEntry<AppRoute.ModelProviderDetail>(swipeDismiss, showTopBarBackButton) { route ->
+        secondaryEntry<AppRoute.ModelProviderDetail>(swipeDismiss, showTopBarBackButton, enableTopBarBackButtonSemantics) { route ->
             ModelProviderDetailScreen(
                 providerId = route.providerId,
                 onNavigate = onPush,
                 onBack = onPop,
             )
         }
-        secondaryEntry<AppRoute.ModelProviderNew>(swipeDismiss, showTopBarBackButton) { route ->
+        secondaryEntry<AppRoute.ModelProviderNew>(swipeDismiss, showTopBarBackButton, enableTopBarBackButtonSemantics) { route ->
             ModelProviderDetailScreen(
                 newType = route.providerType,
                 onNavigate = onPush,
                 onBack = onPop,
             )
         }
-        secondaryEntry<AppRoute.ModelEditor>(swipeDismiss, showTopBarBackButton) { route ->
+        secondaryEntry<AppRoute.ModelEditor>(swipeDismiss, showTopBarBackButton, enableTopBarBackButtonSemantics) { route ->
             ProviderModelEditScreen(
                 providerId = route.providerId,
                 modelId = route.modelId,
                 onBack = onPop,
             )
         }
-        secondaryEntry<AppRoute.SpeechProviderEdit>(swipeDismiss, showTopBarBackButton) { route ->
+        secondaryEntry<AppRoute.SpeechProviderEdit>(swipeDismiss, showTopBarBackButton, enableTopBarBackButtonSemantics) { route ->
             VoiceProviderEditorScreen(
                 isVideo = false,
                 providerId = route.providerId,
                 onBack = onPop,
             )
         }
-        secondaryEntry<AppRoute.VideoProviderEdit>(swipeDismiss, showTopBarBackButton) { route ->
+        secondaryEntry<AppRoute.VideoProviderEdit>(swipeDismiss, showTopBarBackButton, enableTopBarBackButtonSemantics) { route ->
             VoiceProviderEditorScreen(
                 isVideo = true,
                 providerId = route.providerId,
@@ -1306,7 +1307,12 @@ fun AgentAppRoot(
                         }
                     }
                     entry<AppRoute.Workspace>(swipeDismiss = activeSwipeDismiss) {
-                        WorkspaceScreen(onBack = ::popRoute)
+                        CompositionLocalProvider(
+                            LocalEnableTopBarBackButtonSemantics provides
+                                (backStack.lastOrNull() == AppRoute.Workspace),
+                        ) {
+                            WorkspaceScreen(onBack = ::popRoute)
+                        }
                     }
                     entry<AppRoute.Settings>(swipeDismiss = settingsEntrySwipeDismiss) {
                         // 待设置页退栈转场彻底卸载后再清空右栏栈，避免滑出动画期间闪回占位态。
@@ -1350,6 +1356,8 @@ fun AgentAppRoot(
                                         CompositionLocalProvider(
                                             LocalHorizontalCutoutSides provides WindowInsetsSides.Start,
                                             LocalShowTopBarBackButton provides true,
+                                            LocalEnableTopBarBackButtonSemantics provides
+                                                (backStack.lastOrNull() == AppRoute.Settings),
                                         ) {
                                             SettingsScreen(
                                                 context = context,
@@ -1443,6 +1451,9 @@ fun AgentAppRoot(
                                                         showTopBarBackButton = { route ->
                                                             settingsDetailStack.firstOrNull() != route
                                                         },
+                                                        enableTopBarBackButtonSemantics = { route ->
+                                                            settingsDetailStack.lastOrNull() == route
+                                                        },
                                                     )
                                                 }
                                             }
@@ -1451,11 +1462,16 @@ fun AgentAppRoot(
                                 }
                             }
                         } else {
-                            SettingsScreen(
-                                context = context,
-                                onNavigate = navigateFromSettings,
-                                onBack = ::popRoute,
-                            )
+                            CompositionLocalProvider(
+                                LocalEnableTopBarBackButtonSemantics provides
+                                    (backStack.lastOrNull() == AppRoute.Settings),
+                            ) {
+                                SettingsScreen(
+                                    context = context,
+                                    onNavigate = navigateFromSettings,
+                                    onBack = ::popRoute,
+                                )
+                            }
                         }
                     }
                     registerSecondaryEntries(
@@ -1466,6 +1482,9 @@ fun AgentAppRoot(
                         onReplace = { route ->
                             suppressNavTransition = false
                             navigator.replace(route)
+                        },
+                        enableTopBarBackButtonSemantics = { route ->
+                            backStack.lastOrNull() == route
                         },
                     )
             }
@@ -1923,11 +1942,13 @@ private val InstantNavTransition: NavTransition = navGraphicsTransition(
 private inline fun <reified T : AppRoute> NavEntryBuilder.secondaryEntry(
     swipeDismiss: NavSwipeDirection?,
     noinline showTopBarBackButton: (AppRoute) -> Boolean,
+    noinline enableTopBarBackButtonSemantics: (AppRoute) -> Boolean = { true },
     noinline content: @Composable (T) -> Unit,
 ) {
     entry<T>(swipeDismiss = swipeDismiss) { route ->
         CompositionLocalProvider(
             LocalShowTopBarBackButton provides showTopBarBackButton(route),
+            LocalEnableTopBarBackButtonSemantics provides enableTopBarBackButtonSemantics(route),
         ) {
             content(route)
         }
