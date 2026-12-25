@@ -12,7 +12,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
@@ -44,7 +44,7 @@ internal fun VoiceProviderEditorScreen(
     onBack: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
-    val context = LocalContext.current
+    val resources = LocalResources.current
     var loaded by remember { mutableStateOf(false) }
     var speechProtocol by remember { mutableStateOf(SpeechProtocol.FISH) }
     var name by remember { mutableStateOf("") }
@@ -241,13 +241,13 @@ internal fun VoiceProviderEditorScreen(
                                             text = CharacterVoiceProtocol.TEST_TEXT,
                                             voiceId = testVoice,
                                         )
-                                        message = context.getString(R.string.voice_provider_test_success, audio.size)
+                                        message = resources.getString(R.string.voice_provider_test_success, audio.size)
                                         messageIsError = false
                                     } catch (error: Exception) {
                                         if (error is CancellationException) throw error
                                         val raw = (error as? SpeechFailure)?.userMessage
                                             ?: error.message
-                                            ?: context.getString(R.string.voice_provider_test_failed)
+                                            ?: resources.getString(R.string.voice_provider_test_failed)
                                         message = CharacterVoiceProtocol.redactKey(raw, apiKey)
                                         messageIsError = true
                                     } finally {
@@ -272,7 +272,7 @@ internal fun VoiceProviderEditorScreen(
                         onClick = {
                             if (busy) return@TextButton
                             if (name.isBlank()) {
-                                message = context.getString(R.string.voice_provider_name_required)
+                                message = resources.getString(R.string.voice_provider_name_required)
                                 messageIsError = true
                                 return@TextButton
                             }
@@ -304,7 +304,7 @@ internal fun VoiceProviderEditorScreen(
                                     onBack()
                                 } catch (error: Exception) {
                                     if (error is CancellationException) throw error
-                                    val raw = error.message ?: context.getString(R.string.voice_provider_save_failed)
+                                    val raw = error.message ?: resources.getString(R.string.voice_provider_save_failed)
                                     message = CharacterVoiceProtocol.redactKey(raw, apiKey)
                                     messageIsError = true
                                 } finally {

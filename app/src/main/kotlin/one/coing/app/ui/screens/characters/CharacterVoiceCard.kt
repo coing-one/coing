@@ -18,6 +18,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.unit.dp
@@ -60,6 +61,7 @@ internal fun CharacterVoiceCard(
     onNavigate: (AppRoute) -> Unit,
 ) {
     val context = LocalContext.current
+    val resources = LocalResources.current
     val scope = rememberCoroutineScope()
     val providers by SpeechProviderRepository.providersFlow()
         .collectAsStateWithLifecycle(initialValue = emptyList())
@@ -157,7 +159,7 @@ internal fun CharacterVoiceCard(
                 VoiceSampleStore.import(context, profile.id, uri)
             }
             if (imported.error != null) {
-                message = context.getString(voiceSampleErrorRes(imported.error))
+                message = resources.getString(voiceSampleErrorRes(imported.error))
                 messageIsError = true
             } else {
                 // 数据库仍指向旧样本：旧样本等到新绑定落库成功后再删；仅立即清理从未落库的草稿样本。
@@ -477,7 +479,7 @@ internal fun CharacterVoiceCard(
                         val provider = selectedProvider ?: return@TextButton
                         val sendSample = currentSource == VoiceSource.SAMPLE_PER_REQUEST
                         if (sendSample && !(authChecked && authorizedSamplePath == draft.samplePath)) {
-                            message = context.getString(R.string.character_voice_preview_auth_required)
+                            message = resources.getString(R.string.character_voice_preview_auth_required)
                             messageIsError = true
                             return@TextButton
                         }
@@ -485,12 +487,12 @@ internal fun CharacterVoiceCard(
                             currentSource != VoiceSource.SAMPLE_PER_REQUEST &&
                             draft.voiceId.isBlank()
                         ) {
-                            message = context.getString(R.string.character_voice_error_fish_voice_required)
+                            message = resources.getString(R.string.character_voice_error_fish_voice_required)
                             messageIsError = true
                             return@TextButton
                         }
                         if (currentSource != VoiceSource.SAMPLE_PER_REQUEST && draft.voiceId.isBlank()) {
-                            message = context.getString(R.string.character_voice_error_voice_id_missing)
+                            message = resources.getString(R.string.character_voice_error_voice_id_missing)
                             messageIsError = true
                             return@TextButton
                         }
@@ -507,9 +509,9 @@ internal fun CharacterVoiceCard(
                                     sampleBytes = sample.bytes
                                     if (sampleBytes == null) {
                                         message = if (sample.error == VoiceSampleError.TOO_LARGE) {
-                                            context.getString(R.string.character_voice_error_sample_too_large)
+                                            resources.getString(R.string.character_voice_error_sample_too_large)
                                         } else {
-                                            context.getString(R.string.character_voice_error_sample_missing)
+                                            resources.getString(R.string.character_voice_error_sample_missing)
                                         }
                                         messageIsError = true
                                         return@launch
@@ -518,7 +520,7 @@ internal fun CharacterVoiceCard(
                                 val audio = CharacterVoiceProtocol.synthesize(
                                     provider = provider,
                                     apiKey = key,
-                                    text = context.getString(R.string.character_voice_preview_text, profile.card.name),
+                                    text = resources.getString(R.string.character_voice_preview_text, profile.card.name),
                                     voiceId = if (sendSample) "" else draft.voiceId,
                                     sampleBytes = if (sendSample) sampleBytes else null,
                                     sampleMimeType = if (sendSample) VoiceSampleStore.mimeType(draft.samplePath) else "",
