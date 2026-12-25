@@ -35,6 +35,7 @@ import one.coing.app.data.model.AppearanceSettings
 import one.coing.app.data.model.AppearanceThemeMode
 import one.coing.app.ui.components.pane.ConversationSidePaneScaffold
 import one.coing.app.ui.components.pane.rememberConversationPaneState
+import one.coing.app.ui.layout.calculateDualPaneMasterWidth
 import one.coing.app.ui.layout.rememberIsWideScreen
 import one.coing.app.ui.layout.rememberWindowWidthDp
 import one.coing.app.ui.model.ConversationModeUi
@@ -42,6 +43,7 @@ import one.coing.app.ui.model.ConversationPaneUiState
 import one.coing.app.ui.model.ConversationSummaryUi
 import one.coing.app.ui.screens.settings.AppearanceSettingsScreen
 import java.util.concurrent.TimeUnit
+import kotlin.math.abs
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -483,10 +485,104 @@ class TabletAdaptiveLayoutTest {
         }
     }
 
-    private fun findMasterSettingsList(activity: ComponentActivity): SemanticsNode? =
+    private fun scrollableCandidates(activity: ComponentActivity): List<SemanticsNode> =
         collectSemanticsNodes(activity.window.decorView)
             .filter { node -> node.config.contains(SemanticsActions.ScrollToIndex) }
-            .minByOrNull { node -> node.boundsInWindow.left }
+
+    private fun expectedMasterPaneWidthPx(activity: ComponentActivity): Float {
+        val metrics = activity.resources.displayMetrics
+        val density = metrics.density.takeIf { it > 0f } ?: 1f
+        val windowWidthDp = (metrics.widthPixels / density).dp
+        return calculateDualPaneMasterWidth(windowWidthDp).value * density
+    }
+
+    private fun masterSettingsIdentityLabels(activity: ComponentActivity): Set<String> = setOf(
+        activity.getString(R.string.appearance_title),
+        activity.getString(R.string.ui_model_provider_e8c7f5),
+        activity.getString(R.string.usage_stats_title),
+        activity.getString(R.string.data_backup_title),
+        activity.getString(R.string.ui_linux_tool_environment_314d22),
+        activity.getString(R.string.image_gen_settings_title),
+        activity.getString(R.string.web_tools_settings_title),
+        activity.getString(R.string.conversation_title_settings_title),
+        activity.getString(R.string.ui_memory_b55ff5),
+        activity.getString(R.string.route_skills),
+        activity.getString(R.string.route_mcp_servers),
+        activity.getString(R.string.route_remote_agents),
+        activity.getString(R.string.ui_permission_health_3048bb),
+    )
+
+    private fun containsClickableLabel(node: SemanticsNode, labels: Set<String>): Boolean {
+        val pending = ArrayDeque<SemanticsNode>()
+        node.children.forEach { pending.addLast(it) }
+        while (pending.isNotEmpty()) {
+            val current = pending.removeLast()
+            if (current.config.contains(SemanticsActions.OnClick)) {
+                val nodeLabels = current.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text } +
+                    current.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty()
+                if (nodeLabels.any { it in labels }) return true
+            }
+            current.children.forEach { pending.addLast(it) }
+        }
+        return false
+    }
+
+    /**
+     * 按身份选设置主列表，不再只靠 left 最小：
+     * 双栏设置层打开时，语义树里可能同时保留设置层背后的 Home 会话列表（空态恰好 4 项，
+     * left 同为 0）或右栏详情列表（left 约 693px），只按 left 最小会选中 Home 会话列表。
+     * 主列表唯一身份特征：位于双栏主栏内（left≈0 且宽度≈calculateDualPaneMasterWidth），
+     * 或可见可点击子项命中设置主列表专属条目。
+     */
+    private fun findMasterSettingsList(activity: ComponentActivity): SemanticsNode? {
+        val verticalCandidates = scrollableCandidates(activity).filter { node ->
+            val info = node.config.getOrNull(SemanticsProperties.CollectionInfo)
+            info == null || info.columnCount == 1
+        }
+        if (verticalCandidates.isEmpty()) return null
+        val expectedWidthPx = expectedMasterPaneWidthPx(activity)
+        val geometryMatches = verticalCandidates.filter { node ->
+            val bounds = node.boundsInWindow
+            bounds.left <= 8f && abs(bounds.width - expectedWidthPx) <= 24f
+        }
+        if (geometryMatches.size == 1) return geometryMatches.single()
+        val identityLabels = masterSettingsIdentityLabels(activity)
+        val identityMatches = verticalCandidates.filter { node ->
+            containsClickableLabel(node, identityLabels)
+        }
+        if (identityMatches.size == 1) return identityMatches.single()
+        return null
+    }
+
+    private fun describeScrollCandidates(activity: ComponentActivity): String =
+        scrollableCandidates(activity).joinToString(prefix = "[", postfix = "]", separator = "; ") { node ->
+            val bounds = node.boundsInWindow
+            val info = node.config.getOrNull(SemanticsProperties.CollectionInfo)
+            "bounds=$bounds rowCount=${info?.rowCount ?: "unknown"} columnCount=${info?.columnCount ?: "unknown"}"
+        }
+
+    private fun describeGlobalLabelMatches(activity: ComponentActivity, label: String): String {
+        val matches = collectSemanticsNodes(activity.window.decorView).filter { node ->
+            node.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == label } ||
+                node.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().any { it == label }
+        }
+        if (matches.isEmpty()) return "global label '$label' nodes: none"
+        return "global label '$label' nodes: " + matches.joinToString(separator = "; ") { node ->
+            val clickable = node.config.contains(SemanticsActions.OnClick)
+            "bounds=${node.boundsInWindow} clickable=$clickable"
+        }
+    }
+
+    private fun masterSettingsDiagnostics(
+        activity: ComponentActivity,
+        targetLabel: String,
+        selectedMaster: SemanticsNode?,
+    ): String = buildString {
+        append("target='$targetLabel'")
+        append("; selectedMasterBounds=${selectedMaster?.boundsInWindow ?: "none"}")
+        append("; scrollCandidates=${describeScrollCandidates(activity)}")
+        append("; ${describeGlobalLabelMatches(activity, targetLabel)}")
+    }
 
     private fun findClickableInMasterPane(
         activity: ComponentActivity,
@@ -511,7 +607,11 @@ class TabletAdaptiveLayoutTest {
         targetLabel: String,
     ) {
         val initialMaster = findMasterSettingsList(activity)
-        assertNotNull("Expected scrollable master Settings list in dual-pane layout", initialMaster)
+        assertNotNull(
+            "Expected unique scrollable master Settings list in dual-pane layout; " +
+                masterSettingsDiagnostics(activity, targetLabel, null),
+            initialMaster,
+        )
         val declaredItemCount = initialMaster!!
             .config.getOrNull(SemanticsProperties.CollectionInfo)
             ?.rowCount
@@ -520,7 +620,11 @@ class TabletAdaptiveLayoutTest {
         var scrolledSteps = 0
         for (index in 0..maxScrollIndex) {
             val masterList = findMasterSettingsList(activity)
-                ?: error("Master Settings list disappeared while looking for '$targetLabel'")
+                ?: throw AssertionError(
+                    "Master Settings list disappeared while looking for '$targetLabel' after " +
+                        "$scrolledSteps scroll step(s); " +
+                        masterSettingsDiagnostics(activity, targetLabel, null),
+                )
             val target = findClickableInMasterPane(activity, masterList, targetLabel)
             if (target != null) {
                 assertEquals(true, target.config[SemanticsActions.OnClick].action?.invoke())
@@ -532,7 +636,8 @@ class TabletAdaptiveLayoutTest {
                 if (declaredItemCount != null) {
                     throw AssertionError(
                         "Failed to scroll master Settings list to index $index " +
-                            "(itemCount=$declaredItemCount) while looking for '$targetLabel'",
+                            "(itemCount=$declaredItemCount) while looking for '$targetLabel'; " +
+                            masterSettingsDiagnostics(activity, targetLabel, masterList),
                         scrollResult.exceptionOrNull(),
                     )
                 }
@@ -542,7 +647,8 @@ class TabletAdaptiveLayoutTest {
                 if (declaredItemCount != null) {
                     throw AssertionError(
                         "Master Settings list rejected ScrollToIndex($index) " +
-                            "(itemCount=$declaredItemCount) while looking for '$targetLabel'",
+                            "(itemCount=$declaredItemCount) while looking for '$targetLabel'; " +
+                            masterSettingsDiagnostics(activity, targetLabel, masterList),
                     )
                 }
                 break
@@ -554,7 +660,8 @@ class TabletAdaptiveLayoutTest {
         val target = finalMaster?.let { findClickableInMasterPane(activity, it, targetLabel) }
         assertNotNull(
             "Master Settings item '$targetLabel' not found after $scrolledSteps scroll step(s) " +
-                "(itemCount=${declaredItemCount ?: "unknown"})",
+                "(itemCount=${declaredItemCount ?: "unknown"}); " +
+                masterSettingsDiagnostics(activity, targetLabel, finalMaster),
             target,
         )
         assertEquals(true, target!!.config[SemanticsActions.OnClick].action?.invoke())
