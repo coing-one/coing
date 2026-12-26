@@ -93,12 +93,8 @@ class CharacterVoiceTextTest {
 
     @Test
     fun preservesParagraphBoundariesInSingleSegment() {
-        val result = CharacterVoiceText.split("第一段。
-
-第二段没有标点", SpeechProtocol.FISH)
-        assertEquals(listOf("第一段。
-
-第二段没有标点"), result.segments)
+        val result = CharacterVoiceText.split("第一段。\n\n第二段没有标点", SpeechProtocol.FISH)
+        assertEquals(listOf("第一段。\n\n第二段没有标点"), result.segments)
     }
 
     @Test
