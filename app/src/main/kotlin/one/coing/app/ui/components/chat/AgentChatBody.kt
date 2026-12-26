@@ -271,12 +271,6 @@ internal fun AgentChatBody(
             },
         )
     }
-    // 顺播队列：显示顺序下已就绪语音条（跳过失败/合成中），点播从该条向下顺播。
-    val voiceQueue = remember(visibleMessages) {
-        visibleMessages.filterIsInstance<MediaMessageUi>()
-            .filter { it.kind == MediaKind.Audio && it.status == "ready" && it.filePath.isNotBlank() }
-            .map { it.id to it.filePath }
-    }
     // 轮次导航读全库用户消息：消息本身是分页加载的，按已加载消息切轮次会少算前面的轮。
     val appContext = LocalContext.current.applicationContext
     var allTurns by remember(conversationId) { mutableStateOf<List<ChatTurnEntry>>(emptyList()) }
@@ -869,6 +863,11 @@ internal fun AgentConversationMessages(
     modifier: Modifier = Modifier,
 ) {
     val wechat = LocalWeChatChat.current?.takeUnless { assistantOverlay }
+    val voiceQueue = remember(visibleMessages) {
+        visibleMessages.filterIsInstance<MediaMessageUi>()
+            .filter { it.kind == MediaKind.Audio && it.status == "ready" && it.filePath.isNotBlank() }
+            .map { it.id to it.filePath }
+    }
     // 上一版条目只作复用比对，不参与组合观察。
     val timelineCache = remember { TimelineEntriesCache() }
     val timelineEntries = remember(visibleMessages) {
