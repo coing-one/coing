@@ -40,7 +40,7 @@ internal object CharacterVoiceText {
         if (readable.length <= limit) {
             return VoiceSegments(listOf(readable), false, readable)
         }
-        val pieces = chunkLong(readable, limit).filter { hasSpeechContent(it) }
+        val pieces = chunkLong(readable, limit).filter { it.isNotBlank() }
         val segments = pieces.take(maxSegments)
         return VoiceSegments(
             segments = segments,
