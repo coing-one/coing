@@ -1167,7 +1167,7 @@ fun AgentAppRoot(
         }
         val dockBackdropCandidate = rememberGlassBackdrop(weChatPalette.page)
         val dockInset = weChatDockContentInset()
-        val currentRootRoute = backStack.lastOrNull()
+        val currentRootRoute = backStack.lastOrNull() as? AppRoute
         val showDock = shouldShowWeChatDock(currentRootRoute)
         // dock 隐藏或用户关闭渐进模糊时既不录制整屏背景，也走 dock 的半透明底。
         val dockBackdrop = dockBackdropCandidate.takeIf {
