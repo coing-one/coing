@@ -136,7 +136,11 @@ import one.coing.app.ui.model.ToolSummaryMessageUi
 import one.coing.app.ui.model.UserMessageUi
 import one.coing.app.ui.model.branchMessageOutline
 import one.coing.app.ui.model.latestContextUsage
+import one.coing.app.ui.model.MediaKind
+import one.coing.app.ui.model.MediaMessageUi
 import one.coing.app.ui.state.AgentConversationRevisionReducer
+import one.coing.app.ui.state.CharacterVoiceBridge
+import one.coing.app.ui.state.orderVoiceBeforeText
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.currentCoroutineContext
@@ -250,13 +254,28 @@ internal fun AgentChatBody(
     inputPlaceholderOverride: String? = null,
     modifier: Modifier = Modifier,
 ) {
-    val visibleMessages = remember(messages, messageEdit?.targetMessageId, messageEdit?.preserveFollowingMessages) {
-        AgentConversationRevisionReducer.visibleMessagesForEdit(
-            messages = messages,
-            targetMessageId = messageEdit?.takeUnless { it.preserveFollowingMessages }?.targetMessageId,
-        ).filterNot { message ->
-            message is AgentMessageUi && message.content.isBlank()
-        }
+    val hiddenVoiceTextIds by CharacterVoiceBridge.hiddenTextIds.collectAsStateWithLifecycle()
+    val visibleMessages = remember(
+        messages,
+        messageEdit?.targetMessageId,
+        messageEdit?.preserveFollowingMessages,
+        hiddenVoiceTextIds,
+    ) {
+        orderVoiceBeforeText(
+            AgentConversationRevisionReducer.visibleMessagesForEdit(
+                messages = messages,
+                targetMessageId = messageEdit?.takeUnless { it.preserveFollowingMessages }?.targetMessageId,
+            ).filterNot { message ->
+                (message is AgentMessageUi && message.content.isBlank()) ||
+                    (message is AgentMessageUi && "voice-${message.id}" in hiddenVoiceTextIds)
+            },
+        )
+    }
+    // 顺播队列：显示顺序下已就绪语音条（跳过失败/合成中），点播从该条向下顺播。
+    val voiceQueue = remember(visibleMessages) {
+        visibleMessages.filterIsInstance<MediaMessageUi>()
+            .filter { it.kind == MediaKind.Audio && it.status == "ready" && it.filePath.isNotBlank() }
+            .map { it.id to it.filePath }
     }
     // 轮次导航读全库用户消息：消息本身是分页加载的，按已加载消息切轮次会少算前面的轮。
     val appContext = LocalContext.current.applicationContext
@@ -1310,6 +1329,7 @@ internal fun AgentConversationMessages(
                                 onRegenerateMessage = onRegenerateMessage,
                                 onSelectReplyCandidate = onSelectReplyCandidate,
                                 onEditGeneratedImage = if (!assistantOverlay) onEditGeneratedImage else null,
+                                voiceQueue = voiceQueue,
                                 modifier = itemModifier,
                             )
                             }

@@ -4,7 +4,9 @@ import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.util.Base64
 import java.util.Locale
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.MultipartBody
@@ -27,6 +29,20 @@ import one.coing.app.data.model.SpeechProtocol
  * 角色语音四协议请求构造与执行。所有 URL / 请求头 / 请求体构造都在这里集中，
  * 单测用 mock 断言，不依赖真实 Key 或网络。
  */
+internal data class FishVoiceItem(
+    val id: String,
+    val title: String,
+    val state: String,
+    val languages: List<String>,
+) {
+    val selectable: Boolean get() = state == "trained"
+}
+
+internal data class FishVoiceList(
+    val items: List<FishVoiceItem>,
+    val hasMore: Boolean,
+)
+
 internal object CharacterVoiceProtocol {
     const val MIMO_STYLE = "自然口语，像微信语音消息"
     const val FISH_MAX_CHARS = 500
@@ -127,6 +143,108 @@ internal object CharacterVoiceProtocol {
             .header("Authorization", "Bearer ${apiKey.trim()}")
             .post(body)
             .build()
+    }
+
+    /** Fish 我的音色列表：GET {base}/model?self=true&page_size=100，Bearer 鉴权。 */
+    fun fishVoiceListRequest(provider: SpeechProviderSetting, apiKey: String): Request =
+        Request.Builder()
+            .url(fishBase(provider.baseUrl) + "/model?self=true&page_size=100")
+            .header("Authorization", "Bearer ${apiKey.trim()}")
+            .get()
+            .build()
+
+    /** 解析 Fish 音色列表：只保留 type=tts；非 trained 保留展示但不可选。 */
+    fun parseFishVoiceList(body: String): FishVoiceList {
+        val json = runCatching { JSONObject(body) }.getOrNull()
+            ?: throw SpeechFailure(
+                SpeechErrorCode.PROTOCOL,
+                AppStrings.get(R.string.character_voice_fish_list_invalid, "Fish 音色列表响应无法解析"),
+            )
+        val array = json.optJSONArray("items")
+        val items = buildList {
+            if (array != null) {
+                for (i in 0 until array.length()) {
+                    val item = array.optJSONObject(i) ?: continue
+                    if (item.optString("type") != "tts") continue
+                    val id = item.optString("_id").ifBlank { item.optString("id") }
+                    if (id.isBlank()) continue
+                    val languages = item.optJSONArray("languages")?.let { langs ->
+                        buildList {
+                            for (j in 0 until langs.length()) {
+                                langs.optString(j).takeIf { it.isNotBlank() }?.let { add(it) }
+                            }
+                        }
+                    }.orEmpty()
+                    add(
+                        FishVoiceItem(
+                            id = id,
+                            title = item.optString("title").ifBlank { id },
+                            state = item.optString("state"),
+                            languages = languages,
+                        ),
+                    )
+                }
+            }
+        }
+        return FishVoiceList(items = items, hasMore = json.optBoolean("has_more", false))
+    }
+
+    /** 非 2xx 映射为可展示失败：透传服务端原因（脱敏 key），带 HTTP 码。 */
+    fun fishVoiceListFailure(code: Int, body: String, apiKey: String): SpeechFailure {
+        val detail = redactKey(extractServerMessage(body), apiKey).let { if (it.isBlank()) it else "$it (HTTP $code)" }
+        val prefix = AppStrings.get(R.string.character_voice_fish_list_failed, "获取 Fish 音色失败")
+        return SpeechFailure(
+            when (code) {
+                401, 403 -> SpeechErrorCode.AUTHENTICATION
+                429 -> SpeechErrorCode.RATE_LIMITED
+                else -> SpeechErrorCode.SERVER
+            },
+            if (detail.isBlank()) {
+                AppStrings.get(
+                    R.string.character_voice_error_clone_http,
+                    "%1\$s（HTTP %2\$d）",
+                    prefix,
+                    code,
+                )
+            } else {
+                AppStrings.get(
+                    R.string.character_voice_error_clone_http_detail,
+                    "%1\$s：%2\$s",
+                    prefix,
+                    detail,
+                )
+            },
+        )
+    }
+
+    /** 拉取我的 Fish 音色。一次有界尝试，不自动重试；key 不进日志。 */
+    suspend fun fetchFishVoices(provider: SpeechProviderSetting, apiKey: String): FishVoiceList {
+        if (apiKey.isBlank()) {
+            throw SpeechFailure(
+                SpeechErrorCode.CONFIGURATION,
+                AppStrings.get(
+                    R.string.character_voice_error_api_key_missing,
+                    "请先在模型提供商页填写该语音供应商的 API Key",
+                ),
+            )
+        }
+        return withContext(Dispatchers.IO) {
+            val response = try {
+                SpeechHttp.client.newCall(fishVoiceListRequest(provider, apiKey)).execute()
+            } catch (error: IOException) {
+                throw SpeechFailure(
+                    SpeechErrorCode.NETWORK,
+                    AppStrings.get(R.string.character_voice_error_network, "无法连接语音服务，请检查网络"),
+                )
+            }
+            response.use {
+                val bodyText = runCatching { response.body.string() }.getOrDefault("")
+                if (!response.isSuccessful) {
+                    throw fishVoiceListFailure(response.code, bodyText, apiKey)
+                }
+                parseFishVoiceList(bodyText)
+            }
+        }
     }
 
     fun mimoTtsRequest(
@@ -287,7 +405,8 @@ internal object CharacterVoiceProtocol {
             )
         }
         val request = synthesisRequest(provider, apiKey, text, voiceId, sampleBytes, sampleMimeType, style)
-        return when (provider.protocol) {
+        return withTransientRetry {
+            when (provider.protocol) {
             SpeechProtocol.MIMO -> synthesizeMimoBytes(request)
             SpeechProtocol.BAILIAN -> synthesizeBailian(request)
             SpeechProtocol.FISH, SpeechProtocol.OPENAI_COMPATIBLE -> SpeechHttp.read(request) { response ->
@@ -300,6 +419,28 @@ internal object CharacterVoiceProtocol {
                 }
                 bytes
             }
+            }
+        }
+    }
+
+    /** 瞬时失败（400/429/5xx）自动有界重试一次：短延迟、同请求同模型，不切付费模型。 */
+    internal fun shouldRetryTransient(failure: SpeechFailure): Boolean {
+        val status = failure.httpStatus ?: return false
+        return status == 400 || status == 429 || status in 500..599
+    }
+
+    internal suspend fun <T> withTransientRetry(
+        delayMs: Long = 800L,
+        block: suspend () -> T,
+    ): T {
+        return try {
+            block()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: SpeechFailure) {
+            if (!shouldRetryTransient(failure)) throw failure
+            delay(delayMs)
+            block()
         }
     }
 

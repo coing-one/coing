@@ -16,7 +16,11 @@ internal enum class SpeechErrorCode {
     RATE_LIMITED, SERVER, PROTOCOL, NO_SPEECH, BACKPRESSURE, STORAGE,
 }
 
-internal class SpeechFailure(val code: SpeechErrorCode, val userMessage: String) : IOException(code.name)
+internal class SpeechFailure(
+    val code: SpeechErrorCode,
+    val userMessage: String,
+    val httpStatus: Int? = null,
+) : IOException(code.name)
 
 internal fun Throwable.speechFailure(): SpeechFailure = when (this) {
     is SpeechFailure -> this

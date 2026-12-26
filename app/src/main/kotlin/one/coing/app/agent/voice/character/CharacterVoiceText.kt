@@ -18,74 +18,55 @@ internal data class VoiceConcatenation(
 
 /** 角色回复切句与清洗：复用 SpeechText 清洗 Markdown/代码/链接，按句末标点切，最多 6 段。 */
 internal object CharacterVoiceText {
-    private val sentenceEnd = setOf('。', '！', '？', '!', '?', '；', ';')
-    private val closingQuotes = setOf('”', '’', '」', '』', '）', ')', ']', '"', '\'')
-    private val abbreviations = setOf(
-        "mr", "mrs", "ms", "dr", "prof", "sr", "jr", "st", "vs", "etc", "e.g", "i.e",
-    )
 
     fun split(
         markdown: String,
         protocol: SpeechProtocol,
         maxSegments: Int = CharacterVoiceProtocol.MAX_SEGMENTS,
     ): VoiceSegments {
-        val readable = SpeechText.readable(markdown)
-            // 只压缩行内空白，保留段落换行边界。
-            .replace(Regex("[ \\t\\f\\u00A0]+"), " ")
-            .replace(Regex("\\n{3,}"), "\n\n")
-            .trim()
-        if (readable.isBlank()) return VoiceSegments(emptyList(), false, "")
-        val limit = CharacterVoiceProtocol.segmentCharLimit(protocol)
-        val sentences = splitSentences(readable)
-        val segments = mutableListOf<String>()
-        var excerpt = false
-        outer@ for (sentence in sentences) {
-            for (piece in chunkLong(sentence, limit)) {
-                if (piece.isBlank()) continue
-                if (segments.size >= maxSegments) {
-                    excerpt = true
-                    break@outer
-                }
-                segments += piece
-            }
+        val readable = cleanForSpeech(
+            SpeechText.readable(markdown)
+                // 只压缩行内空白，保留段落换行边界。
+                .replace(Regex("[ \\t\\f\\u00A0]+"), " ")
+                .replace(Regex("\\n{3,}"), "\n\n")
+                .trim(),
+        )
+        if (readable.isBlank() || !hasSpeechContent(readable)) {
+            return VoiceSegments(emptyList(), false, "")
         }
-        val spokenText = segments.joinToString("")
-        return VoiceSegments(segments, excerpt, spokenText)
+        val limit = CharacterVoiceProtocol.segmentCharLimit(protocol)
+        // 整条回复在协议字数上限内只发一次请求，不逐句切段放大失败概率；
+        // 超限才按上限分段（最多 maxSegments 段，超出标节选）。
+        if (readable.length <= limit) {
+            return VoiceSegments(listOf(readable), false, readable)
+        }
+        val pieces = chunkLong(readable, limit).filter { hasSpeechContent(it) }
+        val segments = pieces.take(maxSegments)
+        return VoiceSegments(
+            segments = segments,
+            excerpt = pieces.size > maxSegments,
+            spokenText = segments.joinToString(""),
+        )
     }
 
-    private fun splitSentences(text: String): List<String> {
-        val result = mutableListOf<String>()
-        var start = 0
-        for (index in text.indices) {
-            val ch = text[index]
-            val isPeriodBoundary = ch == '.' && run {
-                val next = text.getOrNull(index + 1)
-                val prev = text.getOrNull(index - 1)
-                val decimal = prev?.isDigit() == true && next?.isDigit() == true
-                var wordStart = index
-                while (wordStart > 0 && (text[wordStart - 1].isLetter() || text[wordStart - 1] == '.')) {
-                    wordStart--
-                }
-                val rawWord = text.substring(wordStart, index)
-                val word = rawWord.lowercase()
-                val abbreviation = next != null &&
-                    (word in abbreviations || (rawWord.length == 1 && rawWord[0].isUpperCase()))
-                !decimal && !abbreviation && (next == null || next.isWhitespace() || next in closingQuotes)
-            }
-            if (ch in sentenceEnd || ch == '\n' || isPeriodBoundary) {
-                var end = index + 1
-                while (end < text.length && text[end] in closingQuotes) end++
-                val piece = text.substring(start, end).trim()
-                if (piece.isNotEmpty()) result += piece
-                start = end
-            }
+    /**
+     * 合成前清洗：连续省略号归一为单个「……」（含开头），纯标点段由调用方丢弃。
+     * 保留单个省略号的停顿感，避免 Fish 对连续省略号/纯标点瞬时 400。
+     */
+    internal fun cleanForSpeech(text: String): String {
+        var cleaned = text
+            .replace(Regex("(?:…{2,}|\\.{3,}|·{3,}|(?:\\.\\s*){3,})"), "……")
+            .replace(Regex("^[\\s.…·]+"), "")
+            .trim()
+        // 开头原本是省略号时保留单个「……」停顿（上面已剥掉，这里按原文补回）。
+        if (Regex("^[\\s]*(?:…|\\.\\.\\.)").containsMatchIn(text) && cleaned.isNotEmpty()) {
+            cleaned = "……" + cleaned
         }
-        if (start < text.length) {
-            val tail = text.substring(start).trim()
-            if (tail.isNotEmpty()) result += tail
-        }
-        return result
+        return cleaned
     }
+
+    internal fun hasSpeechContent(text: String): Boolean =
+        text.any { it.isLetterOrDigit() }
 
     private fun chunkLong(text: String, limit: Int): List<String> {
         if (text.length <= limit) return listOf(text)

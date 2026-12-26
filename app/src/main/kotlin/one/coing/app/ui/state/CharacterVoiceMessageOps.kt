@@ -63,3 +63,33 @@ internal fun orphanVoiceAudioFiles(
     val kept = voiceAudioFilesIn(after).toSet()
     return voiceAudioFilesIn(before).filterNot { it in kept }
 }
+
+/**
+ * 显示顺序：语音条在上、对应文字回复紧下方（真微信语音+转文字形态）。
+ * 持久化顺序不变（文字后落语音条），仅渲染层把语音条移到锚点文字之前，
+ * 历史重开顺序一致；锚点缺失的语音条保持原位。
+ */
+internal fun orderVoiceBeforeText(
+    messages: List<AgentChatMessageUi>,
+): List<AgentChatMessageUi> {
+    val voiceByAnchor = messages.filterIsInstance<MediaMessageUi>()
+        .filter { it.kind == MediaKind.Audio }
+        .associateBy { it.assistantMessageId.ifBlank { it.id.removePrefix("voice-") } }
+    if (voiceByAnchor.isEmpty()) return messages
+    val voiceIds = voiceByAnchor.values.mapTo(HashSet()) { it.id }
+    val result = mutableListOf<AgentChatMessageUi>()
+    for (message in messages) {
+        if (message.id in voiceIds) {
+            val anchorId = (message as MediaMessageUi).assistantMessageId
+                .ifBlank { message.id.removePrefix("voice-") }
+            if (messages.any { it.id == anchorId && it is AgentMessageUi }) continue
+            result += message
+            continue
+        }
+        if (message is AgentMessageUi) {
+            voiceByAnchor[message.id]?.let { result += it }
+        }
+        result += message
+    }
+    return result
+}

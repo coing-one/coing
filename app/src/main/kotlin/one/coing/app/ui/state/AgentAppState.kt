@@ -3327,10 +3327,9 @@ internal class AgentAppState(
         // 重新合成失败保留旧可用条与旧文件，不让失败条覆盖。
         if (voiceFailureKeepsExisting(old, audio)) return
         val anchorId = audio.assistantMessageId.ifBlank { audio.id.removePrefix("voice-") }
-        if (audio.status == "ready" && audio.filePath.isNotBlank() &&
-            state.messages.none { it.id == anchorId && it is AgentMessageUi }
-        ) {
-            runCatching { File(audio.filePath).delete() }
+        if (state.messages.none { it.id == anchorId && it is AgentMessageUi }) {
+            // 锚点文字已删：不复活语音条（占位/失败/就绪一律），文件顺手清理。
+            if (audio.filePath.isNotBlank()) runCatching { File(audio.filePath).delete() }
             return
         }
         if (old != null && audio.status == "ready" && audio.filePath.isNotBlank() &&

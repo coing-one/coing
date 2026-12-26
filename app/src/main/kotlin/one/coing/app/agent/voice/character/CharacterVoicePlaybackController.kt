@@ -28,6 +28,8 @@ internal object CharacterVoicePlaybackController {
     private val mutableState = MutableStateFlow(State())
     val state: StateFlow<State> = mutableState.asStateFlow()
     private var player: MediaPlayer? = null
+    // 顺播队列：从点选条目起向下已就绪语音（调用方已按显示顺序排好、跳过失败条）。
+    private var queue: List<Pair<String, String>> = emptyList()
     @Volatile
     private var appContext: Context? = null
 
@@ -60,8 +62,47 @@ internal object CharacterVoicePlaybackController {
         play(messageId, filePath)
     }
 
+    /** 从 [startId] 起顺播：播完自动下一条；点正在播的由 [toggleQueue] 停止并清队列。 */
+    fun playQueue(items: List<Pair<String, String>>, startId: String) {
+        val startIndex = items.indexOfFirst { it.first == startId }
+        if (startIndex < 0) return
+        queue = items.drop(startIndex)
+        val first = queue.first()
+        play(first.first, first.second, keepQueue = true)
+    }
+
+    fun toggleQueue(items: List<Pair<String, String>>, messageId: String, filePath: String) {
+        val current = mutableState.value
+        if (current.messageId == messageId && (current.playing || current.paused)) {
+            stop()
+            return
+        }
+        if (items.isEmpty()) {
+            queue = listOf(messageId to filePath)
+            play(messageId, filePath, keepQueue = true)
+        } else {
+            playQueue(items, messageId)
+        }
+    }
+
+    /** 长按重播这一条：只播这一条，不顺播。 */
+    fun replay(messageId: String, filePath: String) {
+        queue = listOf(messageId to filePath)
+        play(messageId, filePath, keepQueue = true)
+    }
+
+    internal fun nextInQueue(queue: List<Pair<String, String>>, currentId: String): Pair<String, String>? {
+        val index = queue.indexOfFirst { it.first == currentId }
+        return if (index >= 0) queue.getOrNull(index + 1) else null
+    }
+
     fun play(messageId: String, filePath: String) {
-        stopInternal(keepPlayed = true)
+        queue = listOf(messageId to filePath)
+        play(messageId, filePath, keepQueue = true)
+    }
+
+    private fun play(messageId: String, filePath: String, keepQueue: Boolean) {
+        stopInternal(keepPlayed = true, keepQueue = keepQueue)
         val file = File(filePath.removePrefix("file://"))
         if (!file.isFile || !file.canRead()) {
             mutableState.value = mutableState.value.copy(
@@ -91,9 +132,15 @@ internal object CharacterVoicePlaybackController {
                 persistPlayedIds(played)
             }
             instance.setOnCompletionListener {
-                stopInternal(keepPlayed = true)
+                val next = nextInQueue(queue, messageId)
+                if (next != null) {
+                    play(next.first, next.second, keepQueue = true)
+                } else {
+                    stopInternal(keepPlayed = true)
+                }
             }
             instance.setOnErrorListener { _, _, _ ->
+                queue = emptyList()
                 val playedIds = mutableState.value.playedIds
                 runCatching {
                     if (player === instance) player = null
@@ -162,7 +209,8 @@ internal object CharacterVoicePlaybackController {
         stopInternal(keepPlayed = true)
     }
 
-    private fun stopInternal(keepPlayed: Boolean) {
+    private fun stopInternal(keepPlayed: Boolean, keepQueue: Boolean = false) {
+        if (!keepQueue) queue = emptyList()
         player?.let { instance ->
             runCatching { if (instance.isPlaying) instance.stop() }
             runCatching { instance.release() }

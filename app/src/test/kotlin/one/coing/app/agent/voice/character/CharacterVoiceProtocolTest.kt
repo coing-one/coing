@@ -11,6 +11,10 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlinx.coroutines.runBlocking
+import one.coing.app.agent.voice.audio.SpeechErrorCode
+import one.coing.app.agent.voice.audio.SpeechFailure
+import one.coing.app.agent.voice.audio.SpeechHttp
 import one.coing.app.data.model.SpeechProviderSetting
 import one.coing.app.data.model.SpeechProtocol
 
@@ -317,6 +321,139 @@ class CharacterVoiceProtocolTest {
         // 粘贴带空格的 key：服务端回显 trim 后的值也要脱敏。
         assertEquals("err ***", CharacterVoiceProtocol.redactKey("err fixture-key", "  fixture-key  "))
         assertEquals("err ***", CharacterVoiceProtocol.redactKey("err   fixture-key  ", "  fixture-key  "))
+    }
+
+@Test
+    fun fishVoiceListRequestUsesSelfModelEndpoint() {
+        val request = CharacterVoiceProtocol.fishVoiceListRequest(fish, "fixture-key")
+        assertEquals("https://api.fish.audio/model?self=true&page_size=100", request.url.toString())
+        assertEquals("Bearer fixture-key", request.header("Authorization"))
+        assertEquals("GET", request.method)
+        // 自定义 baseUrl 带尾斜杠与 /v1 时不拼错
+        val custom = fish.copy(baseUrl = "https://fish.example.com/v1/")
+        assertEquals(
+            "https://fish.example.com/model?self=true&page_size=100",
+            CharacterVoiceProtocol.fishVoiceListRequest(custom, "fixture-key").url.toString(),
+        )
+        val blank = fish.copy(baseUrl = "")
+        assertEquals(
+            "https://api.fish.audio/model?self=true&page_size=100",
+            CharacterVoiceProtocol.fishVoiceListRequest(blank, "fixture-key").url.toString(),
+        )
+    }
+
+    @Test
+    fun parseFishVoiceListFiltersNonTtsAndMarksSelectable() {
+        val body = """
+            {"total":3,"has_more":true,"items":[
+              {"_id":"v1","title":"junjun","state":"trained","type":"tts","languages":["zh","en"]},
+              {"_id":"v2","title":"training-one","state":"training","type":"tts","languages":[]},
+              {"_id":"v3","title":"asr-one","state":"trained","type":"asr","languages":["zh"]}
+            ]}
+        """.trimIndent()
+        val list = CharacterVoiceProtocol.parseFishVoiceList(body)
+        assertTrue(list.hasMore)
+        assertEquals(2, list.items.size)
+        assertEquals("v1", list.items[0].id)
+        assertEquals("junjun", list.items[0].title)
+        assertEquals(listOf("zh", "en"), list.items[0].languages)
+        assertTrue(list.items[0].selectable)
+        assertFalse(list.items[1].selectable)
+        assertEquals("training", list.items[1].state)
+    }
+
+    @Test
+    fun parseFishVoiceListEmptyAndInvalid() {
+        val empty = CharacterVoiceProtocol.parseFishVoiceList("""{"total":0,"has_more":false,"items":[]}""")
+        assertTrue(empty.items.isEmpty())
+        assertFalse(empty.hasMore)
+        val noItems = CharacterVoiceProtocol.parseFishVoiceList("""{"total":0}""")
+        assertTrue(noItems.items.isEmpty())
+        try {
+            CharacterVoiceProtocol.parseFishVoiceList("not json")
+            org.junit.Assert.fail("expected SpeechFailure")
+        } catch (expected: Exception) {
+            assertTrue(expected.message!!.isNotBlank())
+        }
+    }
+
+    @Test
+    fun fishVoiceListFailureCarriesReasonCodeAndRedactsKey() {
+        val failure = CharacterVoiceProtocol.fishVoiceListFailure(
+            401,
+            """{"message":"invalid key fixture-key"}""",
+            "fixture-key",
+        )
+        assertTrue(failure.userMessage.contains("401"))
+        assertFalse(failure.userMessage.contains("fixture-key"))
+        val blank = CharacterVoiceProtocol.fishVoiceListFailure(403, "", "fixture-key")
+        assertTrue(blank.userMessage.contains("403"))
+    }
+
+@Test
+    fun transientRetryOnceOn400ThenSuccess() = runBlocking {
+        var attempts = 0
+        val result = CharacterVoiceProtocol.withTransientRetry(delayMs = 0) {
+            attempts++
+            if (attempts == 1) {
+                throw SpeechFailure(SpeechErrorCode.SERVER, "bad", httpStatus = 400)
+            }
+            "ok"
+        }
+        assertEquals("ok", result)
+        assertEquals(2, attempts)
+    }
+
+    @Test
+    fun transientRetryDoesNotRetryAuthOrSecondFailure() = runBlocking {
+        var authAttempts = 0
+        try {
+            CharacterVoiceProtocol.withTransientRetry(delayMs = 0) {
+                authAttempts++
+                throw SpeechFailure(SpeechErrorCode.AUTHENTICATION, "no", httpStatus = 401)
+            }
+            org.junit.Assert.fail("expected failure")
+        } catch (expected: SpeechFailure) {
+            assertEquals(1, authAttempts)
+        }
+        var serverAttempts = 0
+        try {
+            CharacterVoiceProtocol.withTransientRetry(delayMs = 0) {
+                serverAttempts++
+                throw SpeechFailure(SpeechErrorCode.SERVER, "bad", httpStatus = 503)
+            }
+            org.junit.Assert.fail("expected failure")
+        } catch (expected: SpeechFailure) {
+            assertEquals(2, serverAttempts)
+        }
+        assertTrue(CharacterVoiceProtocol.shouldRetryTransient(
+            SpeechFailure(SpeechErrorCode.RATE_LIMITED, "x", httpStatus = 429),
+        ))
+        assertFalse(CharacterVoiceProtocol.shouldRetryTransient(
+            SpeechFailure(SpeechErrorCode.SERVER, "x", httpStatus = 404),
+        ))
+    }
+
+    @Test
+    fun speechHttpErrorDetailExtractsReasonAndRedactsKey() {
+        val detail = SpeechHttp.extractErrorDetail(
+            """{"message":"invalid reference fixture-key"}""",
+            "Bearer fixture-key",
+        )
+        assertEquals("invalid reference ***", detail)
+        assertEquals(
+            "nested",
+            SpeechHttp.extractErrorDetail("""{"error":{"message":"nested"}}""", null),
+        )
+        try {
+            SpeechHttp.checkStatus(400, detail)
+            org.junit.Assert.fail("expected failure")
+        } catch (failure: SpeechFailure) {
+            assertEquals(400, failure.httpStatus)
+            assertTrue(failure.userMessage.contains("400"))
+            assertTrue(failure.userMessage.contains("invalid reference"))
+            assertFalse(failure.userMessage.contains("fixture-key"))
+        }
     }
 
     private fun bodyJson(request: Request): JSONObject =

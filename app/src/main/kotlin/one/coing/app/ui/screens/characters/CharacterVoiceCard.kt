@@ -34,6 +34,7 @@ import one.coing.app.agent.roleplay.CharacterVoiceConfig
 import one.coing.app.agent.voice.audio.SpeechFailure
 import one.coing.app.agent.voice.character.CharacterVoicePlaybackController
 import one.coing.app.agent.voice.character.CharacterVoiceProtocol
+import one.coing.app.agent.voice.character.FishVoiceItem
 import one.coing.app.agent.voice.character.VoiceSampleError
 import one.coing.app.agent.voice.character.VoiceSampleStore
 import one.coing.app.data.model.SpeechProtocol
@@ -80,6 +81,10 @@ internal fun CharacterVoiceCard(
     var message by remember { mutableStateOf<String?>(null) }
     var messageIsError by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
+    var fishVoices by remember(profile.id) { mutableStateOf<List<FishVoiceItem>>(emptyList()) }
+    var fishHasMore by remember(profile.id) { mutableStateOf(false) }
+    var fishLoading by remember(profile.id) { mutableStateOf(false) }
+    var fishListFetched by remember(profile.id) { mutableStateOf(false) }
     val bindSavedText = stringResource(R.string.character_voice_bind_saved)
     val previewPlayingText = stringResource(R.string.character_voice_preview_playing)
     val previewFailedText = stringResource(R.string.character_voice_preview_failed)
@@ -245,6 +250,9 @@ internal fun CharacterVoiceCard(
                             error = "",
                         )
                         resetAuthorization()
+                        fishVoices = emptyList()
+                        fishHasMore = false
+                        fishListFetched = false
                         if (oldSample.isNotBlank() && oldSample != persistedSamplePath) deleteSample(oldSample)
                         persist(next)
                         message = null
@@ -390,6 +398,112 @@ internal fun CharacterVoiceCard(
                             message = null
                         },
                     )
+                    if (selectedProvider?.protocol == SpeechProtocol.FISH) {
+                        TextButton(
+                            text = stringResource(
+                                if (fishLoading) R.string.character_voice_fish_fetching
+                                else R.string.character_voice_fish_fetch,
+                            ),
+                            enabled = !busy && !fishLoading,
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = ButtonDefaults.textButtonColors(),
+                            onClick = {
+                                val provider = selectedProvider ?: return@TextButton
+                                if (fishLoading) return@TextButton
+                                val key = SpeechProviderRepository.apiKey(provider.id)
+                                if (key.isBlank()) {
+                                    message = resources.getString(
+                                        R.string.character_voice_error_api_key_missing,
+                                    )
+                                    messageIsError = true
+                                    return@TextButton
+                                }
+                                fishLoading = true
+                                message = null
+                                scope.launch {
+                                    try {
+                                        val list = CharacterVoiceProtocol.fetchFishVoices(provider, key)
+                                        fishVoices = list.items
+                                        fishHasMore = list.hasMore
+                                        fishListFetched = true
+                                        if (list.items.isEmpty()) {
+                                            message = resources.getString(
+                                                R.string.character_voice_fish_empty,
+                                            )
+                                            messageIsError = false
+                                        }
+                                    } catch (error: Exception) {
+                                        if (error is CancellationException) throw error
+                                        val raw = (error as? SpeechFailure)?.userMessage
+                                            ?: error.message
+                                            ?: resources.getString(R.string.character_voice_fish_list_failed)
+                                        message = CharacterVoiceProtocol.redactKey(raw, key)
+                                        messageIsError = true
+                                    } finally {
+                                        fishLoading = false
+                                    }
+                                }
+                            },
+                        )
+                        fishVoices.forEach { voice ->
+                            val selected = draft.voiceId == voice.id
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .then(
+                                        if (voice.selectable && !busy) {
+                                            Modifier.clickable {
+                                                draft = draft.copy(
+                                                    voiceId = voice.id,
+                                                    status = "ready",
+                                                    error = "",
+                                                )
+                                                message = null
+                                            }
+                                        } else {
+                                            Modifier
+                                        },
+                                    )
+                                    .padding(vertical = 6.dp, horizontal = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = voice.title,
+                                        style = MiuixTheme.textStyles.body1,
+                                        color = if (voice.selectable) {
+                                            MiuixTheme.colorScheme.onSurface
+                                        } else {
+                                            MiuixTheme.colorScheme.onSurfaceVariantSummary
+                                        },
+                                    )
+                                    Text(
+                                        text = listOf(voice.state)
+                                            .plus(voice.languages)
+                                            .filter { it.isNotBlank() }
+                                            .joinToString(" · "),
+                                        style = MiuixTheme.textStyles.footnote2,
+                                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                    )
+                                }
+                                if (selected) {
+                                    Text(
+                                        text = stringResource(R.string.character_voice_fish_selected),
+                                        style = MiuixTheme.textStyles.footnote2,
+                                        color = StatusSuccess,
+                                    )
+                                }
+                            }
+                        }
+                        if (fishListFetched && fishHasMore) {
+                            Text(
+                                text = stringResource(R.string.character_voice_fish_has_more),
+                                style = MiuixTheme.textStyles.footnote2,
+                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                            )
+                        }
+                    }
                     TextButton(
                         text = stringResource(R.string.character_voice_save_bind),
                         enabled = !busy && draft.voiceId.isNotBlank() && selectedProvider != null,

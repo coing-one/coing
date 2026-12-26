@@ -29,22 +29,32 @@ class CharacterVoiceTextTest {
     }
 
     @Test
-    fun splitsBySentencePunctuationAndCapsAtSixSegmentsWithExcerpt() {
+    fun withinProtocolLimitIsSingleSegmentNoSentenceSplit() {
         val markdown = (1..8).joinToString("") { "第${it}句话。" }
         val result = CharacterVoiceText.split(markdown, SpeechProtocol.MIMO)
-        assertEquals(6, result.segments.size)
-        assertTrue(result.excerpt)
-        assertTrue(result.segments.first().endsWith("。"))
-        assertFalse(result.spokenText.contains("第7句话"))
+        assertEquals(1, result.segments.size)
+        assertFalse(result.excerpt)
+        assertEquals(markdown, result.spokenText)
     }
 
     @Test
-    fun exactlySixSegmentsIsNotMarkedExcerpt() {
-        val markdown = (1..6).joinToString("") { "第${it}句！" }
-        val result = CharacterVoiceText.split(markdown, SpeechProtocol.FISH)
+    fun overLimitChunksAndCapsWithExcerpt() {
+        val markdown = "甲".repeat(CharacterVoiceProtocol.MIMO_MAX_CHARS * 7) + "。"
+        val result = CharacterVoiceText.split(markdown, SpeechProtocol.MIMO)
         assertEquals(6, result.segments.size)
-        assertFalse(result.excerpt)
+        assertTrue(result.excerpt)
+        assertTrue(result.segments.all { it.length <= CharacterVoiceProtocol.MIMO_MAX_CHARS })
     }
+
+    @Test
+    fun cleaningNormalizesEllipsisAndDropsPurePunctuation() {
+        val result = CharacterVoiceText.split("…………你好。。。。世界", SpeechProtocol.FISH)
+        assertEquals(listOf("……你好。。。。世界"), result.segments)
+        assertTrue(CharacterVoiceText.split("。。。。！！", SpeechProtocol.FISH).segments.isEmpty())
+        assertEquals("……你好", CharacterVoiceText.cleanForSpeech("...你好"))
+        assertEquals("你好……世界", CharacterVoiceText.cleanForSpeech("你好…………世界"))
+    }
+
 
     @Test
     fun longSentenceIsChunkedWithinProtocolLimit() {
@@ -74,30 +84,21 @@ class CharacterVoiceTextTest {
     }
 
     @Test
-    fun splitsEnglishPeriodButNotDecimals() {
+    fun englishWithinLimitStaysOneSegment() {
         val result = CharacterVoiceText.split("Hello world. Version 3.14 is out! Next.", SpeechProtocol.FISH)
-        assertEquals(
-            listOf("Hello world.", "Version 3.14 is out!", "Next."),
-            result.segments,
-        )
+        assertEquals(listOf("Hello world. Version 3.14 is out! Next."), result.segments)
     }
 
-    @Test
-    fun doesNotSplitCommonAbbreviationPeriod() {
-        val result = CharacterVoiceText.split("Mr. Smith went home. Next.", SpeechProtocol.FISH)
-        assertEquals(listOf("Mr. Smith went home.", "Next."), result.segments)
-    }
+
 
     @Test
-    fun doesNotSplitSingleLetterInitials() {
-        val result = CharacterVoiceText.split("J. R. Tolkien wrote it. Next.", SpeechProtocol.FISH)
-        assertEquals(listOf("J. R. Tolkien wrote it.", "Next."), result.segments)
-    }
+    fun preservesParagraphBoundariesInSingleSegment() {
+        val result = CharacterVoiceText.split("第一段。
 
-    @Test
-    fun preservesParagraphBoundaries() {
-        val result = CharacterVoiceText.split("第一段。\n\n第二段没有标点", SpeechProtocol.FISH)
-        assertEquals(listOf("第一段。", "第二段没有标点"), result.segments)
+第二段没有标点", SpeechProtocol.FISH)
+        assertEquals(listOf("第一段。
+
+第二段没有标点"), result.segments)
     }
 
     @Test

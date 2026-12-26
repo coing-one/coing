@@ -6,6 +6,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import one.coing.app.agent.media.MediaMessagePayload
+import one.coing.app.agent.voice.character.CharacterVoicePlaybackController
 import one.coing.app.ui.model.AgentChatMessageUi
 import one.coing.app.ui.model.AgentMessageUi
 import one.coing.app.ui.model.MediaKind
@@ -85,6 +86,33 @@ class CharacterVoiceMessageOpsTest {
         val cleaned = cleanVoiceMessagesAfterDelete(afterDelete, "assistant-1")
         assertEquals(listOf("user-1"), cleaned.map { it.id })
         assertEquals(listOf("/tmp/a.mp3"), orphanVoiceAudioFiles(before, cleaned))
+    }
+
+    @Test
+    fun displayOrderPutsVoiceBeforeTextAndKeepsOthers() {
+        val assistant2 = AgentMessageUi(id = "assistant-2", content = "第二条")
+        val audio2 = audio(id = "voice-assistant-2").copy(assistantMessageId = "assistant-2")
+        val messages = listOf<AgentChatMessageUi>(user, assistant, audio(), assistant2, audio2)
+        val ordered = orderVoiceBeforeText(messages)
+        assertEquals(
+            listOf("user-1", "voice-assistant-1", "assistant-1", "voice-assistant-2", "assistant-2"),
+            ordered.map { it.id },
+        )
+        // 失败条同样在文字上方
+        val failed = listOf<AgentChatMessageUi>(user, assistant, audio(path = "", status = "failed"))
+        assertEquals(
+            listOf("user-1", "voice-assistant-1", "assistant-1"),
+            orderVoiceBeforeText(failed).map { it.id },
+        )
+    }
+
+    @Test
+    fun playbackQueueAdvancesInOrderAndStopsAtEnd() {
+        val queue = listOf("v1" to "/tmp/1.mp3", "v2" to "/tmp/2.mp3", "v3" to "/tmp/3.mp3")
+        assertEquals("v2" to "/tmp/2.mp3", CharacterVoicePlaybackController.nextInQueue(queue, "v1"))
+        assertEquals("v3" to "/tmp/3.mp3", CharacterVoicePlaybackController.nextInQueue(queue, "v2"))
+        assertNull(CharacterVoicePlaybackController.nextInQueue(queue, "v3"))
+        assertNull(CharacterVoicePlaybackController.nextInQueue(queue, "missing"))
     }
 
     @Test

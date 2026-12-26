@@ -41,6 +41,17 @@ internal object CharacterVoiceBridge {
     fun requestRetry(audioMessageId: String) {
         retryHandler?.invoke(audioMessageId)
     }
+
+    /** 隐藏文字的语音条 ID 集合（长按菜单切换；仅本机显示态，不落库）。 */
+    val hiddenTextIds = kotlinx.coroutines.flow.MutableStateFlow<Set<String>>(emptySet())
+
+    fun toggleTextHidden(audioMessageId: String) {
+        hiddenTextIds.value = if (audioMessageId in hiddenTextIds.value) {
+            hiddenTextIds.value - audioMessageId
+        } else {
+            hiddenTextIds.value + audioMessageId
+        }
+    }
 }
 
 /**
@@ -222,6 +233,28 @@ internal class CharacterVoiceReplyController(
             source == VoiceSource.SAMPLE_PER_REQUEST
         val segments = CharacterVoiceText.split(target.content, provider.protocol)
         if (segments.segments.isEmpty()) return
+
+        // 合成中占位：语音气泡先占位在文字上方，防合成完成时跳位；
+        // 已有可用语音条（重新合成）不覆盖占位，旧条保持可播。
+        if (existing?.status != "ready") {
+            upsert(
+                conversationId,
+                MediaMessageUi(
+                    id = audioId,
+                    kind = MediaKind.Audio,
+                    filePath = "",
+                    durationMs = (segments.spokenText.length * 180L).coerceAtLeast(1_000L),
+                    transcript = segments.spokenText,
+                    provider = provider.protocol.wireValue,
+                    voiceId = voiceId,
+                    assistantMessageId = assistantMessageId,
+                    excerpt = segments.excerpt,
+                    status = "synthesizing",
+                    error = "",
+                    createdAtMillis = System.currentTimeMillis(),
+                ),
+            )
+        }
 
         val dir = File(context.filesDir, "character_voice").apply { mkdirs() }
         var stagedFile: File? = null

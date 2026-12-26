@@ -51,7 +51,19 @@ internal object SpeechHttp {
                 try {
                     val result = response.use {
                         if (!continuation.isActive) return
-                        checkStatus(response.code)
+                        if (!response.isSuccessful) {
+                            // 透出服务器返回体真实原因（截断脱敏），不再只报 HTTP 码。
+                            val detail = runCatching {
+                                val source = response.body.source()
+                                val text = if (source.request(MAX_ERROR_BYTES + 1)) {
+                                    source.readUtf8(MAX_ERROR_BYTES)
+                                } else {
+                                    source.readUtf8()
+                                }
+                                extractErrorDetail(text, request.header("Authorization"))
+                            }.getOrDefault("")
+                            checkStatus(response.code, detail)
+                        }
                         consume(response)
                     }
                     if (continuation.isActive) continuation.resume(result)
@@ -62,23 +74,43 @@ internal object SpeechHttp {
         })
     }
 
-    fun checkStatus(status: Int) {
+    fun checkStatus(status: Int, detail: String = "") {
         if (status in 200..299) return
+        val suffix = detail.takeIf { it.isNotBlank() }?.let { "：$it" }.orEmpty()
         throw when (status) {
             401, 403 -> SpeechFailure(
                 SpeechErrorCode.AUTHENTICATION,
-                AppStrings.get(R.string.voice_i18n_http_auth_failed, "语音服务认证失败，请检查凭据和服务权限"),
+                AppStrings.get(R.string.voice_i18n_http_auth_failed, "语音服务认证失败，请检查凭据和服务权限") + suffix,
+                httpStatus = status,
             )
             429 -> SpeechFailure(
                 SpeechErrorCode.RATE_LIMITED,
-                AppStrings.get(R.string.voice_i18n_http_rate_limited, "语音服务请求过于频繁，请稍后重试"),
+                AppStrings.get(R.string.voice_i18n_http_rate_limited, "语音服务请求过于频繁，请稍后重试") + suffix,
+                httpStatus = status,
             )
             else -> SpeechFailure(
                 SpeechErrorCode.SERVER,
-                AppStrings.get(R.string.voice_i18n_http_request_failed, "语音服务请求失败（HTTP %1\$d）", status),
+                AppStrings.get(R.string.voice_i18n_http_request_failed, "语音服务请求失败（HTTP %1\$d）", status) + suffix,
+                httpStatus = status,
             )
         }
     }
+
+    /** 从错误返回体提取可读原因：message/msg/error.message/detail，截断并脱敏凭据。 */
+    internal fun extractErrorDetail(body: String, authorization: String?): String {
+        if (body.isBlank()) return ""
+        val parsed = runCatching { JSONObject(body) }.getOrNull()
+        var message = parsed?.optString("message").orEmpty()
+            .ifBlank { parsed?.optString("msg").orEmpty() }
+            .ifBlank { parsed?.optJSONObject("error")?.optString("message").orEmpty() }
+            .ifBlank { parsed?.optString("detail").orEmpty() }
+            .ifBlank { body }
+        val token = authorization?.removePrefix("Bearer ")?.trim().orEmpty()
+        if (token.isNotBlank()) message = message.replace(token, "***")
+        return message.replace(Regex("\\s+"), " ").trim().take(300)
+    }
+
+    private const val MAX_ERROR_BYTES = 16L * 1024
 
     const val MAX_JSON_BYTES = 2L * 1024 * 1024
 }

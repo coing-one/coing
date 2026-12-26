@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -29,6 +30,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -56,15 +59,28 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 internal fun CharacterVoiceBubble(
     message: MediaMessageUi,
     wechat: WeChatChatUi?,
+    voiceQueue: List<Pair<String, String>> = emptyList(),
     modifier: Modifier = Modifier,
 ) {
     val playback by CharacterVoicePlaybackController.state.collectAsStateWithLifecycle()
+    val haptic = LocalHapticFeedback.current
+    val revealState = LocalWeChatActionReveal.current
     val failed = message.status == "failed"
+    val synthesizing = message.status == "synthesizing"
     val playing = playback.messageId == message.id && playback.playing
     val playbackError = playback.error?.takeIf { playback.messageId == message.id }
-    val unread = !failed && message.id !in playback.playedIds
-    var showActions by remember(message.id) { mutableStateOf(false) }
-    var showTranscript by remember(message.id) { mutableStateOf(false) }
+    val unread = !failed && !synthesizing && message.id !in playback.playedIds
+    var showActionsLocal by remember(message.id) { mutableStateOf(false) }
+    val showActions = if (wechat != null) {
+        revealState?.revealedMessageId == message.id
+    } else {
+        showActionsLocal
+    }
+    val hiddenTextIds by CharacterVoiceBridge.hiddenTextIds.collectAsStateWithLifecycle()
+    val textHidden = message.id in hiddenTextIds
+    fun hideActions() {
+        if (wechat != null) revealState?.hide() else showActionsLocal = false
+    }
     val seconds = ((message.durationMs + 999L) / 1000L).coerceAtLeast(1L)
     val bubbleWidth = (72L + seconds * 3L).coerceIn(96L, 220L).toInt().dp
     val synthesisFailedText = stringResource(R.string.character_voice_error_synthesis_failed)
@@ -133,42 +149,109 @@ internal fun CharacterVoiceBubble(
                     onClick = { CharacterVoiceBridge.requestRetry(message.id) },
                 )
             }
-        } else {
-            Row(
-                modifier = Modifier
-                    .width(bubbleWidth)
-                    .clip(shape)
-                    .background(background)
-                    .combinedClickable(
-                        onClick = { CharacterVoicePlaybackController.toggle(message.id, message.filePath) },
-                        onLongClick = { showActions = !showActions },
-                    )
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.VolumeUp,
-                    contentDescription = stringResource(R.string.character_voice_bar_play_desc),
-                    tint = accentColor,
+        } else if (synthesizing) {
+            Box {
+                Row(
                     modifier = Modifier
-                        .size(20.dp)
-                        .graphicsLayer { alpha = if (playing) pulse else 1f },
-                )
-                Text(
-                    text = stringResource(R.string.character_voice_bar_duration, seconds.toString()),
-                    style = MiuixTheme.textStyles.body1,
-                    color = contentColor,
-                )
-                if (message.excerpt) {
+                        .width(bubbleWidth)
+                        .clip(shape)
+                        .background(background)
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.VolumeUp,
+                        contentDescription = stringResource(R.string.character_voice_bar_synthesizing),
+                        tint = accentColor.copy(alpha = pulse),
+                        modifier = Modifier.size(20.dp),
+                    )
                     Text(
-                        text = stringResource(R.string.character_voice_bar_excerpt),
-                        style = MiuixTheme.textStyles.footnote2,
+                        text = stringResource(R.string.character_voice_bar_synthesizing),
+                        style = MiuixTheme.textStyles.body1,
                         color = contentColor.copy(alpha = 0.7f),
                     )
                 }
-                Spacer(modifier = Modifier.weight(1f, fill = false))
+                if (wechat != null) {
+                    WeChatBubbleTail(
+                        color = background,
+                        isSelf = false,
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .offset(x = (-WeChatMetrics.BubbleTailProtrusionDp).dp),
+                    )
+                }
+            }
+        } else {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box {
+                    Row(
+                        modifier = Modifier
+                            .width(bubbleWidth)
+                            .clip(shape)
+                            .background(background)
+                            .combinedClickable(
+                                onClick = {
+                                    CharacterVoicePlaybackController.toggleQueue(
+                                        voiceQueue,
+                                        message.id,
+                                        message.filePath,
+                                    )
+                                },
+                                onLongClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    if (wechat != null) {
+                                        revealState?.reveal(
+                                            message.id,
+                                            android.os.SystemClock.elapsedRealtime(),
+                                        )
+                                    } else {
+                                        showActionsLocal = !showActionsLocal
+                                    }
+                                },
+                            )
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.VolumeUp,
+                            contentDescription = stringResource(R.string.character_voice_bar_play_desc),
+                            tint = accentColor,
+                            modifier = Modifier
+                                .size(20.dp)
+                                .graphicsLayer {
+                                    alpha = if (playing) pulse else 1f
+                                    val scale = if (playing) 0.92f + 0.13f * pulse else 1f
+                                    scaleX = scale
+                                    scaleY = scale
+                                },
+                        )
+                        Text(
+                            text = stringResource(R.string.character_voice_bar_duration, seconds.toString()),
+                            style = MiuixTheme.textStyles.body1,
+                            color = contentColor,
+                        )
+                        if (message.excerpt) {
+                            Text(
+                                text = stringResource(R.string.character_voice_bar_excerpt),
+                                style = MiuixTheme.textStyles.footnote2,
+                                color = contentColor.copy(alpha = 0.7f),
+                            )
+                        }
+                    }
+                    if (wechat != null) {
+                        WeChatBubbleTail(
+                            color = background,
+                            isSelf = false,
+                            modifier = Modifier
+                                .align(Alignment.TopStart)
+                                .offset(x = (-WeChatMetrics.BubbleTailProtrusionDp).dp),
+                        )
+                    }
+                }
                 if (unread) {
+                    Spacer(modifier = Modifier.width(6.dp))
                     Box(
                         modifier = Modifier
                             .size(8.dp)
@@ -186,37 +269,46 @@ internal fun CharacterVoiceBubble(
                 modifier = Modifier.padding(top = 4.dp, start = 4.dp, end = 4.dp),
             )
         }
-        if (showActions) {
-            Row(
-                modifier = Modifier.padding(top = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                if (message.transcript.isNotBlank()) {
-                    TextButton(
-                        text = stringResource(
-                            if (showTranscript) R.string.character_voice_bar_hide_transcript
-                            else R.string.character_voice_bar_transcript,
+        if (showActions && !synthesizing) {
+            WeChatActionMenu(
+                modifier = Modifier.padding(top = 6.dp),
+                actions = buildList {
+                    if (!failed) {
+                        add(
+                            WeChatMenuAction(
+                                icon = ChatActionIcons.Volume,
+                                label = stringResource(R.string.character_voice_bar_replay),
+                                onClick = {
+                                    hideActions()
+                                    CharacterVoicePlaybackController.replay(message.id, message.filePath)
+                                },
+                            ),
+                        )
+                    }
+                    add(
+                        WeChatMenuAction(
+                            icon = ChatActionIcons.Refresh,
+                            label = stringResource(R.string.character_voice_bar_resynthesize),
+                            onClick = {
+                                hideActions()
+                                CharacterVoiceBridge.requestRetry(message.id)
+                            },
                         ),
-                        colors = ButtonDefaults.textButtonColors(),
-                        onClick = { showTranscript = !showTranscript; showActions = false },
                     )
-                }
-                TextButton(
-                    text = stringResource(R.string.character_voice_bar_resynthesize),
-                    colors = ButtonDefaults.textButtonColors(),
-                    onClick = {
-                        CharacterVoiceBridge.requestRetry(message.id)
-                        showActions = false
-                    },
-                )
-            }
-        }
-        if (showTranscript && message.transcript.isNotBlank()) {
-            Text(
-                text = message.transcript,
-                style = MiuixTheme.textStyles.body2,
-                color = wechat?.palette?.secondaryText ?: MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                modifier = Modifier.padding(top = 4.dp, start = 4.dp, end = 4.dp),
+                    add(
+                        WeChatMenuAction(
+                            icon = ChatActionIcons.Copy,
+                            label = stringResource(
+                                if (textHidden) R.string.character_voice_bar_show_text
+                                else R.string.character_voice_bar_hide_text,
+                            ),
+                            onClick = {
+                                hideActions()
+                                CharacterVoiceBridge.toggleTextHidden(message.id)
+                            },
+                        ),
+                    )
+                },
             )
         }
     }
