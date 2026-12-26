@@ -136,7 +136,6 @@ internal fun AgentAppShell(
     onConversationRemoveFromProject: (ConversationSummaryUi) -> Unit = {},
     onConversationsMoveToProject: (List<ConversationSummaryUi>, () -> Unit) -> Unit = { _, _ -> },
     onOpenScheduledTasks: () -> Unit = {},
-    onOpenPermissions: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenModelProviders: () -> Unit,
     onOpenCharacters: () -> Unit = {},
@@ -145,10 +144,8 @@ internal fun AgentAppShell(
     homeCharacter: RoleplayChatUi? = null,
     homeModelPickerState: AgentModelPickerUiState? = null,
     isHomeStreaming: Boolean = false,
-    hasPermissionAttention: Boolean = false,
     onHomeModelSelected: (String) -> Unit = {},
     onOpenCharacter: () -> Unit = {},
-    onHomeNewConversationInContext: (() -> Unit)? = null,
     onEditCurrentProject: (() -> Unit)? = null,
     isDockedPaneExpanded: Boolean = true,
     onToggleDockedPane: (() -> Unit)? = null,
@@ -192,7 +189,6 @@ internal fun AgentAppShell(
                         onBack = onBack,
                         onOpenConversationPane = handleToggleConversationPane,
                         isDockedSidebarExpanded = isDockedMode && isDockedPaneExpanded,
-                        onNewConversation = onHomeNewConversationInContext ?: onNewConversation,
                         onOpenTerminal = onOpenTerminal,
                         onOpenBrowser = onOpenBrowser,
                         homeTitle = homeTitle,
@@ -249,8 +245,6 @@ internal fun AgentAppShell(
                 onOpenModelProviders = onOpenModelProviders,
                 onOpenCharacters = onOpenCharacters,
                 onOpenScheduledTasks = onOpenScheduledTasks,
-                onOpenPermissions = onOpenPermissions,
-                hasPermissionAttention = hasPermissionAttention,
                 dockedExpanded = isDockedPaneExpanded,
                 onToggleDocked = onToggleDockedPane,
             ) {
@@ -281,7 +275,6 @@ private fun AgentTopBar(
     onBack: () -> Unit,
     onOpenConversationPane: () -> Unit,
     isDockedSidebarExpanded: Boolean,
-    onNewConversation: () -> Unit,
     onOpenTerminal: () -> Unit,
     onOpenBrowser: () -> Unit,
     homeTitle: String?,
@@ -330,7 +323,6 @@ private fun AgentTopBar(
             isCurrentRoute = isCurrentRoute,
             onOpenConversationPane = onOpenConversationPane,
             isDockedSidebarExpanded = isDockedSidebarExpanded,
-            onNewConversation = onNewConversation,
             onOpenTerminal = onOpenTerminal,
             onOpenBrowser = onOpenBrowser,
             onEditCurrentProject = onEditCurrentProject,
@@ -428,7 +420,6 @@ private fun HomeTopBar(
     isCurrentRoute: Boolean,
     onOpenConversationPane: () -> Unit,
     isDockedSidebarExpanded: Boolean,
-    onNewConversation: () -> Unit,
     onOpenTerminal: () -> Unit,
     onOpenBrowser: () -> Unit,
     onEditCurrentProject: (() -> Unit)? = null,
@@ -520,18 +511,6 @@ private fun HomeTopBar(
                 contentAlignment = Alignment.Center,
             ) {
                 centerContent(buttonBackdrop)
-            }
-            GlassIconButton(
-                onClick = onNewConversation,
-                backdrop = buttonBackdrop,
-                modifier = Modifier.padding(end = 6.dp),
-            ) {
-                Icon(
-                    painter = rememberSymbolPainter(MiuixIcons.Symbol.NewMessage),
-                    modifier = Modifier.size(28.dp),
-                    tint = MiuixTheme.colorScheme.onSurface,
-                    contentDescription = stringResource(R.string.action_new_conversation),
-                )
             }
             TopBarOverflowMenu(
                 backdrop = buttonBackdrop,

@@ -94,7 +94,6 @@ import top.yukonga.miuix.kmp.material.GlassShape
 import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import one.coing.app.ui.components.BottomBarBackdrop
-import one.coing.app.ui.components.StatusWarning
 import one.coing.app.ui.components.TopBarBackdrop
 import one.coing.app.ui.components.color
 import one.coing.app.ui.components.label
@@ -183,7 +182,7 @@ internal fun rememberGlassShadowOutsets(shadow: top.yukonga.miuix.kmp.material.G
 internal fun ConversationPaneTopBar(
     containerColor: Color,
     backdrop: LayerBackdrop?,
-    onNewConversation: () -> Unit,
+    onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
     backdropAlpha: (() -> Float)? = null,
     selectionMode: Boolean = false,
@@ -240,9 +239,9 @@ internal fun ConversationPaneTopBar(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     PaneBrandHeader(modifier = Modifier.weight(1f))
-                    PaneNewChatButton(
+                    PaneSettingsButton(
                         backdrop = backdrop,
-                        onClick = { if (!selectionMode) onNewConversation() },
+                        onClick = { if (!selectionMode) onOpenSettings() },
                     )
                 }
             }
@@ -393,11 +392,13 @@ private fun androidx.compose.foundation.layout.RowScope.PaneSelectionTopBarConte
 }
 
 @Composable
-private fun PaneNewChatButton(
+private fun PaneSettingsButton(
     backdrop: Backdrop?,
     onClick: () -> Unit,
 ) {
-    val description = stringResource(R.string.action_new_conversation)
+    // 用户定版布局：设置在侧栏顶部（coing 字标右侧），新建会话在底部搜索框旁；
+    // 合并上游不得擅自改回，冲突先问用户。
+    val description = stringResource(R.string.route_settings)
     val colors = MiuixTheme.colorScheme
     GlassIconButton(
         onClick = onClick,
@@ -408,7 +409,7 @@ private fun PaneNewChatButton(
         shadow = null,
     ) {
         Icon(
-            painter = rememberSymbolPainter(MiuixIcons.Symbol.NewMessage),
+            painter = rememberSymbolPainter(MiuixIcons.Symbol.Settings),
             contentDescription = description,
             modifier = Modifier.size(28.dp),
             tint = colors.onSurface,
@@ -420,12 +421,10 @@ private fun PaneNewChatButton(
 internal fun ConversationPaneBottomDock(
     query: String,
     isRevealed: Boolean,
-    hasPermissionAttention: Boolean,
     containerColor: Color,
     backdrop: LayerBackdrop?,
     onSearchChange: (String) -> Unit,
-    onOpenPermissions: () -> Unit,
-    onOpenSettings: () -> Unit,
+    onNewConversation: () -> Unit,
     modifier: Modifier = Modifier,
     backdropAlpha: (() -> Float)? = null,
     selectionMode: Boolean = false,
@@ -476,12 +475,7 @@ internal fun ConversationPaneBottomDock(
         }
     }
 
-    val permissionsDesc = if (hasPermissionAttention) {
-        stringResource(R.string.conversation_permission_attention)
-    } else {
-        stringResource(R.string.route_permissions)
-    }
-    val settingsDesc = stringResource(R.string.route_settings)
+    val newChatDesc = stringResource(R.string.action_new_conversation)
     val cancelText = stringResource(R.string.action_cancel)
     val placeholder = stringResource(R.string.conversation_search_hint)
     val clearDescription = stringResource(R.string.page_clear_84fcd7)
@@ -639,12 +633,9 @@ internal fun ConversationPaneBottomDock(
                 trailingButtons = {
                     PaneDockActionButtons(
                         enabled = !searchExpanded && !selectionMode,
-                        hasPermissionAttention = hasPermissionAttention,
-                        permissionsDesc = permissionsDesc,
-                        settingsDesc = settingsDesc,
+                        newChatDesc = newChatDesc,
                         backdrop = activeBackdrop,
-                        onOpenPermissions = onOpenPermissions,
-                        onOpenSettings = onOpenSettings,
+                        onNewConversation = onNewConversation,
                     )
                 },
             )
@@ -814,8 +805,8 @@ private fun PaneSelectionBottomBar(
 }
 
 /**
- * 协调原生 SearchBar 与右侧权限/设置双按钮的同步过渡：
- * 展开时双按钮立即禁用点击、焦点和语义，并随弹簧同步缩放滑出，搜索栏平滑扩展至全宽；
+ * 协调原生 SearchBar 与右侧新建会话按钮的同步过渡：
+ * 展开时按钮立即禁用点击、焦点和语义，并随弹簧同步缩放滑出，搜索栏平滑扩展至全宽；
  * 收起时按反向弹簧回归，避免与取消按钮争抢位置或点击范围。
  */
 @Composable
@@ -887,30 +878,19 @@ private fun CoordinatedDockSearchLayout(
 @Composable
 private fun PaneDockActionButtons(
     enabled: Boolean,
-    hasPermissionAttention: Boolean,
-    permissionsDesc: String,
-    settingsDesc: String,
+    newChatDesc: String,
     backdrop: Backdrop?,
-    onOpenPermissions: () -> Unit,
-    onOpenSettings: () -> Unit,
+    onNewConversation: () -> Unit,
 ) {
+    // 底栏右侧只保留新建会话按钮（用户定版：与顶栏右侧的设置按钮互换位置）；
+    // 搜索框自动顶到其左侧的腾出宽度，权限按钮不在侧栏显示。
     Row(verticalAlignment = Alignment.CenterVertically) {
         PaneDockCircleButton(
-            icon = MiuixIcons.Symbol.Security2,
-            contentDescription = permissionsDesc,
-            showBadge = hasPermissionAttention,
+            icon = MiuixIcons.Symbol.NewMessage,
+            contentDescription = newChatDesc,
             enabled = enabled,
             backdrop = backdrop,
-            onClick = onOpenPermissions,
-        )
-        Spacer(Modifier.width(ConversationPanelMetrics.BottomDockGap))
-        PaneDockCircleButton(
-            icon = MiuixIcons.Symbol.Settings,
-            contentDescription = settingsDesc,
-            showBadge = false,
-            enabled = enabled,
-            backdrop = backdrop,
-            onClick = onOpenSettings,
+            onClick = onNewConversation,
         )
     }
 }
@@ -919,14 +899,12 @@ private fun PaneDockActionButtons(
 private fun PaneDockCircleButton(
     icon: VariableSymbol,
     contentDescription: String,
-    showBadge: Boolean,
     enabled: Boolean,
     backdrop: Backdrop? = null,
     onClick: () -> Unit,
 ) {
     val colors = MiuixTheme.colorScheme
     val iconTint = colors.onSurface
-    val badgeBorderColor = GlassTopAppBarDefaults.buttonFill()
 
     Box(modifier = Modifier.size(ConversationPanelMetrics.DockButtonSize)) {
         GlassIconButton(
@@ -941,19 +919,6 @@ private fun PaneDockCircleButton(
                 contentDescription = contentDescription,
                 modifier = Modifier.size(28.dp),
                 tint = iconTint,
-            )
-        }
-        if (showBadge) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(top = 7.dp, end = 7.dp)
-                    .size(9.dp)
-                    .clip(CircleShape)
-                    .background(badgeBorderColor)
-                    .padding(1.5.dp)
-                    .clip(CircleShape)
-                    .background(StatusWarning),
             )
         }
     }

@@ -161,7 +161,6 @@ internal fun ConversationPanePanel(
     width: Dp,
     listState: LazyListState,
     isRevealed: Boolean,
-    hasPermissionAttention: Boolean,
     onSearchChange: (String) -> Unit,
     onNewConversation: () -> Unit,
     onConversationSelected: (String) -> Unit,
@@ -183,7 +182,6 @@ internal fun ConversationPanePanel(
     onOpenModelProviders: () -> Unit,
     onOpenCharacters: () -> Unit = {},
     onOpenScheduledTasks: () -> Unit = {},
-    onOpenPermissions: () -> Unit,
     showEdgeBorder: Boolean = true,
     modifier: Modifier = Modifier,
 ) {
@@ -656,7 +654,7 @@ internal fun ConversationPanePanel(
                     ConversationPaneTopBar(
                         containerColor = containerColor,
                         backdrop = paneBackdrop,
-                        onNewConversation = onNewConversation,
+                        onOpenSettings = onOpenSettings,
                         backdropAlpha = topBlurAlphaProvider,
                         selectionMode = selectionMode,
                         keepBothBarsMounted = isSelectionTransitionActive,
@@ -669,12 +667,10 @@ internal fun ConversationPanePanel(
                     ConversationPaneBottomDock(
                         query = state.searchQuery,
                         isRevealed = isRevealed,
-                        hasPermissionAttention = hasPermissionAttention,
                         containerColor = containerColor,
                         backdrop = paneBackdrop,
                         onSearchChange = onSearchChange,
-                        onOpenPermissions = onOpenPermissions,
-                        onOpenSettings = onOpenSettings,
+                        onNewConversation = onNewConversation,
                         backdropAlpha = bottomBlurAlphaProvider,
                         selectionMode = selectionMode,
                         keepBothBarsMounted = isSelectionTransitionActive,

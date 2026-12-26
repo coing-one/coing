@@ -116,21 +116,17 @@ class ConversationPanePanelTest {
             ),
         )
         var composedQuery by mutableStateOf("")
-        var hasPermissionAttention by mutableStateOf(true)
-        var composedAttention by mutableStateOf(true)
 
         var newChatCount = 0
         var selectedConversation: String? = null
         var modelsClicks = 0
         var scheduledTasksClicks = 0
-        var permissionsClicks = 0
         var settingsClicks = 0
 
         try {
             mountWithDeterministicRecomposer(activity, recomposeScope, recomposer) {
                 AgentAppTheme(appearance = appearance) {
                     composedQuery = paneState.searchQuery
-                    composedAttention = hasPermissionAttention
                     val paneController = rememberConversationPaneState(initialOpen = true)
                     ConversationSidePaneScaffold(
                         state = paneState,
@@ -148,8 +144,6 @@ class ConversationPanePanelTest {
                         onOpenSettings = { settingsClicks++ },
                         onOpenModelProviders = { modelsClicks++ },
                         onOpenScheduledTasks = { scheduledTasksClicks++ },
-                        onOpenPermissions = { permissionsClicks++ },
-                        hasPermissionAttention = hasPermissionAttention,
                     ) {
                         Box(Modifier.fillMaxSize())
                     }
@@ -188,23 +182,19 @@ class ConversationPanePanelTest {
             clickByLabel(activity, activity.getString(R.string.action_new_conversation))
             clickByLabel(activity, modelsLabel)
             clickByLabel(activity, scheduledLabel)
-            clickByLabel(activity, activity.getString(R.string.conversation_permission_attention))
             clickByLabel(activity, activity.getString(R.string.route_settings))
             clickByLabel(activity, "置顶系统调试")
 
             assertEquals(1, newChatCount)
             assertEquals(1, modelsClicks)
             assertEquals(1, scheduledTasksClicks)
-            assertEquals(1, permissionsClicks)
             assertEquals(1, settingsClicks)
             assertEquals("conv-pinned", selectedConversation)
 
-            // 权限全部就绪后描述切换为正常“权限”，搜索时快捷入口收起以聚焦结果
-            hasPermissionAttention = false
+            // 搜索时快捷入口收起以聚焦结果；权限按钮不在侧栏显示
             paneState = paneState.copy(searchQuery = "咖啡")
             pumpFrames(activity, frameClock)
 
-            assertEquals(false, composedAttention)
             assertEquals("咖啡", composedQuery)
 
             val searchTexts = collectAllTexts(activity)
@@ -212,8 +202,8 @@ class ConversationPanePanelTest {
                 "Shortcuts should hide while searching: $searchTexts",
                 searchTexts.any { it == scheduledLabel },
             )
-            assertTrue(
-                "Healthy permission button should use default label",
+            assertFalse(
+                "Permissions button should not show in the side pane",
                 searchTexts.any { it == activity.getString(R.string.route_permissions) },
             )
 
@@ -233,12 +223,10 @@ class ConversationPanePanelTest {
             clickByLabel(activity, activity.getString(R.string.action_new_conversation))
             clickByLabel(activity, modelsLabel)
             clickByLabel(activity, scheduledLabel)
-            clickByLabel(activity, activity.getString(R.string.route_permissions))
             clickByLabel(activity, activity.getString(R.string.route_settings))
             assertEquals(2, newChatCount)
             assertEquals(2, modelsClicks)
             assertEquals(2, scheduledTasksClicks)
-            assertEquals(2, permissionsClicks)
             assertEquals(2, settingsClicks)
         } finally {
             recomposer.cancel()
@@ -291,7 +279,6 @@ class ConversationPanePanelTest {
                         onConversationDelete = {},
                         onOpenSettings = {},
                         onOpenModelProviders = {},
-                        onOpenPermissions = {},
                     ) {
                         Box(Modifier.fillMaxSize())
                     }
@@ -370,7 +357,6 @@ class ConversationPanePanelTest {
                         onConversationDelete = {},
                         onOpenSettings = {},
                         onOpenModelProviders = {},
-                        onOpenPermissions = {},
                     ) {
                         Box(Modifier.fillMaxSize())
                     }
@@ -430,7 +416,6 @@ class ConversationPanePanelTest {
             ),
         )
         val paneController = ConversationPaneState(initialOpen = true)
-        var permissionsClicks = 0
         var settingsClicks = 0
 
         try {
@@ -449,8 +434,6 @@ class ConversationPanePanelTest {
                         onConversationDelete = {},
                         onOpenSettings = { settingsClicks++ },
                         onOpenModelProviders = {},
-                        onOpenPermissions = { permissionsClicks++ },
-                        hasPermissionAttention = false,
                     ) {
                         Box(Modifier.fillMaxSize())
                     }
@@ -460,17 +443,19 @@ class ConversationPanePanelTest {
 
             val permissionsLabel = activity.getString(R.string.route_permissions)
             val settingsLabel = activity.getString(R.string.route_settings)
+            val newChatLabel = activity.getString(R.string.action_new_conversation)
             val cancelLabel = activity.getString(R.string.action_cancel)
 
             repeat(8) { pumpFrames(activity, frameClock) }
 
-            // 收起态：权限、设置按钮可见可点，取消按钮不展示
+            // 收起态：新建会话（底部）与设置（顶部）可见，权限不显示，取消按钮不展示
             val collapsedTexts = collectAllTexts(activity)
-            assertTrue("Expected permissions button collapsed", collapsedTexts.any { it == permissionsLabel })
+            assertFalse("Permissions button should not show in the side pane", collapsedTexts.any { it == permissionsLabel })
+            assertTrue("Expected new chat button collapsed", collapsedTexts.any { it == newChatLabel })
             assertTrue("Expected settings button collapsed", collapsedTexts.any { it == settingsLabel })
             assertFalse("Cancel button should stay hidden when collapsed", collapsedTexts.any { it == cancelLabel })
 
-            // 点击搜索输入框展开搜索：取消按钮出现，权限/设置按钮退出语义与交互范围
+            // 点击搜索输入框展开搜索：取消按钮出现，新建会话按钮退出语义与交互范围，顶部设置保持
             val searchInput = collectSemanticsNodes(activity.window.decorView).first { node ->
                 node.config.contains(SemanticsActions.SetText)
             }
@@ -479,10 +464,10 @@ class ConversationPanePanelTest {
 
             val expandedTexts = collectAllTexts(activity)
             assertTrue("Expected cancel button when search expanded: $expandedTexts", expandedTexts.any { it == cancelLabel })
-            assertFalse("Permissions button should hide when search expanded", expandedTexts.any { it == permissionsLabel })
-            assertFalse("Settings button should hide when search expanded", expandedTexts.any { it == settingsLabel })
+            assertFalse("New chat button should hide when search expanded", expandedTexts.any { it == newChatLabel })
+            assertTrue("Settings button should stay on top when search expanded", expandedTexts.any { it == settingsLabel })
 
-            // 输入查询后点击取消：清空查询并恢复权限/设置按钮
+            // 输入查询后点击取消：清空查询并恢复新建会话按钮
             paneState = paneState.copy(searchQuery = "周末")
             pumpFrames(activity, frameClock)
             clickByLabel(activity, cancelLabel)
@@ -490,7 +475,7 @@ class ConversationPanePanelTest {
 
             assertEquals("Query should clear on cancel", "", paneState.searchQuery)
             val restoredTexts = collectAllTexts(activity)
-            assertTrue("Permissions button should return after cancel", restoredTexts.any { it == permissionsLabel })
+            assertTrue("New chat button should return after cancel", restoredTexts.any { it == newChatLabel })
             assertTrue("Settings button should return after cancel", restoredTexts.any { it == settingsLabel })
 
             // 再次展开并用系统返回收起：返回优先关闭搜索，不关闭侧栏
@@ -504,10 +489,9 @@ class ConversationPanePanelTest {
 
             assertTrue("Back while searching should not dismiss side pane", paneController.isOpen)
             val afterBackTexts = collectAllTexts(activity)
-            assertTrue("Permissions button should return after back", afterBackTexts.any { it == permissionsLabel })
+            assertTrue("New chat button should return after back", afterBackTexts.any { it == newChatLabel })
             assertTrue("Settings button should return after back", afterBackTexts.any { it == settingsLabel })
 
-            assertEquals(0, permissionsClicks)
             assertEquals(0, settingsClicks)
         } finally {
             recomposer.cancel()
@@ -577,7 +561,6 @@ class ConversationPanePanelTest {
                         },
                         onOpenSettings = {},
                         onOpenModelProviders = {},
-                        onOpenPermissions = {},
                     ) {
                         Box(Modifier.fillMaxSize())
                     }
@@ -708,7 +691,6 @@ class ConversationPanePanelTest {
                         },
                         onOpenSettings = {},
                         onOpenModelProviders = {},
-                        onOpenPermissions = {},
                     ) {
                         Box(Modifier.fillMaxSize())
                     }

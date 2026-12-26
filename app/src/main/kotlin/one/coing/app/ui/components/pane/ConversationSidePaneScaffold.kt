@@ -107,9 +107,7 @@ fun ConversationSidePaneScaffold(
     onOpenModelProviders: () -> Unit,
     onOpenCharacters: () -> Unit = {},
     onOpenScheduledTasks: () -> Unit = {},
-    onOpenPermissions: () -> Unit,
     modifier: Modifier = Modifier,
-    hasPermissionAttention: Boolean = false,
     dockedExpanded: Boolean = true,
     onToggleDocked: (() -> Unit)? = null,
     content: @Composable () -> Unit,
@@ -239,7 +237,6 @@ fun ConversationSidePaneScaffold(
                             width = paneWidth,
                             listState = panelListState,
                             isRevealed = isPanelRevealed,
-                            hasPermissionAttention = hasPermissionAttention,
                             onSearchChange = onSearchChange,
                             onNewConversation = onNewConversation,
                             onConversationSelected = onConversationSelected,
@@ -261,7 +258,6 @@ fun ConversationSidePaneScaffold(
                             onOpenModelProviders = onOpenModelProviders,
                             onOpenCharacters = onOpenCharacters,
                             onOpenScheduledTasks = onOpenScheduledTasks,
-                            onOpenPermissions = onOpenPermissions,
                             showEdgeBorder = !isDocked,
                             modifier = Modifier
                                 .focusProperties { onEnter = { if (!isPanelRevealed) cancelFocusChange() } }
