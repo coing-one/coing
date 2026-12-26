@@ -79,6 +79,9 @@ internal object AgentConversationStore {
          * 重启后列表被压紧；增量保存按下标截断后缀，这些会话必须先整段重写一次。
          */
         val unalignedConversationIds: Set<String> = emptySet(),
+        val lastReadAt: Map<String, Long> = emptyMap(),
+        val mutedIds: Set<String> = emptySet(),
+        val unreadCounts: Map<String, Int> = emptyMap(),
     )
 
     /** 启动或重载会话快照时的初始选区策略。 */
@@ -149,9 +152,13 @@ internal object AgentConversationStore {
                             if (!state.isConversationLoaded) {
                                 val row = stored[id] ?: continue
                                 if (row.title != state.title || row.updatedAt != state.updatedAt ||
-                                    row.isPinned != state.isPinned || row.projectId != state.projectId
+                                    row.isPinned != state.isPinned || row.projectId != state.projectId ||
+                                    row.lastReadAt != state.lastReadAt || row.isMuted != state.isMuted
                                 ) {
-                                    dao.updateConversationTitle(id, state.title, state.updatedAt, state.isPinned, state.projectId)
+                                    dao.updateConversationTitle(
+                                        id, state.title, state.updatedAt, state.isPinned, state.projectId,
+                                        state.lastReadAt, state.isMuted,
+                                    )
                                 }
                                 continue
                             }
@@ -170,6 +177,8 @@ internal object AgentConversationStore {
                                     modelId = state.modelId,
                                     isPinned = state.isPinned,
                                     projectId = state.projectId,
+                                    lastReadAt = state.lastReadAt,
+                                    isMuted = state.isMuted,
                                 )
                                 phase = "write_metadata"
                                 dao.insertConversations(listOf(row))
@@ -262,6 +271,10 @@ internal object AgentConversationStore {
         val updatedAt = mutableMapOf<String, Long>()
         val pinnedIds = mutableSetOf<String>()
         val projectIds = mutableMapOf<String, String>()
+        val lastReadAt = mutableMapOf<String, Long>()
+        val mutedIds = mutableSetOf<String>()
+        val unreadCounts = mutableMapOf<String, Int>()
+        val now = System.currentTimeMillis()
         conversations.forEach { conversation ->
             val effort = ReasoningEffort.fromWireValue(conversation.reasoningEffort) ?: ReasoningEffort.DEFAULT
             val character = if (conversation.hasRoleplay) loadCharacterSummary(dao, conversation.id) else null
@@ -281,6 +294,26 @@ internal object AgentConversationStore {
             titles[conversation.id] = conversation.title.takeUnless { it == LEGACY_UNNAMED_TITLE }.orEmpty()
             updatedAt[conversation.id] = conversation.updatedAt
             if (conversation.isPinned) pinnedIds += conversation.id
+            val normalizedLastReadAt = normalizedConversationLastReadAt(
+                lastReadAt = conversation.lastReadAt,
+                updatedAt = conversation.updatedAt,
+                now = now,
+            )
+            lastReadAt[conversation.id] = normalizedLastReadAt
+            if (conversation.isMuted) mutedIds += conversation.id
+            // B7/FIX5：lastReadAt 被归一时，SQL 按旧 last_read_at<=0 算出的基线（全部历史助手消息）不可沿用，
+            // 按归一后的 lastReadAt 精确重算；未归一的正常行原样沿用 SQL 基线。
+            val normalizedUnreadBaseline = unreadBaselineAfterLastReadAtNormalization(
+                rawLastReadAt = conversation.lastReadAt,
+                normalizedLastReadAt = normalizedLastReadAt,
+                previousBaseline = conversation.unreadCount,
+                recomputedBaseline = if (normalizedLastReadAt != conversation.lastReadAt) {
+                    dao.unreadAssistantMessageCountAfter(conversation.id, normalizedLastReadAt)
+                } else {
+                    conversation.unreadCount
+                },
+            )
+            if (normalizedUnreadBaseline > 0) unreadCounts[conversation.id] = normalizedUnreadBaseline
             conversation.projectId?.takeIf { it in validProjectIds }?.let { projectIds[conversation.id] = it }
         }
 
@@ -307,6 +340,9 @@ internal object AgentConversationStore {
             projectIds = projectIds,
             projects = projects,
             unalignedConversationIds = unaligned,
+            lastReadAt = lastReadAt,
+            mutedIds = mutedIds,
+            unreadCounts = unreadCounts,
         )
     }
 

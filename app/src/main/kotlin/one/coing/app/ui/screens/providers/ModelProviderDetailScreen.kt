@@ -214,6 +214,7 @@ internal fun ModelProviderDetailScreen(
         },
     ) { paddingValues, _, sidePadding ->
         val topPadding = paddingValues.calculateTopPadding()
+        val bottomPadding = paddingValues.calculateBottomPadding()
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -229,6 +230,7 @@ internal fun ModelProviderDetailScreen(
                     scrollBehavior = configScrollBehavior,
                     contentSidePadding = sidePadding,
                     contentTopPadding = topPadding,
+                    contentBottomPadding = bottomPadding,
                     listState = configListState,
                     onCreated = { id -> createdId = id },
                     onDeleted = onBack,
@@ -251,6 +253,7 @@ internal fun ModelProviderDetailScreen(
                             scrollBehavior = configScrollBehavior,
                             contentSidePadding = sidePadding,
                             contentTopPadding = topPadding,
+                            contentBottomPadding = bottomPadding,
                             listState = configListState,
                             onCreated = { id -> createdId = id },
                             onDeleted = onBack,
@@ -261,6 +264,7 @@ internal fun ModelProviderDetailScreen(
                             scrollBehavior = modelsScrollBehavior,
                             contentSidePadding = sidePadding,
                             contentTopPadding = topPadding,
+                            contentBottomPadding = bottomPadding,
                             listState = modelsListState,
                             onNavigate = onNavigate,
                         )
@@ -281,6 +285,7 @@ private fun ProviderConfigTab(
     scrollBehavior: ScrollBehavior? = null,
     contentSidePadding: Dp,
     contentTopPadding: Dp = 0.dp,
+    contentBottomPadding: Dp = 0.dp,
     listState: LazyListState = rememberLazyListState(),
     onCreated: (String) -> Unit,
     onDeleted: () -> Unit,
@@ -409,6 +414,7 @@ private fun ProviderConfigTab(
             start = contentSidePadding,
             top = contentTopPadding,
             end = contentSidePadding,
+            bottom = contentBottomPadding,
         ),
         overscrollEffect = null,
     ) {

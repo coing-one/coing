@@ -38,6 +38,7 @@ class EtaDatabaseMigrationTest {
         EtaDatabase.MIGRATION_30_31, EtaDatabase.MIGRATION_31_32, EtaDatabase.MIGRATION_32_33,
         EtaDatabase.MIGRATION_33_34, EtaDatabase.MIGRATION_34_35, EtaDatabase.MIGRATION_35_36,
         EtaDatabase.MIGRATION_36_37, EtaDatabase.MIGRATION_37_38, EtaDatabase.MIGRATION_38_39,
+        EtaDatabase.MIGRATION_39_40,
     )
 
     private fun removeV39Schema(db: SupportSQLiteDatabase) {
@@ -68,7 +69,7 @@ class EtaDatabaseMigrationTest {
             .build()
         try {
             val db = database.openHelper.readableDatabase
-            assertEquals(39, db.version)
+            assertEquals(40, db.version)
             assertEquals("answer", runBlocking(Dispatchers.IO) { database.runtimeRunDao().runtimeResults().single().content })
             db.query("SELECT flags FROM breeno_delivery_state WHERE run_id = 'pending'").use {
                 check(it.moveToFirst())
@@ -216,6 +217,7 @@ class EtaDatabaseMigrationTest {
                 EtaDatabase.MIGRATION_36_37,
                 EtaDatabase.MIGRATION_37_38,
                 EtaDatabase.MIGRATION_38_39,
+                EtaDatabase.MIGRATION_39_40,
             )
             .build()
         try {
@@ -439,11 +441,11 @@ class EtaDatabaseMigrationTest {
             previous.close()
         }
         val next = Room.databaseBuilder(context, EtaDatabase::class.java, name)
-            .addMigrations(EtaDatabase.MIGRATION_38_39)
+            .addMigrations(EtaDatabase.MIGRATION_38_39, EtaDatabase.MIGRATION_39_40)
             .build()
         try {
             val db = next.openHelper.readableDatabase
-            assertEquals(39, db.version)
+            assertEquals(40, db.version)
             db.query(
                 "SELECT name, category, default_model, default_voice, is_seeded FROM model_providers WHERE id = 'legacy-text'",
             ).use { cursor ->
@@ -459,6 +461,46 @@ class EtaDatabaseMigrationTest {
             ).use { cursor ->
                 check(cursor.moveToFirst())
                 assertEquals("preset_seed_state", cursor.getString(0))
+            }
+        } finally {
+            next.close()
+            context.deleteDatabase(name)
+        }
+    }
+
+    @Test
+    fun migration39To40AddsUnreadMuteColumnsAndSpacesTable() {
+        val context = RuntimeEnvironment.getApplication()
+        val name = "wechat-ui-v39-${UUID.randomUUID()}.db"
+        val previous = Room.databaseBuilder(context, EtaDatabase::class.java, name).build()
+        try {
+            val db = previous.openHelper.writableDatabase
+            db.execSQL(
+                "INSERT INTO conversations (id, title, thinking_enabled, history_json, " +
+                    "applied_runtime_run_ids_json, created_at, updated_at) " +
+                    "VALUES ('conv-39', '旧会话', 0, '[]', '[]', 1, 50)",
+            )
+            db.execSQL("DROP TABLE spaces")
+            db.execSQL("ALTER TABLE conversations DROP COLUMN last_read_at")
+            db.execSQL("ALTER TABLE conversations DROP COLUMN is_muted")
+            db.version = 39
+        } finally {
+            previous.close()
+        }
+        val next = Room.databaseBuilder(context, EtaDatabase::class.java, name)
+            .addMigrations(EtaDatabase.MIGRATION_39_40)
+            .build()
+        try {
+            val db = next.openHelper.readableDatabase
+            assertEquals(40, db.version)
+            db.query("SELECT last_read_at, is_muted FROM conversations WHERE id = 'conv-39'").use { cursor ->
+                check(cursor.moveToFirst())
+                assertEquals(50L, cursor.getLong(0))
+                assertEquals(0, cursor.getInt(1))
+            }
+            db.query("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'spaces'").use { cursor ->
+                check(cursor.moveToFirst())
+                assertEquals("spaces", cursor.getString(0))
             }
         } finally {
             next.close()

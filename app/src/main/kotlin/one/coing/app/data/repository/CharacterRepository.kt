@@ -20,7 +20,9 @@ import one.coing.app.agent.roleplay.UserPersona
 import one.coing.app.core.AppStrings
 import one.coing.app.data.db.CharacterEntity
 import one.coing.app.data.db.EtaDatabase
+import one.coing.app.data.db.PresetSeedStateEntity
 import one.coing.app.data.db.UserPersonaEntity
+import one.coing.app.agent.roleplay.ExpertPresets
 import one.coing.app.data.model.VoiceSource
 import one.coing.app.agent.voice.character.VoiceSampleStore
 import java.io.ByteArrayOutputStream
@@ -154,6 +156,38 @@ internal object CharacterRepository {
         createDefaultCharacterStored()
     }
 
+    /**
+     * 内置专家预设播种：固定 ID（expert-*）+ preset_seed_state 键 expert_v1_<id>。
+     * 每个预设只播种一次；用户删除专家后种子键仍在，下次启动不会复活。
+     */
+    suspend fun ensureExpertPresets() = withContext(Dispatchers.IO) {
+        val dao = dao()
+        val seededKeys = dao.presetSeedKeys().toSet()
+        ExpertPresets.all.forEach { preset ->
+            val seedKey = "expert_v1_${preset.id}"
+            if (seedKey in seededKeys) return@forEach
+            if (dao.character(preset.id) == null) {
+                val card = validated(
+                    CharacterCardCodec.create(preset.name).withEdits(
+                        description = preset.summary,
+                        systemPrompt = preset.systemPrompt,
+                        firstMessage = preset.greeting,
+                        tags = listOf(preset.category, "专家"),
+                        creatorNotes = "coing 内置专家预设 v1：中文改写自社区通用助手角色提示词模式，非逐字照抄。",
+                        creator = "coing",
+                        version = "1.0",
+                    ),
+                )
+                val now = System.currentTimeMillis()
+                val avatar = writeAvatar(preset.id, expertAvatar(preset.name, preset.color), uniqueName = false)
+                dao.upsertCharacter(
+                    CharacterProfile(preset.id, card, avatar, now, now).toEntity(),
+                )
+            }
+            dao.insertPresetSeedState(PresetSeedStateEntity(seedKey, System.currentTimeMillis()))
+        }
+    }
+
     private suspend fun createDefaultCharacterStored(): CharacterProfile =
         createStored(validated(defaultCharacterCard()), avatarBytes = null)
 
@@ -284,6 +318,25 @@ internal object CharacterRepository {
         return try {
             ByteArrayOutputStream().also { check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) }.toByteArray()
         } finally { bitmap.recycle() }
+    }
+
+    private fun expertAvatar(name: String, bgColor: Int): ByteArray {
+        val bitmap = Bitmap.createBitmap(512, 512, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        canvas.drawColor(bgColor)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.WHITE
+            textSize = 192f
+            textAlign = Paint.Align.CENTER
+            isFakeBoldText = true
+        }
+        val glyph = name.trim().firstOrNull()?.toString() ?: "?"
+        canvas.drawText(glyph, 256f, 256f - (paint.ascent() + paint.descent()) / 2, paint)
+        return try {
+            ByteArrayOutputStream().also { check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) }.toByteArray()
+        } finally {
+            bitmap.recycle()
+        }
     }
 
     private fun validated(card: CharacterCard): CharacterCard {

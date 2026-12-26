@@ -32,6 +32,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -41,6 +42,8 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -83,13 +86,17 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.fastCoerceIn
@@ -607,6 +614,8 @@ private fun AgentChatScaffold(
     val wechat = LocalWeChatChat.current
     // 操作行显隐统一状态：长按气泡显示，3 秒自动收起；滚动/新消息到达时收起不串扰。
     val revealState = remember(wechat?.characterId) { WeChatActionRevealState() }
+    // 微信长按菜单浮层的实测可视区（窗口坐标 px），由下方内容容器 + insets/IME/顶栏/输入栏计算。
+    val actionMenuVisibleArea = remember { WeChatActionMenuVisibleArea() }
     LaunchedEffect(revealState.revealSerial) {
         if (revealState.revealSerial > 0) {
             delay(WeChatMetrics.ActionRevealMillis)
@@ -710,9 +719,41 @@ private fun AgentChatScaffold(
         },
     ) { innerPadding ->
         val bottomPadding = innerPadding.calculateBottomPadding()
+        val menuDensity = LocalDensity.current
+        val menuLayoutDirection = LocalLayoutDirection.current
+        var menuContentBounds by remember { mutableStateOf<IntRect?>(null) }
+        val menuSafeInsets = WindowInsets.systemBars
+            .union(WindowInsets.displayCutout)
+            .union(WindowInsets.ime)
+        val menuInsetLeft = menuSafeInsets.getLeft(menuDensity, menuLayoutDirection)
+        val menuInsetTop = menuSafeInsets.getTop(menuDensity)
+        val menuInsetRight = menuSafeInsets.getRight(menuDensity, menuLayoutDirection)
+        val menuInsetBottom = menuSafeInsets.getBottom(menuDensity)
+        val menuTopInsetPx = with(menuDensity) { topInset.roundToPx() }
+        val menuBottomInsetPx = with(menuDensity) { bottomPadding.roundToPx() }
+        val menuVisibleBounds = menuContentBounds?.let { bounds ->
+            val left = bounds.left + menuInsetLeft
+            val top = maxOf(bounds.top + menuInsetTop, bounds.top + menuTopInsetPx)
+            val right = bounds.right - menuInsetRight
+            val bottom = minOf(bounds.bottom - menuInsetBottom, bounds.bottom - menuBottomInsetPx)
+            if (right > left && bottom > top) IntRect(left, top, right, bottom) else null
+        }
+        SideEffect { actionMenuVisibleArea.bounds = menuVisibleBounds }
         Box(
             modifier = Modifier
                 .fillMaxSize()
+                .onGloballyPositioned { coordinates ->
+                    if (coordinates.isAttached) {
+                        val rect = coordinates.boundsInWindow()
+                        val intRect = IntRect(
+                            rect.left.roundToInt(),
+                            rect.top.roundToInt(),
+                            rect.right.roundToInt(),
+                            rect.bottom.roundToInt(),
+                        )
+                        if (intRect != menuContentBounds) menuContentBounds = intRect
+                    }
+                }
                 .then(
                     if (wechat != null) {
                         Modifier
@@ -733,7 +774,10 @@ private fun AgentChatScaffold(
                 )
                 .captureGlassBackdrop(chatBackdrop),
         ) {
-          CompositionLocalProvider(LocalWeChatActionReveal provides revealState) {
+          CompositionLocalProvider(
+              LocalWeChatActionReveal provides revealState,
+              LocalWeChatActionMenuVisibleArea provides actionMenuVisibleArea,
+          ) {
             if (wechat != null && backgroundBitmap != null) {
                 Image(
                     bitmap = backgroundBitmap,

@@ -77,6 +77,9 @@ internal class CharacterLibraryStore(
         private set
     var notice by mutableStateOf<String?>(null)
         private set
+    /** 点击/复制等专家卡操作是否已有进行中的工作（duplicate 锁 UI 关闭时也能拦住双击）。 */
+    val isBusy: Boolean
+        get() = busy || operation?.isActive == true || pendingOperations.isNotEmpty()
     private var operation: Job? = null
     private val pendingOperations = ArrayDeque<() -> Unit>()
     private var editingProfile: CharacterProfile? = null
@@ -106,6 +109,9 @@ internal class CharacterLibraryStore(
             onFinally = { isLoadingLibrary = false },
         ) {
             io { CharacterRepository.ensureDefaultCharacter() }
+            // 播种失败不拖垮角色库加载：专家预设只是补充内容，库本身必须可用。
+            runCatching { io { CharacterRepository.ensureExpertPresets() } }
+                .onFailure { if (it is CancellationException) throw it }
             characters = io { CharacterRepository.list() }
             if (!personaLoaded) {
                 val loadedPersona = io { CharacterRepository.persona() }

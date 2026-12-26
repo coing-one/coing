@@ -940,8 +940,14 @@ private fun AppRoute.settingsMasterEntry(): AppRoute? = when (this) {
     AppRoute.AssistantOverlaySettings -> AppRoute.AssistantOverlaySettings
     AppRoute.Permissions -> AppRoute.Permissions
     AppRoute.SystemEnhance -> AppRoute.SystemEnhance
+    is AppRoute.SettingsGroup -> AppRoute.Me
+    AppRoute.DefaultAssistantSettings -> AppRoute.Me
 
     AppRoute.Home,
+    AppRoute.Conversations,
+    AppRoute.Spaces,
+    is AppRoute.SpaceViewer,
+    AppRoute.Me,
     is AppRoute.Browser,
     AppRoute.Terminal,
     AppRoute.Workspace,

@@ -18,7 +18,13 @@ class AppRouteSerializationTest {
     @Test
     fun allRoutesRoundTripWithMiuixNavJsonConfiguration() {
         val routes = listOf<AppRoute>(
+            AppRoute.Conversations,
             AppRoute.Home,
+            AppRoute.Spaces,
+            AppRoute.SpaceViewer("space-1"),
+            AppRoute.Me,
+            AppRoute.SettingsGroup("conversation"),
+            AppRoute.DefaultAssistantSettings,
             AppRoute.Browser(),
             AppRoute.Browser("conversation-a"),
             AppRoute.Browser("conversation-b"),

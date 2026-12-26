@@ -13,16 +13,16 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -68,6 +68,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import one.coing.app.R
 import one.coing.app.agent.terminal.isLinux
 import one.coing.app.ui.components.EtaMonospace
+import one.coing.app.ui.app.LocalTabDockInset
 import one.coing.app.ui.components.TopLayer
 import one.coing.app.ui.components.ansiPlainText
 import one.coing.app.ui.components.ansiToAnnotatedString
@@ -103,6 +104,7 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
  * 用户手动终端：块式输出（命令、输出、退出码），给人用；与 AI 工具调用的任务模型分开。
  * 会话由 [UserTerminalStore] 持有，离开页面后正在运行的命令仍在常驻会话里继续。
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun UserTerminalScreen(
     store: UserTerminalStore,
@@ -129,6 +131,14 @@ internal fun UserTerminalScreen(
     }
 
     val showLinuxGuide = state.environment.isLinux && !state.linuxReady
+    val dockBottomPadding = if (WindowInsets.isImeVisible) {
+        0.dp
+    } else {
+        maxOf(
+            LocalTabDockInset.current,
+            WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(),
+        )
+    }
 
     fun submit() {
         val command = input.text.toString().trim()
@@ -149,7 +159,7 @@ internal fun UserTerminalScreen(
             .background(MiuixTheme.colorScheme.surface)
             .horizontalCutoutPadding()
             .imePadding()
-            .windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom)),
+            .padding(bottom = dockBottomPadding),
     ) {
         TerminalToolbar(
             environment = state.environment,

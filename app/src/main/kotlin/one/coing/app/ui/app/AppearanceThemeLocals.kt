@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import one.coing.app.data.model.AppearanceSettings
 import one.coing.app.ui.components.TopLayerState
 import top.yukonga.miuix.kmp.blur.Backdrop
@@ -19,3 +20,5 @@ internal val LocalEnableTopBarBackButtonSemantics = compositionLocalOf { true }
 internal val LocalGlassSceneBackdrop = staticCompositionLocalOf<Backdrop?> { null }
 internal val LocalGlassPageBackdrop = staticCompositionLocalOf<Backdrop?> { null }
 internal val LocalTopLayer = staticCompositionLocalOf<TopLayerState?> { null }
+/** 底部悬浮 dock 占位高度：二级列表页用它留出底部滚动余量，不遮挡最后一项。 */
+internal val LocalTabDockInset = compositionLocalOf { 0.dp }

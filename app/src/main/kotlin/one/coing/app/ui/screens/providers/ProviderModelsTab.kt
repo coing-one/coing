@@ -143,6 +143,7 @@ internal fun ProviderModelsTab(
     scrollBehavior: ScrollBehavior? = null,
     contentSidePadding: Dp,
     contentTopPadding: Dp = 0.dp,
+    contentBottomPadding: Dp = 0.dp,
     listState: LazyListState = rememberLazyListState(),
     onNavigate: (AppRoute) -> Unit = {},
 ) {
@@ -257,6 +258,7 @@ internal fun ProviderModelsTab(
                 start = contentSidePadding,
                 top = contentTopPadding,
                 end = contentSidePadding,
+                bottom = contentBottomPadding,
             ),
             overscrollEffect = null,
         ) {
@@ -444,7 +446,13 @@ internal fun ProviderModelsTab(
                 Spacer(
                     modifier = Modifier
                         .height(if (selectionMode) 88.dp else 24.dp)
-                        .navigationBarsPadding(),
+                        .then(
+                            if (contentBottomPadding <= 0.dp) {
+                                Modifier.navigationBarsPadding()
+                            } else {
+                                Modifier
+                            },
+                        ),
                 )
             }
         }
@@ -459,6 +467,7 @@ internal fun ProviderModelsTab(
                 selectedCount = selectedModelIds.size,
                 enabled = !isFetching,
                 backdrop = tabBackdrop,
+                bottomInset = contentBottomPadding,
                 onCancel = { selectionMode = false },
                 onDelete = { showBatchDeleteDialog = true },
             )
@@ -587,12 +596,19 @@ private fun ModelDeleteBar(
     selectedCount: Int,
     enabled: Boolean,
     backdrop: Backdrop?,
+    bottomInset: Dp = 0.dp,
     onCancel: () -> Unit,
     onDelete: () -> Unit,
 ) {
     val active = enabled && selectedCount > 0
     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    val bottomPadding = if (navBarBottom > 0.dp) 20.dp + navBarBottom else 28.dp
+    val bottomPadding = if (bottomInset > 0.dp) {
+        bottomInset + 12.dp
+    } else if (navBarBottom > 0.dp) {
+        20.dp + navBarBottom
+    } else {
+        28.dp
+    }
     val outSidePadding = PaddingValues(
         start = 24.dp,
         top = 8.dp,

@@ -1,6 +1,8 @@
 package one.coing.app.data.db
 
 import androidx.room.Dao
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
 import androidx.room.Upsert
@@ -56,6 +58,12 @@ internal interface CharacterDao : ChunkedTextDao {
 
     @Query("DELETE FROM roleplay_user_persona")
     suspend fun deletePersona()
+
+    @Query("SELECT seed_key FROM preset_seed_state")
+    suspend fun presetSeedKeys(): List<String>
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertPresetSeedState(state: PresetSeedStateEntity)
 
     @Transaction
     suspend fun replaceAll(characters: List<CharacterEntity>, persona: UserPersonaEntity?) {

@@ -30,8 +30,9 @@ import androidx.room.migration.Migration
         ScheduledTaskRunEntity::class,
         ProjectEntity::class,
         SubagentSessionEntity::class,
+        SpaceEntity::class,
     ],
-    version = 39,
+    version = 40,
     exportSchema = false,
 )
 internal abstract class EtaDatabase : RoomDatabase() {
@@ -44,6 +45,7 @@ internal abstract class EtaDatabase : RoomDatabase() {
     abstract fun scheduledTaskDao(): ScheduledTaskDao
     abstract fun projectDao(): ProjectDao
     abstract fun subagentSessionDao(): SubagentSessionDao
+    abstract fun spaceDao(): SpaceDao
 
     companion object {
         @Volatile
@@ -90,6 +92,7 @@ internal abstract class EtaDatabase : RoomDatabase() {
                         MIGRATION_36_37,
                         MIGRATION_37_38,
                         MIGRATION_38_39,
+                        MIGRATION_39_40,
                     )
                     .addCallback(object : Callback() {
                         override fun onCreate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
@@ -414,6 +417,36 @@ internal abstract class EtaDatabase : RoomDatabase() {
             )
             database.execSQL(
                 "UPDATE model_providers SET category = 'text' WHERE category IS NULL OR category = ''",
+            )
+        }
+
+        /**
+         * v4.4.0 微信式四栏 UI：会话未读/静音列与空间表。
+         * 既有会话 last_read_at 回填为 updated_at，避免升级后全部显示未读。
+         */
+        internal val MIGRATION_39_40 = Migration(39, 40) { database ->
+            database.addColumnIfMissing(
+                "conversations",
+                "last_read_at",
+                "INTEGER NOT NULL DEFAULT 0",
+            )
+            database.addColumnIfMissing(
+                "conversations",
+                "is_muted",
+                "INTEGER NOT NULL DEFAULT 0",
+            )
+            database.execSQL("UPDATE conversations SET last_read_at = updated_at")
+            database.execSQL(
+                "CREATE TABLE IF NOT EXISTS spaces (" +
+                    "id TEXT NOT NULL PRIMARY KEY, " +
+                    "name TEXT NOT NULL, " +
+                    "type TEXT NOT NULL, " +
+                    "address TEXT NOT NULL, " +
+                    "icon TEXT NOT NULL DEFAULT '', " +
+                    "icon_color INTEGER NOT NULL DEFAULT 0, " +
+                    "is_pinned INTEGER NOT NULL DEFAULT 0, " +
+                    "last_used_at INTEGER NOT NULL, " +
+                    "created_at INTEGER NOT NULL)",
             )
         }
 

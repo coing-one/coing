@@ -4,6 +4,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -20,9 +22,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import one.coing.app.ui.app.LocalGlassPageBackdrop
+import one.coing.app.ui.app.LocalTabDockInset
 import one.coing.app.ui.layout.WidePageContent
 import one.coing.app.ui.layout.horizontalCutoutPadding
 import one.coing.app.ui.layout.rememberIsWideScreen
@@ -122,6 +126,7 @@ fun ScaffoldPage(
                         start = sidePadding,
                         top = innerPadding.calculateTopPadding(),
                         end = sidePadding,
+                        bottom = LocalTabDockInset.current,
                     ),
                 ) {
                     content()
@@ -208,7 +213,15 @@ fun PageScaffold(
                     ),
             ) {
                 WidePageContent { sidePadding ->
-                    content(paddingValues, scrollBehavior, sidePadding)
+                    val layoutDirection = LocalLayoutDirection.current
+                    val contentPadding = PaddingValues(
+                        start = paddingValues.calculateStartPadding(layoutDirection),
+                        top = paddingValues.calculateTopPadding(),
+                        end = paddingValues.calculateEndPadding(layoutDirection),
+                        // dock 余量已包含导航条高度，取较大值避免重复叠加底部安全区。
+                        bottom = maxOf(paddingValues.calculateBottomPadding(), LocalTabDockInset.current),
+                    )
+                    content(contentPadding, scrollBehavior, sidePadding)
                 }
             }
             overlay()

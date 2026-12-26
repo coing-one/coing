@@ -43,7 +43,7 @@ internal class AgentConversationPersistence(initial: AgentConversationStore.Snap
             ConversationBranchRepository.create(database, sourceId, targetMessageId, branchId, title, now)
             checkNotNull(AgentConversationStore.loadConversation(context, branchId))
         }
-        val content = Content(state, title, now, projectId = projectId)
+        val content = Content(state, title, now, projectId = projectId, lastReadAt = now)
         saved = saved + (branchId to content)
         unpublishedBranches = unpublishedBranches + (branchId to content)
         state
@@ -91,6 +91,8 @@ internal class AgentConversationPersistence(initial: AgentConversationStore.Snap
                 updatedAt = snapshot.updatedAt[id] ?: 0L,
                 isPinned = id in snapshot.pinnedIds,
                 projectId = snapshot.projectIds[id],
+                lastReadAt = snapshot.lastReadAt[id] ?: 0L,
+                isMuted = id in snapshot.mutedIds,
             )
         }
 
@@ -109,6 +111,8 @@ internal class AgentConversationPersistence(initial: AgentConversationStore.Snap
         val journal: List<AgentModelClient.ConversationMessage>,
         val isConversationLoaded: Boolean,
         val messageStartIndex: Int,
+        val lastReadAt: Long = 0L,
+        val isMuted: Boolean = false,
     ) {
         constructor(
             state: AgentChatHomeUiState,
@@ -116,11 +120,13 @@ internal class AgentConversationPersistence(initial: AgentConversationStore.Snap
             updatedAt: Long,
             isPinned: Boolean = false,
             projectId: String? = null,
+            lastReadAt: Long = 0L,
+            isMuted: Boolean = false,
         ) : this(
             title, updatedAt, isPinned, projectId, state.reasoningEffort, state.appliedRuntimeRunIds,
             state.roleplay, if (state.roleplay == null) RoleplayMessageState() else state.roleplayMessages,
             state.modelId, state.messages, state.history, state.journal.ifEmpty { state.history },
-            state.isConversationLoaded, state.messageStartIndex,
+            state.isConversationLoaded, state.messageStartIndex, lastReadAt, isMuted,
         )
 
         fun sameMetadata(other: Content): Boolean =
@@ -128,6 +134,7 @@ internal class AgentConversationPersistence(initial: AgentConversationStore.Snap
                 projectId == other.projectId &&
                 reasoningEffort == other.reasoningEffort &&
                 appliedRuntimeRunIds == other.appliedRuntimeRunIds && roleplay == other.roleplay &&
-                roleplayMessages == other.roleplayMessages && modelId == other.modelId
+                roleplayMessages == other.roleplayMessages && modelId == other.modelId &&
+                lastReadAt == other.lastReadAt && isMuted == other.isMuted
     }
 }

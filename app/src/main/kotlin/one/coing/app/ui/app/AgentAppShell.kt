@@ -1,7 +1,5 @@
 package one.coing.app.ui.app
 
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -33,8 +31,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
@@ -61,8 +57,6 @@ import one.coing.app.ui.components.chat.rememberWeChatPalette
 import one.coing.app.ui.components.chat.rememberWeChatUiEnabled
 import one.coing.app.ui.components.currentGlassOverlayBackdrop
 import one.coing.app.ui.components.pane.ConversationPaneState
-import one.coing.app.ui.components.pane.ConversationSidePaneScaffold
-import one.coing.app.ui.components.pane.LocalConversationPaneProgress
 import one.coing.app.ui.components.progressiveTopBarBackdrop
 import one.coing.app.ui.components.rememberGlassBackdrop
 import one.coing.app.ui.layout.DockedConversationPaneMinWidth
@@ -90,11 +84,10 @@ import top.yukonga.miuix.kmp.glass.rememberGlassPopupAnchor
 import one.coing.app.ui.components.rememberSymbolVector
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Computer
+import top.yukonga.miuix.kmp.icon.symbol.ChevronBackward
 import top.yukonga.miuix.kmp.icon.symbol.Edit
 import top.yukonga.miuix.kmp.icon.symbol.GlobalVpn
 import top.yukonga.miuix.kmp.icon.symbol.More
-import top.yukonga.miuix.kmp.icon.symbol.NewMessage
-import top.yukonga.miuix.kmp.icon.symbol.Sidebar
 import top.yukonga.miuix.kmp.icon.symbol.VolumeOff
 import top.yukonga.miuix.kmp.icon.symbol.VolumeUp
 import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
@@ -154,20 +147,6 @@ internal fun AgentAppShell(
     val isDockedMode = conversationPaneState != null &&
         currentRoute is AppRoute.Home &&
         rememberWindowWidthDp() >= DockedConversationPaneMinWidth
-    val paneScope = rememberCoroutineScope()
-    val handleToggleConversationPane: () -> Unit = {
-        if (isDockedMode && onToggleDockedPane != null) {
-            onToggleDockedPane()
-        } else {
-            paneScope.launch {
-                if (conversationPaneController.isOpen || conversationPaneController.isRevealed) {
-                    conversationPaneController.close()
-                } else {
-                    conversationPaneController.open()
-                }
-            }
-        }
-    }
 
     val pageContent: @Composable () -> Unit = {
         // 首页顶栏高度固定，不参与折叠；未绑定顶栏的滚动行为会吞掉聊天列表的单向滑动。
@@ -187,7 +166,7 @@ internal fun AgentAppShell(
                         scrollBehavior = scrollBehavior,
                         backdrop = pageBackdrop,
                         onBack = onBack,
-                        onOpenConversationPane = handleToggleConversationPane,
+                        onOpenConversationPane = onBack,
                         isDockedSidebarExpanded = isDockedMode && isDockedPaneExpanded,
                         onOpenTerminal = onOpenTerminal,
                         onOpenBrowser = onOpenBrowser,
@@ -218,42 +197,8 @@ internal fun AgentAppShell(
         }
     }
 
-    val shellContent: @Composable () -> Unit = {
-        if (conversationPaneState != null && currentRoute is AppRoute.Home) {
-            ConversationSidePaneScaffold(
-                state = conversationPaneState,
-                paneState = conversationPaneController,
-                backHandlerEnabled = isCurrentRoute,
-                onSearchChange = onSearchConversations,
-                onNewConversation = onNewConversation,
-                onConversationSelected = onSelectConversation,
-                onConversationTogglePin = onConversationTogglePin,
-                onConversationRename = onConversationRename,
-                onConversationExport = onConversationExport,
-                onConversationDelete = onConversationDelete,
-                onConversationsDelete = onConversationsDelete,
-                onCreateProject = onCreateProject,
-                onProjectNewConversation = onProjectNewConversation,
-                onProjectEdit = onProjectEdit,
-                onProjectDelete = onProjectDelete,
-                onOpenWorkspaceFiles = onOpenWorkspaceFiles,
-                onOpenTerminal = onOpenTerminal,
-                onConversationMoveToProject = onConversationMoveToProject,
-                onConversationRemoveFromProject = onConversationRemoveFromProject,
-                onConversationsMoveToProject = onConversationsMoveToProject,
-                onOpenSettings = onOpenSettings,
-                onOpenModelProviders = onOpenModelProviders,
-                onOpenCharacters = onOpenCharacters,
-                onOpenScheduledTasks = onOpenScheduledTasks,
-                dockedExpanded = isDockedPaneExpanded,
-                onToggleDocked = onToggleDockedPane,
-            ) {
-                pageContent()
-            }
-        } else {
-            pageContent()
-        }
-    }
+    // 四栏重构后侧边栏抽屉移除，首页顶栏左键改为返回会话列表。
+    val shellContent: @Composable () -> Unit = { pageContent() }
 
     if (LocalChatImagePreviewer.current != null) {
         Box(modifier = modifier.fillMaxSize()) {
@@ -293,8 +238,7 @@ private fun AgentTopBar(
         )
         val wechatPalette = rememberWeChatPalette()
         if (wechatEnabled && homeCharacter != null) {
-            // 微信顶栏：扁平、与聊天区同色、无横线；左按钮保持微信返回箭头
-            // 外观，功能与普通模式一致展开会话侧栏；手势返回才回角色库。
+            // 微信顶栏：扁平、与聊天区同色、无横线；左按钮保持微信返回箭头，返回会话列表。
             // 中只显示角色名、右横向「···」。
             // 模型切换收进长按标题，侧栏仍可从角色库/手势进入，功能不丢。
             WeChatTopBar(
@@ -390,7 +334,7 @@ private fun WeChatTopBar(
             ) {
                 Icon(
                     imageVector = WeChatBackIcon,
-                    contentDescription = stringResource(R.string.action_conversation_history),
+                    contentDescription = stringResource(R.string.action_back),
                     modifier = Modifier.size(WeChatMetrics.TopBarIconDp.dp),
                     tint = palette.iconTint,
                 )
@@ -427,15 +371,6 @@ private fun HomeTopBar(
 ) {
     val surfaceColor = MiuixTheme.colorScheme.surface
     val horizontalCutoutSides = LocalHorizontalCutoutSides.current
-    val sidebarIconTint by animateColorAsState(
-        targetValue = if (isDockedSidebarExpanded) {
-            MiuixTheme.colorScheme.primary
-        } else {
-            MiuixTheme.colorScheme.onSurface
-        },
-        animationSpec = tween(durationMillis = 180),
-        label = "HomeSidebarButtonTint",
-    )
     val progressiveSource = progressiveTopBarBackdrop(backdrop)
     val bandBrush = remember(surfaceColor) { GlassTopAppBarDefaults.bandBrush(surfaceColor) }
     var backgroundCoordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
@@ -477,31 +412,16 @@ private fun HomeTopBar(
                 .padding(horizontal = GlassTopAppBarDefaults.HorizontalPadding),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            // 展开侧栏的按钮随侧栏展开进度淡出：完全展开时不可见，收起时恢复。
-            // 进度只在绘制阶段读取，不触发重组；展开态下舞台已有点击收起层与语义隔离兜底。
-            // 淡出图层必须声明圆形形状并裁剪：graphicsLayer 默认是矩形图层，玻璃按钮
-            // 自带的阴影/背板会按图层的矩形边界显形，在按钮底部留下一块正方形残影；
-            // 改为 CircleShape + clip 后，阴影被裁进按钮的圆形轮廓、随 alpha 同步淡出，
-            // 不再有矩形残影（按钮本体即圆形玻璃按钮，圆形与之同形）。
-            val paneProgress = LocalConversationPaneProgress.current
             GlassIconButton(
                 onClick = onOpenConversationPane,
                 backdrop = buttonBackdrop,
-                modifier = if (paneProgress != null) {
-                    Modifier.graphicsLayer {
-                        alpha = 1f - paneProgress()
-                        shape = CircleShape
-                        clip = true
-                    }
-                } else {
-                    Modifier
-                },
+                modifier = Modifier,
             ) {
                 Icon(
-                    painter = rememberSymbolPainter(MiuixIcons.Symbol.Sidebar),
+                    painter = rememberSymbolPainter(MiuixIcons.Symbol.ChevronBackward),
                     modifier = Modifier.size(28.dp),
-                    tint = sidebarIconTint,
-                    contentDescription = stringResource(R.string.action_conversation_history),
+                    tint = MiuixTheme.colorScheme.onSurface,
+                    contentDescription = stringResource(R.string.action_back),
                 )
             }
             Box(
@@ -668,7 +588,10 @@ private fun TopBarOverflowMenu(
 
 @Composable
 private fun titleForRoute(route: AppRoute?): String = when (route) {
-    is AppRoute.Home, is AppRoute.Browser -> ""
+    is AppRoute.Home, AppRoute.Conversations, AppRoute.Spaces, AppRoute.Me, is AppRoute.Browser -> ""
+    is AppRoute.SpaceViewer -> ""
+    is AppRoute.SettingsGroup -> stringResource(R.string.route_settings)
+    is AppRoute.DefaultAssistantSettings -> stringResource(R.string.wechat_me_default_assistant_wake)
     is AppRoute.Terminal -> stringResource(R.string.route_terminal)
     is AppRoute.Tools -> stringResource(R.string.route_tools)
     is AppRoute.WebToolsSettings -> stringResource(R.string.web_tools_settings_title)

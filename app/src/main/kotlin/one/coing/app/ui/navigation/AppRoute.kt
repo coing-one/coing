@@ -6,8 +6,31 @@ import top.yukonga.miuix.kmp.nav.core.NavKey
 
 @Serializable
 sealed interface AppRoute : NavKey {
+    /** 会话栏根页（冷启动默认页）。 */
+    @Serializable
+    data object Conversations : AppRoute
+
     @Serializable
     data object Home : AppRoute
+
+    /** 空间栏根页与空间打开页。 */
+    @Serializable
+    data object Spaces : AppRoute
+
+    @Serializable
+    data class SpaceViewer(val spaceId: String) : AppRoute
+
+    /** 「我」栏根页。 */
+    @Serializable
+    data object Me : AppRoute
+
+    /** 「我」页分组二级菜单：group 见 SettingsGroupId.wireValue。 */
+    @Serializable
+    data class SettingsGroup(val group: String) : AppRoute
+
+    /** 默认助理与唤起子页（电源键/手势等）。 */
+    @Serializable
+    data object DefaultAssistantSettings : AppRoute
 
     @Serializable
     data class Browser(val sessionKey: String = BrowserSessionRegistry.MANUAL_SESSION_KEY) : AppRoute

@@ -38,6 +38,8 @@ data class ConversationSummaryUi(
     val modelBrandSourceType: String? = null,
     val projectId: String? = null,
     val projectName: String? = null,
+    val isMuted: Boolean = false,
+    val unreadCount: Int = 0,
 )
 
 @Immutable

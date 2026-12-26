@@ -831,4 +831,55 @@ class AgentConversationStoreTest {
         val pagedFold = SessionStatsFold(loaded.earlierStatsPrefix).acceptMessages(loaded.messages).toContextUsage(400_000)
         assertEquals(fullFold, pagedFold)
     }
+
+    @Test
+    fun loadSnapshotRecomputesUnreadBaselineWhenLastReadAtNormalized() = runBlocking {
+        val dao = EtaDatabase.get(context).conversationDao()
+        dao.insertConversations(
+            listOf(
+                ConversationEntity(
+                    id = "legacy-negative", title = "负 lastReadAt", thinkingEnabled = false,
+                    createdAt = 10L, updatedAt = 500L, lastReadAt = -5L,
+                ),
+                ConversationEntity(
+                    id = "legacy-zero", title = "零时间", thinkingEnabled = false,
+                    createdAt = 10L, updatedAt = 0L, lastReadAt = 0L,
+                ),
+                ConversationEntity(
+                    id = "normal-positive", title = "正常", thinkingEnabled = false,
+                    createdAt = 10L, updatedAt = 500L, lastReadAt = 100L,
+                ),
+            ),
+        )
+        dao.insertMessages(
+            listOf(
+                ConversationMessageEntity("neg-old", "legacy-negative", 0, "assistant", "old", createdAtMillis = 200L),
+                ConversationMessageEntity("neg-new", "legacy-negative", 1, "assistant", "new", createdAtMillis = 600L),
+                ConversationMessageEntity("neg-user", "legacy-negative", 2, "user", "mine", createdAtMillis = 700L),
+                ConversationMessageEntity("zero-1", "legacy-zero", 0, "assistant", "a", createdAtMillis = 200L),
+                ConversationMessageEntity("zero-2", "legacy-zero", 1, "assistant", "b", createdAtMillis = 300L),
+                ConversationMessageEntity("pos-old", "normal-positive", 0, "assistant", "old", createdAtMillis = 50L),
+                ConversationMessageEntity("pos-new", "normal-positive", 1, "assistant", "new", createdAtMillis = 150L),
+            ),
+        )
+        // 旧 SQL 基线按 last_read_at<=0 会把全部历史助手消息计未读（负值行 2、零值行 2）。
+        val rawRows = dao.conversationIndex().associateBy { it.id }
+        assertEquals(2, rawRows.getValue("legacy-negative").unreadCount)
+        assertEquals(2, rawRows.getValue("legacy-zero").unreadCount)
+        assertEquals(1, rawRows.getValue("normal-positive").unreadCount)
+
+        val snapshot = AgentConversationStore.load(context, AgentConversationStore.InitialSelection.Blank)
+        // 负值行归一到 updatedAt=500：按归一 lastReadAt 重算只剩 600 那 1 条，不再是全部历史 2。
+        assertEquals(500L, snapshot.lastReadAt.getValue("legacy-negative"))
+        assertEquals(1, snapshot.unreadCounts["legacy-negative"])
+        // 0 且 updatedAt<=0 归一到 now：历史消息不再计未读，基线不写入（等价 0）。
+        assertTrue(snapshot.lastReadAt.getValue("legacy-zero") > 300L)
+        assertEquals(null, snapshot.unreadCounts["legacy-zero"])
+        // 正常正值行：SQL 基线原样保留（150 那 1 条），不被清零。
+        assertEquals(100L, snapshot.lastReadAt.getValue("normal-positive"))
+        assertEquals(1, snapshot.unreadCounts["normal-positive"])
+        // 新 DAO 精确重算查询与归一 lastReadAt 口径一致。
+        assertEquals(1, dao.unreadAssistantMessageCountAfter("legacy-negative", 500L))
+        assertEquals(0, dao.unreadAssistantMessageCountAfter("legacy-zero", snapshot.lastReadAt.getValue("legacy-zero")))
+    }
 }

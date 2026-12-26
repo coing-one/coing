@@ -16,12 +16,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.consumeWindowInsets
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -38,11 +34,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
@@ -58,6 +54,9 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigationevent.NavigationEventInfo
+import androidx.navigationevent.compose.NavigationBackHandler
+import androidx.navigationevent.compose.rememberNavigationEventState
 import one.coing.app.EtaApp
 import one.coing.app.R
 import one.coing.app.agent.browser.BrowserSessionRegistry
@@ -72,12 +71,9 @@ import one.coing.app.ui.components.ChatImagePreviewHost
 import one.coing.app.ui.components.DialogActions
 import one.coing.app.ui.components.LocalChatImagePreviewer
 import one.coing.app.ui.components.currentGlassOverlayBackdrop
+import one.coing.app.ui.components.captureGlassBackdrop
+import one.coing.app.ui.components.rememberGlassBackdrop
 import one.coing.app.ui.components.pane.rememberConversationPaneState
-import one.coing.app.ui.layout.DockedConversationPaneMinWidth
-import one.coing.app.ui.layout.DualPaneDividerWidth
-import one.coing.app.ui.layout.DualPaneMinWidth
-import one.coing.app.ui.layout.calculateDualPaneMasterWidth
-import one.coing.app.ui.layout.horizontalCutoutPadding
 import one.coing.app.ui.layout.rememberHorizontalSafeInsets
 import one.coing.app.ui.layout.rememberWindowWidthDp
 import one.coing.app.ui.model.AgentHomeAction
@@ -91,17 +87,24 @@ import one.coing.app.ui.model.LOCAL_NETWORK_PERMISSION_ITEM_ID
 import one.coing.app.ui.model.PermissionHealthAction
 import one.coing.app.ui.model.roleplayChatUi
 import one.coing.app.ui.navigation.AgentNavigator
+import one.coing.app.ui.navigation.AppTab
 import one.coing.app.ui.navigation.AppRoute
+import one.coing.app.ui.navigation.TabBackAction
+import one.coing.app.ui.navigation.resolveTabBack
+import one.coing.app.ui.navigation.shouldShowWeChatDock
 import one.coing.app.ui.screens.settings.RemoteAgentsScreen
 import one.coing.app.ui.screens.backup.DataBackupScreen
 import one.coing.app.ui.screens.browser.AgentBrowserActivity
 import one.coing.app.ui.screens.characters.CharacterDetailScreen
 import one.coing.app.ui.screens.characters.CharacterEditorScreen
-import one.coing.app.ui.screens.characters.CharacterLibraryScreen
+import one.coing.app.ui.screens.characters.CharactersTabScreen
 import one.coing.app.ui.screens.characters.CharacterMemoryScreen
 import one.coing.app.ui.screens.characters.CharacterPersonaScreen
 import one.coing.app.ui.screens.enhance.SystemEnhanceScreen
 import one.coing.app.ui.screens.home.AgentHomeScreen
+import one.coing.app.ui.screens.conversations.ConversationsScreen
+import one.coing.app.ui.screens.spaces.SpaceViewerScreen
+import one.coing.app.ui.screens.spaces.SpacesTabScreen
 import one.coing.app.ui.screens.imagegen.ImageGenGalleryScreen
 import one.coing.app.ui.screens.imagegen.ImageGenSettingsScreen
 import one.coing.app.ui.screens.mcp.McpServerCallsScreen
@@ -125,7 +128,9 @@ import one.coing.app.ui.screens.scheduled.ScheduledTasksScreen
 import one.coing.app.ui.screens.settings.AppearanceSettingsScreen
 import one.coing.app.ui.screens.settings.AssistantOverlaySettingsScreen
 import one.coing.app.ui.screens.settings.ConversationTitleSettingsScreen
-import one.coing.app.ui.screens.settings.SettingsScreen
+import one.coing.app.ui.screens.settings.DefaultAssistantSettingsScreen
+import one.coing.app.ui.screens.settings.MeScreen
+import one.coing.app.ui.screens.settings.SettingsGroupScreen
 import one.coing.app.ui.screens.skills.AgentSkillsScreen
 import one.coing.app.ui.screens.subagent.SubagentSettingsScreen
 import one.coing.app.ui.screens.terminal.LinuxEnvironmentScreen
@@ -158,7 +163,6 @@ import top.yukonga.miuix.kmp.nav.transition.NavMotion
 import top.yukonga.miuix.kmp.nav.transition.NavSettleSpec
 import top.yukonga.miuix.kmp.nav.transition.NavSwipeDirection
 import top.yukonga.miuix.kmp.nav.transition.NavTransition
-import top.yukonga.miuix.kmp.nav.transition.NavTransitions
 import top.yukonga.miuix.kmp.nav.transition.navGraphicsTransition
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import androidx.compose.runtime.getValue
@@ -168,7 +172,11 @@ import one.coing.app.ui.state.CharacterLibraryViewModel
 import one.coing.app.ui.state.CommunityCatalogViewModel
 import one.coing.app.ui.state.ConversationMarkdownExporter
 import one.coing.app.ui.state.TerminalProjectTarget
+import one.coing.app.ui.state.SpacesViewModel
 import one.coing.app.ui.state.buildToolsState
+import one.coing.app.ui.wechat.WeChatDock
+import one.coing.app.ui.wechat.rememberWeChatUiPalette
+import one.coing.app.ui.wechat.weChatDockContentInset
 
 /**
  * Agent App 根组件：持有本地导航栈，并把 Screen actions 交给 [AgentAppState]。
@@ -194,15 +202,29 @@ fun AgentAppRoot(
 ) {
     val context = LocalContext.current
     val resources = LocalResources.current
+    val weChatPalette = rememberWeChatUiPalette()
     val uiScope = rememberCoroutineScope()
-    val backStack = rememberNavBackStack<AppRoute>(AppRoute.Home)
+    val conversationsStack = rememberNavBackStack<AppRoute>(AppRoute.Conversations)
+    val charactersStack = rememberNavBackStack<AppRoute>(AppRoute.Characters)
+    val spacesStack = rememberNavBackStack<AppRoute>(AppRoute.Spaces)
+    val meStack = rememberNavBackStack<AppRoute>(AppRoute.Me)
+    var currentTabName by rememberSaveable { mutableStateOf(AppTab.Conversations.name) }
+    val activeTab = AppTab.fromName(currentTabName)
+    val backStack = when (activeTab) {
+        AppTab.Conversations -> conversationsStack
+        AppTab.Characters -> charactersStack
+        AppTab.Spaces -> spacesStack
+        AppTab.Me -> meStack
+    }
+    val tabStateHolder = rememberSaveableStateHolder()
     val settingsDetailStack = rememberNavBackStack<AppRoute>()
     val navigator = remember(backStack) { AgentNavigator(backStack) }
     val detailNavigator = remember(settingsDetailStack) { AgentNavigator(settingsDetailStack) }
     val windowWidthDp = rememberWindowWidthDp()
-    val isHomeDockedMode = windowWidthDp >= DockedConversationPaneMinWidth
+    val isHomeDockedMode = false
     val safeInsets = rememberHorizontalSafeInsets()
-    val isSettingsDualPane = (windowWidthDp - safeInsets.start - safeInsets.end) >= DualPaneMinWidth
+    // 四栏重构后设置统一在「我」栏单栏呈现，不再启用旧设置双栏栈。
+    val isSettingsDualPane = false
     var suppressNavTransition by remember { mutableStateOf(false) }
     var suppressDetailTransition by remember { mutableStateOf(false) }
     LaunchedEffect(suppressNavTransition) {
@@ -219,64 +241,59 @@ fun AgentAppRoot(
             suppressDetailTransition = false
         }
     }
-    // 窗口宽度跨越设置双栏阈值时，在根栈与右栏栈之间无闪烁双向迁移详情路径。
-    LaunchedEffect(isSettingsDualPane, backStack.size, backStack.lastOrNull()) {
-        val settingsIndex = backStack.indexOfLast { it == AppRoute.Settings }
-        if (isSettingsDualPane) {
-            if (settingsIndex >= 0 && settingsIndex < backStack.lastIndex) {
-                val trailing = backStack.subList(settingsIndex + 1, backStack.size)
-                    .mapNotNull { it as? AppRoute }
-                val trailingCount = backStack.size - settingsIndex - 1
-                if (trailing.size == trailingCount && trailing.all(AppRoute::isSettingsDetailRoute)) {
-                    suppressNavTransition = true
-                    suppressDetailTransition = true
-                    settingsDetailStack.clear()
-                    settingsDetailStack.addAll(trailing)
-                    while (backStack.lastIndex > settingsIndex) {
-                        backStack.removeLastOrNull()
-                    }
-                }
-            }
-        } else if (settingsIndex >= 0 && settingsDetailStack.isNotEmpty()) {
-            val detailRoutes = settingsDetailStack.mapNotNull { it as? AppRoute }
-                .filterNot { it in backStack }
-            suppressNavTransition = true
-            settingsDetailStack.clear()
-            if (detailRoutes.isNotEmpty()) {
-                backStack.addAll(settingsIndex + 1, detailRoutes)
-            }
+    fun tabStack(tab: AppTab) = when (tab) {
+        AppTab.Conversations -> conversationsStack
+        AppTab.Characters -> charactersStack
+        AppTab.Spaces -> spacesStack
+        AppTab.Me -> meStack
+    }
+
+    fun switchTab(tab: AppTab) {
+        suppressNavTransition = false
+        currentTabName = tab.name
+    }
+
+    fun popTabToRoot(tab: AppTab) {
+        AgentNavigator(tabStack(tab)).popToRoot()
+    }
+
+    /** 深链/快捷入口：切到目标栏并用去重 push（已在栈中则回退到该页，不重复入栈）。 */
+    fun revealRoute(tab: AppTab, route: AppRoute) {
+        suppressNavTransition = false
+        currentTabName = tab.name
+        AgentNavigator(tabStack(tab)).pushOrReveal(route)
+    }
+
+    /** 进入聊天页：会话栈保留根会话列表，聊天页压在其上，返回即回列表。 */
+    fun ensureConversationHome() {
+        currentTabName = AppTab.Conversations.name
+        while (conversationsStack.size > 1) conversationsStack.removeLastOrNull()
+        if (conversationsStack.lastOrNull() != AppRoute.Home) {
+            if (conversationsStack.isEmpty()) conversationsStack.add(AppRoute.Conversations)
+            conversationsStack.add(AppRoute.Home)
         }
     }
+
+    fun openMeRoot() {
+        currentTabName = AppTab.Me.name
+        while (meStack.size > 1) meStack.removeLastOrNull()
+    }
+
     LaunchedEffect(openSpeechSettings) {
         if (openSpeechSettings) {
-            if (isSettingsDualPane && backStack.lastOrNull() == AppRoute.Settings) {
-                suppressDetailTransition = false
-                detailNavigator.push(AppRoute.SpeechSettings)
-            } else if (backStack.lastOrNull() != AppRoute.SpeechSettings) {
-                suppressNavTransition = false
-                backStack.add(AppRoute.SpeechSettings)
-            }
+            revealRoute(AppTab.Me, AppRoute.SpeechSettings)
             onSpeechSettingsOpened()
         }
     }
     LaunchedEffect(openTerminal) {
         if (openTerminal) {
-            if (backStack.lastOrNull() != AppRoute.Terminal) {
-                suppressNavTransition = false
-                backStack.add(AppRoute.Terminal)
-            }
+            revealRoute(activeTab, AppRoute.Terminal)
             onTerminalOpened()
         }
     }
     LaunchedEffect(openMcpServerHost) {
         if (openMcpServerHost) {
-            if (isSettingsDualPane && backStack.lastOrNull() == AppRoute.Settings) {
-                suppressDetailTransition = false
-                detailNavigator.push(AppRoute.McpServerHost)
-            } else if (backStack.lastOrNull() != AppRoute.McpServerHost) {
-                suppressNavTransition = false
-                backStack.add(AppRoute.McpServerHost)
-            }
+            revealRoute(AppTab.Me, AppRoute.McpServerHost)
             onMcpServerHostOpened()
         }
     }
@@ -289,6 +306,7 @@ fun AgentAppRoot(
     val configuration = LocalConfiguration.current
     val toolsState = remember(configuration) { buildToolsState(context) }
     val characterStore = viewModel<CharacterLibraryViewModel>().store
+    val spacesViewModel = viewModel<SpacesViewModel>()
     val communityCatalogStore = viewModel<CommunityCatalogViewModel>().store
     val requestExecutionNotifications = rememberExecutionNotificationRequest()
     val requestLocalNetworkPermission = rememberLocalNetworkPermissionRequest(permissionHealth::refreshPermissionHealth)
@@ -400,7 +418,7 @@ fun AgentAppRoot(
         if (agentState.openArchivedConversation(request.source, request.conversationKey)) {
             closeConversationPane(animate = false)
             settingsDetailStack.clear()
-            navigator.popToHome()
+            ensureConversationHome()
         }
         onArchivedConversationOpened()
     }
@@ -408,13 +426,7 @@ fun AgentAppRoot(
     LaunchedEffect(requestedScheduledTaskId) {
         val taskId = requestedScheduledTaskId ?: return@LaunchedEffect
         closeConversationPane(animate = false)
-        if (isSettingsDualPane && backStack.lastOrNull() == AppRoute.Settings) {
-            suppressDetailTransition = false
-            detailNavigator.push(AppRoute.ScheduledTaskDetail(taskId))
-        } else {
-            suppressNavTransition = false
-            navigator.push(AppRoute.ScheduledTaskDetail(taskId))
-        }
+        revealRoute(AppTab.Me, AppRoute.ScheduledTaskDetail(taskId))
         onScheduledTaskOpened()
     }
 
@@ -424,8 +436,8 @@ fun AgentAppRoot(
         if (opened) {
             closeConversationPane(animate = false)
             settingsDetailStack.clear()
-            // 接管落到主聊天舞台：与主界面同一页面、同一侧边对话列表，不再开独立对话页。
-            navigator.popToHome()
+            // 接管落到主聊天舞台：切回会话栏并打开聊天页，返回回会话列表。
+            ensureConversationHome()
         }
         onAssistantConversationOpened(opened)
     }
@@ -435,20 +447,23 @@ fun AgentAppRoot(
         focusManager.clearFocus()
         closeConversationPane(animate = false)
         settingsDetailStack.clear()
-        if (backStack.lastOrNull() != AppRoute.Home) {
-            navigator.popToHome()
-            navigationResetKey++
-        }
+        ensureConversationHome()
+        navigationResetKey++
         agentState.acceptSharedContent(request)
         onSharedContentAccepted()
     }
 
     fun pushRoute(route: AppRoute) {
         suppressNavTransition = false
-        if (route == AppRoute.Settings && AppRoute.Settings !in backStack) {
-            settingsDetailStack.clear()
+        when (route) {
+            AppRoute.Settings -> openMeRoot()
+            AppRoute.Me -> openMeRoot()
+            AppRoute.Spaces -> switchTab(AppTab.Spaces)
+            AppRoute.Characters -> switchTab(AppTab.Characters)
+            AppRoute.Conversations -> switchTab(AppTab.Conversations)
+            AppRoute.Home -> ensureConversationHome()
+            else -> navigator.push(route)
         }
-        navigator.push(route)
     }
 
     /** 从项目进入终端时新会话落在项目目录并复用该项目的会话；无项目入口只清除项目上下文。 */
@@ -461,18 +476,43 @@ fun AgentAppRoot(
 
     fun popRoute() {
         suppressNavTransition = false
-        if (!navigator.pop()) {
-            (context as? Activity)?.finish()
+        val stack = backStack
+        when (resolveTabBack(activeTab, stack.size)) {
+            TabBackAction.PopWithinTab -> {
+                if (activeTab == AppTab.Conversations && stack.lastOrNull() == AppRoute.Home) {
+                    agentState.conversationPaneState.selectedConversationId?.let(agentState::markConversationRead)
+                }
+                stack.removeLastOrNull()
+            }
+            TabBackAction.SwitchToConversations -> switchTab(AppTab.Conversations)
+            TabBackAction.ExitApp -> (context as? Activity)?.finish()
         }
     }
 
+    // 非会话栏根页栈深 1 时 NavDisplay 不拦截系统返回，这里用 NavigationBackHandler 切回会话栏，
+    // 与会话栏根页返回退出保持；使用的仍是预测返回同一套 navigationevent 管线。
+    val rootBackState = rememberNavigationEventState(NavigationEventInfo.None)
+    NavigationBackHandler(
+        state = rootBackState,
+        isBackEnabled = activeTab != AppTab.Conversations && backStack.size <= 1,
+        onBackCompleted = { switchTab(AppTab.Conversations) },
+    )
+
+    // 未读清零只绑定聊天页在前台：route 为 Home 且该会话为当前选中会话。
+    val foregroundRoute = backStack.lastOrNull()
+    val foregroundConversationId = agentState.conversationPaneState.selectedConversationId
+    LaunchedEffect(activeTab, foregroundRoute, foregroundConversationId) {
+        agentState.setConversationChatForeground(
+            activeTab == AppTab.Conversations && foregroundRoute == AppRoute.Home,
+        )
+    }
+
     fun selectConversation(conversationId: String) {
-        val onHome = backStack.lastOrNull() == AppRoute.Home
         focusManager.clearFocus()
         agentState.selectConversation(conversationId)
         settingsDetailStack.clear()
-        navigator.popToHome()
-        closeConversationPane(animate = onHome)
+        ensureConversationHome()
+        closeConversationPane(animate = false)
     }
 
     LaunchedEffect(requestedConversationId) {
@@ -482,12 +522,11 @@ fun AgentAppRoot(
     }
 
     fun createConversation(projectId: String? = null) {
-        val onHome = backStack.lastOrNull() == AppRoute.Home
         focusManager.clearFocus()
         agentState.createConversation(projectId = projectId)
         settingsDetailStack.clear()
-        navigator.popToHome()
-        closeConversationPane(animate = onHome)
+        ensureConversationHome()
+        closeConversationPane(animate = false)
     }
 
     fun removeConversationFromProject(conversation: ConversationSummaryUi) {
@@ -589,10 +628,14 @@ fun AgentAppRoot(
                     )
                 }
             },
-            onOpenScheduledTasks = { pushRoute(AppRoute.ScheduledTasks) },
-            onOpenSettings = { pushRoute(AppRoute.Settings) },
-            onOpenModelProviders = { pushRoute(AppRoute.ModelProviders) },
-            onOpenCharacters = { pushRoute(AppRoute.Characters) },
+            onOpenScheduledTasks = {
+                revealRoute(AppTab.Me, AppRoute.ScheduledTasks)
+            },
+            onOpenSettings = { openMeRoot() },
+            onOpenModelProviders = {
+                revealRoute(AppTab.Me, AppRoute.ModelProviders)
+            },
+            onOpenCharacters = { switchTab(AppTab.Characters) },
             homeTitle = if (isHome) agentState.currentConversationTitle else null,
             homeCharacter = if (isHome) agentState.homeState.roleplayChatUi() else null,
             homeModelPickerState = if (isHome) agentState.modelPickerState else null,
@@ -695,16 +738,6 @@ fun AgentAppRoot(
                 },
             )
         }
-        secondaryEntry<AppRoute.Characters>(swipeDismiss, showTopBarBackButton, enableTopBarBackButtonSemantics) {
-            LaunchedEffect(Unit) {
-                characterStore.loadLibrary()
-            }
-            CharacterLibraryScreen(
-                characterStore,
-                { if (currentRoute() == AppRoute.Characters) onPush(it) },
-                onPop,
-            )
-        }
         secondaryEntry<AppRoute.CharacterDetail>(swipeDismiss, showTopBarBackButton, enableTopBarBackButtonSemantics) { route ->
             LaunchedEffect(route.characterId) {
                 characterStore.loadDetail(route.characterId)
@@ -719,7 +752,7 @@ fun AgentAppRoot(
                     agentState.startCharacterConversation(binding, greeting)
                     closeConversationPane(animate = false)
                     settingsDetailStack.clear()
-                    navigator.popToHome()
+                    ensureConversationHome()
                     // 开始新故事直接呈现首页；重置导航呈现态，避免多层退栈扫过角色列表。
                     navigationResetKey++
                 }
@@ -1053,7 +1086,7 @@ fun AgentAppRoot(
                             focusManager.clearFocus()
                             closeConversationPane(animate = false)
                             settingsDetailStack.clear()
-                            navigator.popToHome()
+                            ensureConversationHome()
                             navigationResetKey++
                         } else {
                             Toast.makeText(
@@ -1125,14 +1158,28 @@ fun AgentAppRoot(
     }
     ChatImagePreviewHost {
         val previewer = LocalChatImagePreviewer.current
-        LaunchedEffect(previewer, navigationResetKey) {
+        LaunchedEffect(previewer, navigationResetKey, activeTab) {
             snapshotFlow { backStack.lastOrNull() to settingsDetailStack.lastOrNull() }.collect {
                 if (previewer?.request != null) {
                     previewer.closeImmediately()
                 }
             }
         }
-        key(navigationResetKey) {
+        val dockBackdropCandidate = rememberGlassBackdrop(weChatPalette.page)
+        val dockInset = weChatDockContentInset()
+        val currentRootRoute = backStack.lastOrNull()
+        val showDock = shouldShowWeChatDock(currentRootRoute)
+        // dock 隐藏或用户关闭渐进模糊时既不录制整屏背景，也走 dock 的半透明底。
+        val dockBackdrop = dockBackdropCandidate.takeIf {
+            showDock && LocalAppearanceSettings.current.progressiveBlurEnabled
+        }
+        Box(modifier = Modifier.fillMaxSize().background(weChatPalette.page)) {
+        CompositionLocalProvider(
+            LocalTabDockInset provides if (showDock) dockInset else 0.dp,
+        ) {
+        Box(modifier = Modifier.fillMaxSize().captureGlassBackdrop(dockBackdrop)) {
+        tabStateHolder.SaveableStateProvider(activeTab.name) {
+        key(activeTab.name, navigationResetKey) {
             val activeSwipeDismiss = LocalAppearanceSettings.current.swipeDismissEnabled
                 .let { enabled -> swipeBackDirection.takeIf { enabled } }
             val systemCornerRadius = rememberNavSystemCornerRadius()
@@ -1145,11 +1192,7 @@ fun AgentAppRoot(
                     backdropColor = MiuixTheme.colorScheme.surface,
                 )
             }
-            val settingsEntrySwipeDismiss = if (isSettingsDualPane && settingsDetailStack.size > 1) {
-                NavSwipeDirection.None
-            } else {
-                activeSwipeDismiss
-            }
+            val settingsEntrySwipeDismiss = activeSwipeDismiss
             NavDisplay(
                 backStack = backStack,
                 onBack = { popRoute() },
@@ -1211,6 +1254,113 @@ fun AgentAppRoot(
                             AgentHomeAction.ExpandRunTrace -> Unit
                         }
                     }
+                    entry<AppRoute.Conversations> {
+                        ConversationsScreen(
+                            state = agentState.conversationPaneState,
+                            onSelectConversation = { conversationId -> selectConversation(conversationId) },
+                            onNewConversation = { projectId -> createConversation(projectId) },
+                            onNewCharacterConversation = { switchTab(AppTab.Characters) },
+                            onTogglePin = { conversation -> agentState.toggleConversationPin(conversation.id) },
+                            onToggleMute = { conversation -> agentState.toggleConversationMute(conversation.id) },
+                            onRename = { conversation -> conversationRenameTarget = conversation },
+                            onDelete = { conversation -> conversationDeleteTarget = conversation },
+                            onExport = { conversation ->
+                                conversationExportTarget = conversation
+                                conversationExportLauncher.launch(
+                                    ConversationMarkdownExporter.defaultFileName(
+                                        title = conversation.title.ifBlank { conversation.preview },
+                                        fallback = resources.getString(R.string.conversation_export_default_name),
+                                    ),
+                                )
+                            },
+                            onMoveToProject = { conversation ->
+                                moveToProjectRequest = MoveToProjectRequest(
+                                    conversations = listOf(conversation),
+                                    onCompleted = {},
+                                )
+                            },
+                            onCreateProject = {
+                                projectEditorRequest = ProjectEditorRequest(
+                                    editingProject = null,
+                                    openAfterCreate = true,
+                                )
+                            },
+                            onRenameProject = { projectId ->
+                                agentState.projects.firstOrNull { it.id == projectId }?.let { project ->
+                                    projectEditorRequest = ProjectEditorRequest(
+                                        editingProject = project,
+                                        openAfterCreate = false,
+                                    )
+                                }
+                            },
+                            onDeleteProject = { projectId ->
+                                agentState.projects.firstOrNull { it.id == projectId }?.let { project ->
+                                    projectDeleteTarget = project
+                                }
+                            },
+                        )
+                    }
+                    entry<AppRoute.Characters> {
+                        CharactersTabScreen(
+                            store = characterStore,
+                            onOpenDetail = { characterId -> pushRoute(AppRoute.CharacterDetail(characterId)) },
+                            onCreate = {
+                                characterStore.prepareEditor(null)
+                                pushRoute(AppRoute.CharacterEditor())
+                            },
+                            onStartConversation = { characterId ->
+                                characterStore.startConversation(characterId) { binding, greeting ->
+                                    agentState.startCharacterConversation(binding, greeting)
+                                    closeConversationPane(animate = false)
+                                    settingsDetailStack.clear()
+                                    ensureConversationHome()
+                                    navigationResetKey++
+                                }
+                            },
+                        )
+                    }
+                    entry<AppRoute.Spaces> {
+                        SpacesTabScreen(
+                            viewModel = spacesViewModel,
+                            onOpenSpace = { space ->
+                                pushRoute(AppRoute.SpaceViewer(space.id))
+                            },
+                        )
+                    }
+                    entry<AppRoute.SpaceViewer> { route ->
+                        LaunchedEffect(route.spaceId) { spacesViewModel.load() }
+                        SpaceViewerScreen(
+                            space = spacesViewModel.spaceById(route.spaceId),
+                            loaded = spacesViewModel.loaded,
+                            loadNotice = spacesViewModel.notice,
+                            onBack = { popRoute() },
+                            onDelete = { space -> spacesViewModel.delete(space) },
+                        )
+                    }
+                    entry<AppRoute.Me> {
+                        MeScreen(
+                            context = context,
+                            onNavigate = { route -> pushRoute(route) },
+                            onBack = null,
+                        )
+                    }
+                    entry<AppRoute.Settings> {
+                        MeScreen(
+                            context = context,
+                            onNavigate = { route -> pushRoute(route) },
+                            onBack = { popRoute() },
+                        )
+                    }
+                    entry<AppRoute.SettingsGroup> { route ->
+                        SettingsGroupScreen(
+                            groupId = route.group,
+                            onNavigate = { target -> pushRoute(target) },
+                            onBack = { popRoute() },
+                        )
+                    }
+                    entry<AppRoute.DefaultAssistantSettings> {
+                        DefaultAssistantSettingsScreen(onBack = { popRoute() })
+                    }
                     entry<AppRoute.Home>(swipeDismiss = activeSwipeDismiss) {
                         HomeChatTheme {
                             RoutedShell(route = AppRoute.Home, applyShellPadding = false) { shellPadding ->
@@ -1247,13 +1397,9 @@ fun AgentAppRoot(
                                     isLoadingConversation = agentState.isLoadingConversation,
                                     conversationLoadFailed = agentState.conversationLoadFailed,
                                     historyLoadState = agentState.historyLoadState,
-                                    isDrawerOpen = !isHomeDockedMode &&
-                                        (conversationPaneController.isOpen || conversationPaneController.isRevealed),
+                                    isDrawerOpen = false,
                                     onBrowserCompanionVisibilityChanged = { visible ->
-                                        // 840–1180dp 宽屏打开伴随浏览器时自动礼让折叠左侧会话栏，避免三栏过度挤压聊天区。
-                                        if (visible && isHomeDockedMode && windowWidthDp < 1180.dp) {
-                                            dockedPaneExpanded = false
-                                        }
+                                        // 侧栏已移除，宽屏不再折叠会话栏。
                                     },
                                     emptyContent = activeProject?.let { project ->
                                         { emptyModifier ->
@@ -1283,7 +1429,7 @@ fun AgentAppRoot(
                         LaunchedEffect(route) {
                             context.startActivity(AgentBrowserActivity.createIntent(context, route.sessionKey))
                             backStack.remove(route)
-                            if (backStack.isEmpty()) backStack.add(AppRoute.Home)
+                            if (backStack.isEmpty()) backStack.add(AppRoute.Conversations)
                         }
                     }
                     entry<AppRoute.Terminal>(swipeDismiss = activeSwipeDismiss) {
@@ -1304,166 +1450,6 @@ fun AgentAppRoot(
                             WorkspaceScreen(onBack = ::popRoute)
                         }
                     }
-                    entry<AppRoute.Settings>(swipeDismiss = settingsEntrySwipeDismiss) {
-                        // 待设置页退栈转场彻底卸载后再清空右栏栈，避免滑出动画期间闪回占位态。
-                        DisposableEffect(Unit) {
-                            onDispose {
-                                if (AppRoute.Settings !in backStack) {
-                                    settingsDetailStack.clear()
-                                }
-                            }
-                        }
-                        val navigateFromSettings: (AppRoute) -> Unit = { route ->
-                            if (isSettingsDualPane && route.isSettingsDetailRoute()) {
-                                if (settingsDetailStack.size != 1 || settingsDetailStack.firstOrNull() != route) {
-                                    suppressDetailTransition = true
-                                    settingsDetailStack.clear()
-                                    settingsDetailStack.add(route)
-                                }
-                            } else {
-                                pushRoute(route)
-                            }
-                        }
-                        if (isSettingsDualPane) {
-                            BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-                                val paneSafeInsets = rememberHorizontalSafeInsets()
-                                val availableWidth = (maxWidth - paneSafeInsets.start - paneSafeInsets.end)
-                                    .coerceAtLeast(0.dp)
-                                val masterPaneWidth = calculateDualPaneMasterWidth(availableWidth) + paneSafeInsets.start
-                                val activeDetailDepth = settingsDetailStack.size
-                                val activeDetailRoute = settingsDetailStack.lastOrNull() as? AppRoute
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .background(MiuixTheme.colorScheme.surface),
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .width(masterPaneWidth)
-                                            .fillMaxHeight()
-                                            .clipToBounds(),
-                                    ) {
-                                        CompositionLocalProvider(
-                                            LocalHorizontalCutoutSides provides WindowInsetsSides.Start,
-                                            LocalShowTopBarBackButton provides true,
-                                            LocalEnableTopBarBackButtonSemantics provides
-                                                (backStack.lastOrNull() == AppRoute.Settings),
-                                        ) {
-                                            SettingsScreen(
-                                                context = context,
-                                                selectedRoute = activeDetailRoute,
-                                                onNavigate = navigateFromSettings,
-                                                onBack = ::popRoute,
-                                            )
-                                        }
-                                    }
-                                    Box(
-                                        modifier = Modifier
-                                            .width(DualPaneDividerWidth)
-                                            .fillMaxHeight()
-                                            .background(MiuixTheme.colorScheme.onSurface.copy(alpha = 0.08f)),
-                                    )
-                                    Box(
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .fillMaxHeight()
-                                            .clipToBounds(),
-                                    ) {
-                                        CompositionLocalProvider(
-                                            LocalHorizontalCutoutSides provides WindowInsetsSides.End,
-                                            LocalShowTopBarBackButton provides (activeDetailDepth > 1),
-                                        ) {
-                                            if (settingsDetailStack.isEmpty()) {
-                                                Box(
-                                                    modifier = Modifier
-                                                        .fillMaxSize()
-                                                        .horizontalCutoutPadding(),
-                                                    contentAlignment = Alignment.Center,
-                                                ) {
-                                                    Text(
-                                                        text = stringResource(R.string.settings_select_item_hint),
-                                                        style = MiuixTheme.textStyles.body2,
-                                                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                                                    )
-                                                }
-                                            } else {
-                                                val detailTransition = if (suppressDetailTransition) {
-                                                    InstantNavTransition
-                                                } else {
-                                                    NavTransitions.MiuixDefault
-                                                }
-                                                val detailEffects = if (suppressDetailTransition) {
-                                                    NavDisplayEffects.None
-                                                } else {
-                                                    NavDisplayEffects(cornerClipRadius = 0.dp)
-                                                }
-                                                val detailSwipeDismiss = if (activeDetailDepth > 1) {
-                                                    activeSwipeDismiss
-                                                } else {
-                                                    NavSwipeDirection.None
-                                                }
-                                                val onDetailPush: (AppRoute) -> Unit = { target ->
-                                                    if (target.isSettingsDetailRoute()) {
-                                                        suppressDetailTransition = false
-                                                        detailNavigator.push(target)
-                                                    } else {
-                                                        pushRoute(target)
-                                                    }
-                                                }
-                                                val onDetailPop: () -> Unit = {
-                                                    suppressDetailTransition = false
-                                                    if (!detailNavigator.pop()) {
-                                                        popRoute()
-                                                    }
-                                                }
-                                                val onDetailReplace: (AppRoute) -> Unit = { target ->
-                                                    if (target.isSettingsDetailRoute()) {
-                                                        suppressDetailTransition = false
-                                                        detailNavigator.replace(target)
-                                                    } else {
-                                                        suppressNavTransition = false
-                                                        navigator.replace(target)
-                                                    }
-                                                }
-                                                NavDisplay(
-                                                    backStack = settingsDetailStack,
-                                                    onBack = onDetailPop,
-                                                    transition = detailTransition,
-                                                    effects = detailEffects,
-                                                ) {
-                                                    registerSecondaryEntries(
-                                                        swipeDismiss = detailSwipeDismiss,
-                                                        currentRoute = detailNavigator::current,
-                                                        onPush = onDetailPush,
-                                                        onPop = onDetailPop,
-                                                        onReplace = onDetailReplace,
-                                                        // 按具体路由层级决定返回按钮，避免三级页推入/退出动画中根详情页顶栏跳变。
-                                                        showTopBarBackButton = { route ->
-                                                            settingsDetailStack.firstOrNull() != route
-                                                        },
-                                                        enableTopBarBackButtonSemantics = { route ->
-                                                            settingsDetailStack.lastOrNull() == route
-                                                        },
-                                                    )
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        } else {
-                            CompositionLocalProvider(
-                                LocalEnableTopBarBackButtonSemantics provides
-                                    (backStack.lastOrNull() == AppRoute.Settings),
-                            ) {
-                                SettingsScreen(
-                                    context = context,
-                                    onNavigate = navigateFromSettings,
-                                    onBack = ::popRoute,
-                                )
-                            }
-                        }
-                    }
                     registerSecondaryEntries(
                         swipeDismiss = activeSwipeDismiss,
                         currentRoute = navigator::current,
@@ -1479,7 +1465,21 @@ fun AgentAppRoot(
                     )
             }
         }
-    }
+        }
+        }
+        }
+        if (showDock) {
+            WeChatDock(
+                selectedTab = activeTab,
+                onSelectTab = { tab ->
+                    if (tab == activeTab) popTabToRoot(tab) else switchTab(tab)
+                },
+                backdrop = dockBackdrop,
+                modifier = Modifier.align(Alignment.BottomCenter),
+            )
+        }
+        }
+        }
 
     val sceneBackdrop = currentGlassOverlayBackdrop()
     var retainedNotice by remember { mutableStateOf<String?>(null) }
@@ -1571,7 +1571,7 @@ fun AgentAppRoot(
             onConfirm = {
                 retainedDelete?.let { conversation ->
                     if ((backStack.lastOrNull() as? AppRoute.Browser)?.sessionKey == conversation.id) {
-                        navigator.popToHome()
+                        popTabToRoot(activeTab)
                     }
                     agentState.deleteConversation(conversation.id)
                 }
@@ -1623,7 +1623,7 @@ fun AgentAppRoot(
                 retainedBatchDelete?.let { request ->
                     val ids = request.conversations.mapTo(linkedSetOf()) { it.id }
                     if ((backStack.lastOrNull() as? AppRoute.Browser)?.sessionKey in ids) {
-                        navigator.popToHome()
+                        popTabToRoot(activeTab)
                     }
                     agentState.deleteConversations(ids)
                     request.onConfirmed()
@@ -1745,7 +1745,7 @@ fun AgentAppRoot(
                     onCreated = { created ->
                         if (request.openAfterCreate) {
                             settingsDetailStack.clear()
-                            navigator.popToHome()
+                            ensureConversationHome()
                             closeConversationPane(animate = false)
                         }
                         if (request.moveConversationIdsAfterCreate.isNotEmpty()) {
@@ -1940,6 +1940,10 @@ private inline fun <reified T : AppRoute> NavEntryBuilder.secondaryEntry(
 
 internal fun AppRoute.isSettingsDetailRoute(): Boolean = when (this) {
     AppRoute.Home,
+    AppRoute.Conversations,
+    AppRoute.Spaces,
+    is AppRoute.SpaceViewer,
+    AppRoute.Me,
     is AppRoute.Browser,
     AppRoute.Terminal,
     AppRoute.Workspace,
@@ -1987,5 +1991,7 @@ internal fun AppRoute.isSettingsDetailRoute(): Boolean = when (this) {
     is AppRoute.ModelEditor,
     is AppRoute.SpeechProviderEdit,
     is AppRoute.VideoProviderEdit,
+    is AppRoute.SettingsGroup,
+    AppRoute.DefaultAssistantSettings,
     -> true
 }

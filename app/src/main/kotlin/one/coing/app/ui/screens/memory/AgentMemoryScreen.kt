@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.isImeVisible
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -158,15 +157,18 @@ internal fun AgentMemoryScreen(
             }
         },
     ) { paddingValues, scrollBehavior, sidePadding ->
+        // 非 ScaffoldPage：内容列底部接住 PageScaffold 合并的 dock 余量（键盘弹起时交给 imePadding，
+        // 不把 dock 高度叠在键盘上方），保证 MemorySaveBar 不被 dock 盖住。
+        val bottomPadding = if (imeVisible) 0.dp else paddingValues.calculateBottomPadding()
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .horizontalCutoutPadding()
                 .padding(top = paddingValues.calculateTopPadding())
                 .padding(horizontal = sidePadding)
+                .padding(bottom = bottomPadding)
                 .nestedScroll(scrollBehavior.nestedScrollConnection)
-                .imePadding()
-                .navigationBarsPadding(),
+                .imePadding(),
         ) {
             AnimatedVisibility(
                 visible = !imeVisible,

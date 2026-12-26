@@ -1,6 +1,7 @@
 package one.coing.app.data.repository
 
 import one.coing.app.agent.roleplay.CharacterCardCodec
+import one.coing.app.agent.roleplay.ExpertPresets
 import one.coing.app.agent.roleplay.CharacterVoiceConfig
 import one.coing.app.agent.roleplay.UserPersona
 import one.coing.app.data.db.ConversationEntity
@@ -70,6 +71,25 @@ class CharacterRepositoryTest {
         // 用户主动恢复时不受播种标记限制。
         CharacterRepository.createDefaultCharacter()
         assertEquals(listOf("小满"), CharacterRepository.list().map { it.card.name })
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun expertPresetsSeedOnceAndDeletedExpertsNeverResurrect() = runBlocking {
+        CharacterRepository.ensureExpertPresets()
+        val experts = CharacterRepository.list().filter { ExpertPresets.isExpertId(it.id) }
+        assertEquals(12, experts.size)
+        assertTrue(experts.all { it.card.systemPrompt.isNotBlank() && it.card.tags.contains("专家") })
+
+        CharacterRepository.ensureExpertPresets()
+        assertEquals(12, CharacterRepository.list().count { ExpertPresets.isExpertId(it.id) })
+
+        val victim = experts.first()
+        CharacterRepository.delete(victim.id)
+        assertEquals(null, CharacterRepository.get(victim.id))
+        CharacterRepository.ensureExpertPresets()
+        assertEquals(null, CharacterRepository.get(victim.id))
+        assertEquals(11, CharacterRepository.list().count { ExpertPresets.isExpertId(it.id) })
     }
 
     @Test

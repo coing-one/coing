@@ -9,16 +9,14 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -51,6 +49,7 @@ import one.coing.app.agent.terminal.TerminalModifiers
 import one.coing.app.ui.components.EtaMonospace
 import one.coing.app.ui.components.captureGlassBackdrop
 import one.coing.app.ui.components.rememberGlassBackdrop
+import one.coing.app.ui.app.LocalTabDockInset
 import one.coing.app.ui.layout.horizontalCutoutPadding
 import one.coing.app.ui.state.ConsoleStore
 import one.coing.app.ui.state.ConsoleUiState
@@ -144,6 +143,14 @@ internal fun ConsoleScreen(
     LaunchedEffect(keyboard) { keyboard.show() }
     val themeForeground = MiuixTheme.colorScheme.onSurface
     val themeBackground = MiuixTheme.colorScheme.surface
+    val dockBottomPadding = if (WindowInsets.isImeVisible) {
+        0.dp
+    } else {
+        maxOf(
+            LocalTabDockInset.current,
+            WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(),
+        )
+    }
     LaunchedEffect(themeForeground, themeBackground) {
         store.setThemeColors(themeForeground.toArgb().toLong() and 0xFFFFFFFFL, themeBackground.toArgb().toLong() and 0xFFFFFFFFL)
     }
@@ -154,7 +161,7 @@ internal fun ConsoleScreen(
             .background(MiuixTheme.colorScheme.surface)
             .horizontalCutoutPadding()
             .imePadding()
-            .windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom)),
+            .padding(bottom = dockBottomPadding),
     ) {
         TerminalToolbar(
             environment = state.environment,

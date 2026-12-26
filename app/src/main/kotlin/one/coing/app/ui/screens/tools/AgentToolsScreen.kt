@@ -210,6 +210,7 @@ fun AgentToolsScreen(
                     start = sidePadding,
                     top = innerPadding.calculateTopPadding(),
                     end = sidePadding,
+                    bottom = innerPadding.calculateBottomPadding(),
                 ),
             ) {
                 item(key = "category-filter") {

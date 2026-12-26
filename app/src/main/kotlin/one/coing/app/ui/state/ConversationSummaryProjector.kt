@@ -47,6 +47,8 @@ internal class ConversationSummaryProjector(
         projectNames: Map<String, String> = emptyMap(),
         // 会话 id -> (Model.modelId, 服务商 sourceType)，供非角色会话默认头像取模型图标。
         modelBrands: Map<String, Pair<String?, String?>> = emptyMap(),
+        mutedIds: Set<String> = emptySet(),
+        unreadCounts: Map<String, Int> = emptyMap(),
     ): List<ConversationSummaryUi> {
         val summaries = conversationsById.entries
             .sortedWith(
@@ -105,6 +107,8 @@ internal class ConversationSummaryProjector(
                     modelBrandSourceType = modelBrands[id]?.second,
                     projectId = projectIds[id],
                     projectName = projectIds[id]?.let(projectNames::get),
+                    isMuted = id in mutedIds,
+                    unreadCount = unreadCounts[id] ?: 0,
                     isActiveRun = state.isStreaming,
                     runStatus = when (guiStatus(id)) {
                         GuiControlStatus.Waiting -> appContext.getString(R.string.run_waiting_for_gui)

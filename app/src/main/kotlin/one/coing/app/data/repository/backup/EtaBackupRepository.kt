@@ -34,6 +34,7 @@ import java.io.InputStream
 import java.io.OutputStream
 import one.coing.app.data.repository.AgentMemoryRepository
 import one.coing.app.data.repository.CharacterMemoryRepository
+import one.coing.app.ui.state.normalizedConversationLastReadAt
 import one.coing.app.data.repository.CharacterRepository
 import one.coing.app.data.repository.ProviderCredentialRepository
 import one.coing.app.data.repository.ProviderRepository
@@ -244,7 +245,10 @@ internal object EtaBackupRepository {
                                 } else {
                                     row
                                 }
-                                val sanitizedRow = CharacterBackupTransfer.sanitizeConversation(normalized)
+                                val lastReadNormalized = normalized.copy(
+                                    lastReadAt = normalizedConversationLastReadAt(normalized.lastReadAt, normalized.updatedAt),
+                                )
+                                val sanitizedRow = CharacterBackupTransfer.sanitizeConversation(lastReadNormalized)
                                 dao.insertConversations(
                                     listOf(CharacterBackupTransfer.remapConversation(sanitizedRow, avatarPaths)),
                                 )

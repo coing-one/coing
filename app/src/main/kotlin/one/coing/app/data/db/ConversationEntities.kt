@@ -30,6 +30,9 @@ internal data class ConversationEntity(
     @ColumnInfo(name = "is_pinned", defaultValue = "0") val isPinned: Boolean = false,
     /** 所属项目 ID；null 表示独立历史对话。 */
     @ColumnInfo(name = "project_id") val projectId: String? = null,
+    /** 最近一次进入会话阅读的本地时间；未读计数只以该时间与消息 created_at 派生。 */
+    @ColumnInfo(name = "last_read_at", defaultValue = "0") val lastReadAt: Long = 0L,
+    @ColumnInfo(name = "is_muted", defaultValue = "0") val isMuted: Boolean = false,
 )
 
 internal data class ConversationMetadata(
@@ -45,6 +48,8 @@ internal data class ConversationMetadata(
     @ColumnInfo(name = "model_id") val modelId: String? = null,
     @ColumnInfo(name = "is_pinned") val isPinned: Boolean = false,
     @ColumnInfo(name = "project_id") val projectId: String? = null,
+    @ColumnInfo(name = "last_read_at") val lastReadAt: Long = 0L,
+    @ColumnInfo(name = "is_muted") val isMuted: Boolean = false,
 )
 
 /** 会话侧栏只读取定长预览，不读取上下文、角色卡与修订正文。 */
@@ -62,6 +67,9 @@ internal data class ConversationIndexRow(
     @ColumnInfo(name = "has_roleplay") val hasRoleplay: Boolean,
     @ColumnInfo(name = "is_pinned") val isPinned: Boolean = false,
     @ColumnInfo(name = "project_id") val projectId: String? = null,
+    @ColumnInfo(name = "last_read_at") val lastReadAt: Long = 0L,
+    @ColumnInfo(name = "is_muted") val isMuted: Boolean = false,
+    @ColumnInfo(name = "unread_count") val unreadCount: Int = 0,
 )
 
 internal data class ConversationIdentity(
@@ -71,6 +79,8 @@ internal data class ConversationIdentity(
     @ColumnInfo(name = "updated_at") val updatedAt: Long,
     @ColumnInfo(name = "is_pinned") val isPinned: Boolean = false,
     @ColumnInfo(name = "project_id") val projectId: String? = null,
+    @ColumnInfo(name = "last_read_at") val lastReadAt: Long = 0L,
+    @ColumnInfo(name = "is_muted") val isMuted: Boolean = false,
 )
 
 internal data class ConversationMessageContent(val id: String, val content: String)

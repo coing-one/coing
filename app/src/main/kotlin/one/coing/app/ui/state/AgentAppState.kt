@@ -188,6 +188,13 @@ internal class AgentAppState(
     private var conversationUpdatedAt: Map<String, Long> = initialConversations.updatedAt
     private var conversationPinnedIds: Set<String> = initialConversations.pinnedIds
     private var conversationProjectIds: Map<String, String> = initialConversations.projectIds
+    private var conversationLastReadAt: Map<String, Long> = initialConversations.lastReadAt
+    private var conversationMutedIds: Set<String> = initialConversations.mutedIds
+    private var conversationUnreadCounts: Map<String, Int> = initialConversations.unreadCounts
+    /** 离开聊天时被已读地板遮挡、仍需单独计未读的流式助手消息 id（按会话，进入聊天即清）。 */
+    private var conversationForcedUnreadAssistantIds: Map<String, Set<String>> = emptyMap()
+    /** 聊天页是否在前台（会话栏栈顶为 Home）；仅此状态 + 选中会话才把未读清零。 */
+    private var conversationChatForeground: Boolean = false
 
     var projects by mutableStateOf<List<Project>>(initialConversations.projects)
         private set
@@ -560,6 +567,10 @@ internal class AgentAppState(
             conversationUpdatedAt = snapshot.updatedAt
             conversationPinnedIds = snapshot.pinnedIds
             conversationProjectIds = snapshot.projectIds
+            conversationLastReadAt = snapshot.lastReadAt
+            conversationMutedIds = snapshot.mutedIds
+            conversationUnreadCounts = snapshot.unreadCounts
+            conversationForcedUnreadAssistantIds = emptyMap()
             projects = snapshot.projects
             draftProjectId = null
             conversationPersistence = AgentConversationPersistence(snapshot)
@@ -1174,6 +1185,7 @@ internal class AgentAppState(
         homeState = state
         conversationLoadFailed = false
         isLoadingConversation = !state.isConversationLoaded
+        refreshConversationSummaries()
         conversationPaneState = conversationPaneState.copy(
             selectedConversationId = conversationId,
             activeProjectId = conversationProjectIds[conversationId],
@@ -1425,6 +1437,7 @@ internal class AgentAppState(
     }
 
     private suspend fun releaseInactiveConversations(saved: Map<String, AgentChatHomeUiState>) {
+        var unloadedAny = false
         conversationLoadMutex.withLock {
             for ((id, state) in saved) {
                 // 较旧的排队保存可能在卸载后重新持有该会话基线，必须再次释放。
@@ -1438,10 +1451,27 @@ internal class AgentAppState(
                 conversationPersistence.forgetConversation(id)
                 if (id == selectedConversationId || id in conversationContentPins ||
                     runStore.activeRunId(id) != null || conversationsById[id] !== state) continue
+                // 卸载前把已加载会话的未读计数落到基线，避免之后沿用启动时的陈旧快照。
+                // 仅持有消息窗口子集（有更早消息）时无法精确回减，取旧基线与窗口派生值较大者。
+                val assistantMessages = state.messages.filterIsInstance<AgentMessageUi>()
+                val derivedUnread = unreadCountFromAssistantMessages(
+                    assistantMessages = assistantMessages.map { it.id to it.createdAtMillis },
+                    lastReadAt = conversationLastReadAt[id] ?: 0L,
+                    forcedUnreadAssistantIds = conversationForcedUnreadAssistantIds[id].orEmpty(),
+                )
+                conversationUnreadCounts = conversationUnreadCounts + (
+                    id to unloadedBaselineAfterUnload(
+                        existingUnreadCount = conversationUnreadCounts[id] ?: 0,
+                        windowDerivedUnreadCount = derivedUnread,
+                        isCompleteWindow = state.messageStartIndex == 0 && !state.hasEarlierMessages,
+                    )
+                )
                 conversationsById = conversationsById + (id to AgentConversationStore.unloadConversation(state))
                 summaryProjector.evict(id)
+                unloadedAny = true
             }
         }
+        if (unloadedAny) refreshConversationSummaries()
     }
 
     fun createConversation(projectId: String? = null) {
@@ -1648,6 +1678,8 @@ internal class AgentAppState(
                     withContext(Dispatchers.Main.immediate) {
                         conversationTitles = conversationTitles + (branchId to title)
                         conversationUpdatedAt = conversationUpdatedAt + (branchId to now)
+                        // 分支创建即视为已读到分支点，避免新分支历史消息全部计未读。
+                        conversationLastReadAt = conversationLastReadAt + (branchId to now)
                         conversationProjectIds[conversationId]?.let { projectId ->
                             conversationProjectIds = conversationProjectIds + (branchId to projectId)
                         }
@@ -1767,6 +1799,9 @@ internal class AgentAppState(
         conversationUpdatedAt = conversationUpdatedAt - idSet
         conversationPinnedIds = conversationPinnedIds - idSet
         conversationProjectIds = conversationProjectIds - idSet
+        conversationLastReadAt = conversationLastReadAt - idSet
+        conversationMutedIds = conversationMutedIds - idSet
+        conversationUnreadCounts = conversationUnreadCounts - idSet
         if (wasSelected) {
             CharacterVoicePlaybackController.stop()
             conversationSelectionVersion += 1
@@ -1817,6 +1852,98 @@ internal class AgentAppState(
             conversationPinnedIds - conversationId
         } else {
             conversationPinnedIds + conversationId
+        }
+        refreshConversationSummaries()
+        persistConversations()
+    }
+
+    /** 进入会话即清零未读：last_read_at 是唯一未读来源，预览仍从最后一条消息派生。 */
+    fun markConversationRead(conversationId: String) {
+        if (conversationId !in conversationsById) return
+        val state = conversationsById[conversationId] ?: return
+        if (!state.isConversationLoaded) {
+            // 未加载（加载中）时读不到完整消息与流式占位：不提前推进/清零基线，等加载完成再判定。
+            refreshConversationSummaries()
+            return
+        }
+        val pendingTimestamps = state.messages
+            .filterIsInstance<AgentMessageUi>()
+            .filter { it.isStreaming }
+            .map { it.createdAtMillis }
+        val currentLastReadAt = conversationLastReadAt[conversationId] ?: 0L
+        val nextLastReadAt = lastReadAtOnEnteringChat(
+            now = System.currentTimeMillis(),
+            currentLastReadAt = currentLastReadAt,
+            pendingAssistantCreatedAtMillis = pendingTimestamps,
+        )
+        conversationLastReadAt = conversationLastReadAt + (conversationId to nextLastReadAt)
+        conversationUnreadCounts = conversationUnreadCounts - conversationId
+        conversationForcedUnreadAssistantIds = conversationForcedUnreadAssistantIds - conversationId
+        refreshConversationSummaries()
+        persistConversations()
+    }
+
+    /**
+     * 导航层把「聊天页是否在前台」同步到这里：进入/停留在聊天页才清零当前会话未读，
+     * 停在会话列表时选中会话的新回复仍按未读显示并计入 chip。
+     */
+    fun setConversationChatForeground(foreground: Boolean) {
+        val wasForeground = conversationChatForeground
+        conversationChatForeground = foreground
+        if (foreground || wasForeground) {
+            val current = selectedConversationId
+            if (current != null) {
+                if (foreground) markConversationRead(current) else markConversationReadOnLeave(current)
+                return
+            }
+        }
+        refreshConversationSummaries()
+    }
+
+    /**
+     * 离开聊天页：若该会话仍有流式回复，lastReadAt 只推进到首字创建时间之前，
+     * 让退出后写完的回复仍显示未读；已读地板取当前 lastReadAt（进入/停留期间可证明已读的下限），
+     * 不让残留流式标记把已读消息打回旧时间。被地板遮挡的流式消息本身记入强制未读 id。
+     */
+    private fun markConversationReadOnLeave(conversationId: String) {
+        if (conversationId !in conversationsById) return
+        val state = conversationsById[conversationId]
+        if (state == null || !state.isConversationLoaded) {
+            // 未加载变体兜底（加载中快速返回）：无法读取完整消息/流式占位，
+            // 不推进 lastReadAt、不清未读基线，避免流式回复永不计数；等加载完成后判定。
+            refreshConversationSummaries()
+            return
+        }
+        val streamingMessages = state.messages
+            .filterIsInstance<AgentMessageUi>()
+            .filter { it.isStreaming }
+        val pendingTimestamps = streamingMessages.map { it.createdAtMillis }
+        val currentLastReadAt = conversationLastReadAt[conversationId] ?: 0L
+        val nextLastReadAt = lastReadAtOnLeavingChat(
+            now = System.currentTimeMillis(),
+            pendingAssistantCreatedAtMillis = pendingTimestamps,
+            currentLastReadAt = currentLastReadAt,
+        )
+        conversationLastReadAt = conversationLastReadAt + (conversationId to nextLastReadAt)
+        val maskedStreamingIds: Set<String> = streamingMessages
+            .filter { it.createdAtMillis <= nextLastReadAt || it.createdAtMillis <= 0L }
+            .mapTo(mutableSetOf()) { it.id }
+        conversationForcedUnreadAssistantIds = if (maskedStreamingIds.isEmpty()) {
+            conversationForcedUnreadAssistantIds - conversationId
+        } else {
+            conversationForcedUnreadAssistantIds + (conversationId to maskedStreamingIds)
+        }
+        conversationUnreadCounts = conversationUnreadCounts - conversationId
+        refreshConversationSummaries()
+        persistConversations()
+    }
+
+    fun toggleConversationMute(conversationId: String) {
+        if (conversationId !in conversationsById) return
+        conversationMutedIds = if (conversationId in conversationMutedIds) {
+            conversationMutedIds - conversationId
+        } else {
+            conversationMutedIds + conversationId
         }
         refreshConversationSummaries()
         persistConversations()
@@ -3312,12 +3439,86 @@ internal class AgentAppState(
         state: AgentChatHomeUiState,
         updateTimestamp: Boolean = true,
     ) {
+        val previous = conversationsById[conversationId]
+        if (!state.isConversationLoaded) {
+            val rawLastReadAt = conversationLastReadAt[conversationId] ?: 0L
+            val lastReadAt = normalizedConversationLastReadAt(
+                lastReadAt = rawLastReadAt,
+                updatedAt = conversationUpdatedAt[conversationId] ?: 0L,
+                now = System.currentTimeMillis(),
+            )
+            if (lastReadAt != rawLastReadAt) {
+                conversationLastReadAt = conversationLastReadAt + (conversationId to lastReadAt)
+            }
+            val currentAssistantMessages = state.messages
+                .filterIsInstance<AgentMessageUi>()
+                .map { it.id to it.createdAtMillis }
+            val existingUnreadBaseline = conversationUnreadCounts[conversationId] ?: 0
+            val updatedUnread = if (lastReadAt != rawLastReadAt) {
+                // B7/FIX5：未加载分支归一 lastReadAt 后，旧内存基线按无效 last_read_at<=0 算出不可信；
+                // 按归一后的 lastReadAt 从当前未加载会话保留的消息重算基线，不再把全部历史计未读。
+                unreadBaselineAfterLastReadAtNormalization(
+                    rawLastReadAt = rawLastReadAt,
+                    normalizedLastReadAt = lastReadAt,
+                    previousBaseline = existingUnreadBaseline,
+                    recomputedBaseline = unloadedUnreadCountAfterNewAssistantMessages(
+                        previousUnreadCount = 0,
+                        previousAssistantIds = emptySet(),
+                        assistantMessages = currentAssistantMessages,
+                        lastReadAt = lastReadAt,
+                    ),
+                )
+            } else {
+                val previousAssistantMessages = previous?.messages
+                    .orEmpty()
+                    .filterIsInstance<AgentMessageUi>()
+                val previousAssistantIds = previousAssistantMessages
+                    .mapTo(mutableSetOf()) { it.id }
+                val previousAssistantCreatedAtMillis = previousAssistantMessages
+                    .associate { it.id to it.createdAtMillis }
+                unloadedUnreadCountAfterNewAssistantMessages(
+                    previousUnreadCount = existingUnreadBaseline,
+                    previousAssistantIds = previousAssistantIds,
+                    assistantMessages = currentAssistantMessages,
+                    lastReadAt = lastReadAt,
+                    previousAssistantCreatedAtMillis = previousAssistantCreatedAtMillis,
+                )
+            }
+            if (updatedUnread != existingUnreadBaseline) {
+                conversationUnreadCounts = conversationUnreadCounts + (conversationId to updatedUnread)
+            }
+        }
         conversationsById = conversationsById + (conversationId to state)
         if (updateTimestamp) {
             conversationUpdatedAt = conversationUpdatedAt + (conversationId to System.currentTimeMillis())
         }
         if (conversationId == selectedConversationId) {
             homeState = state
+        }
+        if (conversationChatForeground && conversationId == selectedConversationId) {
+            // 前台停留：用户正在查看该会话，清掉离开时残留的强制未读标记与未加载基线。
+            if (conversationForcedUnreadAssistantIds.containsKey(conversationId)) {
+                conversationForcedUnreadAssistantIds = conversationForcedUnreadAssistantIds - conversationId
+            }
+            if (conversationUnreadCounts.containsKey(conversationId)) {
+                conversationUnreadCounts = conversationUnreadCounts - conversationId
+            }
+            val assistantMessages = state.messages.filterIsInstance<AgentMessageUi>()
+            val latestAssistantAt = assistantMessages.maxOfOrNull { it.createdAtMillis } ?: 0L
+            val pendingAssistantTimestamps = assistantMessages
+                .filter { it.isStreaming }
+                .map { it.createdAtMillis }
+            val currentLastReadAt = conversationLastReadAt[conversationId] ?: 0L
+            val nextLastReadAt = chatForegroundLastReadAt(
+                currentLastReadAt = currentLastReadAt,
+                latestAssistantCreatedAtMillis = latestAssistantAt,
+                now = System.currentTimeMillis(),
+                pendingAssistantCreatedAtMillis = pendingAssistantTimestamps,
+            )
+            if (nextLastReadAt != currentLastReadAt) {
+                conversationLastReadAt = conversationLastReadAt + (conversationId to nextLastReadAt)
+                persistConversations()
+            }
         }
     }
 
@@ -3427,6 +3628,22 @@ internal class AgentAppState(
                 conversationCount = conversationCounts[project.id] ?: 0,
             )
         }
+        // 已加载会话按消息时间与 last_read_at 实时派生；未加载会话用库内计数 + 保留的最后一条消息时间兜底；
+        // 只有聊天页在前台且该会话为当前选中会话时才视为已读。
+        val effectiveUnread = conversationsById.mapValues { (id, state) ->
+            val assistantMessages = state.messages.filterIsInstance<AgentMessageUi>()
+            conversationUnreadCountFor(
+                conversationId = id,
+                selectedConversationId = selectedConversationId,
+                chatScreenForeground = conversationChatForeground,
+                isConversationLoaded = state.isConversationLoaded,
+                lastReadAt = conversationLastReadAt[id] ?: 0L,
+                loadedMessageTimestamps = assistantMessages.map { it.createdAtMillis },
+                persistedUnreadCount = conversationUnreadCounts[id] ?: 0,
+                loadedAssistantMessageIds = assistantMessages.map { it.id },
+                forcedUnreadAssistantIds = conversationForcedUnreadAssistantIds[id].orEmpty(),
+            )
+        }
         conversationPaneState = conversationPaneState.copy(
             selectedConversationId = selectedConversationId,
             activeProjectId = currentConversationProject?.id,
@@ -3441,6 +3658,8 @@ internal class AgentAppState(
                 projectIds = conversationProjectIds,
                 projectNames = projectNames,
                 modelBrands = modelBrands,
+                mutedIds = conversationMutedIds,
+                unreadCounts = effectiveUnread,
             ),
         )
     }
@@ -3479,6 +3698,9 @@ internal class AgentAppState(
         val timestamps = conversationUpdatedAt
         val pinned = conversationPinnedIds
         val projectIds = conversationProjectIds
+        val lastReadAt = conversationLastReadAt
+        val mutedIds = conversationMutedIds
+        val unreadCounts = conversationUnreadCounts
         return synchronized(persistenceLock) {
             // 未保存会阻止结果回执和 write-ahead 运行，由导入后的重载或失败后的补写收尾。
             if (persistencePaused) return CompletableDeferred(false)
@@ -3489,7 +3711,12 @@ internal class AgentAppState(
                     previous?.join()
                     persistence.save(
                         appContext,
-                        AgentConversationStore.Snapshot(selected, conversations, titles, timestamps, pinned, projectIds),
+                        AgentConversationStore.Snapshot(
+                            selected, conversations, titles, timestamps, pinned, projectIds,
+                            lastReadAt = lastReadAt,
+                            mutedIds = mutedIds,
+                            unreadCounts = unreadCounts,
+                        ),
                     )
                     onSaved?.invoke()
                     scope.launch(Dispatchers.Main.immediate) { releaseInactiveConversations(conversations) }

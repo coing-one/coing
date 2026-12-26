@@ -23,6 +23,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -82,6 +83,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupProperties
 import one.coing.app.R
 import one.coing.app.agent.imagegen.ImageGenToolCatalog
 import one.coing.app.agent.model.AgentFileReferencePromptCodec
@@ -883,47 +886,49 @@ private fun WeChatUserMessage(
                                 .align(Alignment.TopEnd)
                                 .offset(x = WeChatMetrics.BubbleTailProtrusionDp.dp),
                         )
+                        if (revealed && actionsEnabled) {
+                            WeChatActionMenu(
+                                actions = buildList {
+                                    if (canCopy) {
+                                        add(
+                                            WeChatMenuAction(
+                                                icon = Icons.Rounded.ContentCopy,
+                                                label = stringResource(R.string.ui_copy_4edd1d),
+                                                onClick = {
+                                                    @Suppress("DEPRECATION")
+                                                    clipboardManager.setText(AnnotatedString(message.content))
+                                                    haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                                                    revealState?.hide()
+                                                },
+                                            ),
+                                        )
+                                    }
+                                    add(
+                                        WeChatMenuAction(
+                                            icon = Icons.Rounded.Edit,
+                                            label = stringResource(R.string.ui_edit_a7f814),
+                                            onClick = {
+                                                revealState?.hide()
+                                                onEdit()
+                                            },
+                                        ),
+                                    )
+                                    add(
+                                        WeChatMenuAction(
+                                            icon = Icons.Rounded.Delete,
+                                            label = stringResource(R.string.ui_delete_3755f5),
+                                            onClick = {
+                                                revealState?.hide()
+                                                onDelete()
+                                            },
+                                        ),
+                                    )
+                                },
+                                alignEnd = true,
+                                onDismiss = { revealState?.hide() },
+                            )
+                        }
                     }
-                }
-                if (revealed && actionsEnabled) {
-                    WeChatActionMenu(
-                        actions = buildList {
-                            if (canCopy) {
-                                add(
-                                    WeChatMenuAction(
-                                        icon = Icons.Rounded.ContentCopy,
-                                        label = stringResource(R.string.ui_copy_4edd1d),
-                                        onClick = {
-                                            @Suppress("DEPRECATION")
-                                            clipboardManager.setText(AnnotatedString(message.content))
-                                            haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                                            revealState?.hide()
-                                        },
-                                    ),
-                                )
-                            }
-                            add(
-                                WeChatMenuAction(
-                                    icon = Icons.Rounded.Edit,
-                                    label = stringResource(R.string.ui_edit_a7f814),
-                                    onClick = {
-                                        revealState?.hide()
-                                        onEdit()
-                                    },
-                                ),
-                            )
-                            add(
-                                WeChatMenuAction(
-                                    icon = Icons.Rounded.Delete,
-                                    label = stringResource(R.string.ui_delete_3755f5),
-                                    onClick = {
-                                        revealState?.hide()
-                                        onDelete()
-                                    },
-                                ),
-                            )
-                        },
-                    )
                 }
             }
             Spacer(modifier = Modifier.width(WeChatMetrics.AvatarBubbleGapDp.dp))
@@ -940,26 +945,59 @@ internal data class WeChatMenuAction(
 
 /**
  * 微信长按深灰菜单（自己/对方文字/语音共用同一套）：深灰底圆角、白图标白字，
- * 贴气泡下方；项多时在可用宽度内换行，不溢出屏幕。
+ * 以 Popup 浮层贴在长按气泡旁：默认下方，下方不足翻上方，上下都不足钳制在实测可视区内；
+ * 宽度超过可视区时 FlowRow 在可用宽度内换行，高度超过可视区时限高可滚。样式与操作项不变。
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun WeChatActionMenu(
     actions: List<WeChatMenuAction>,
+    alignEnd: Boolean,
+    onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    FlowRow(
-        modifier = modifier
-            .clip(RoundedCornerShape(6.dp))
-            .background(Color(0xFF4C4C4C))
-            .padding(horizontal = 4.dp, vertical = 2.dp),
-        horizontalArrangement = Arrangement.spacedBy(2.dp),
+    val density = LocalDensity.current
+    val visibleArea = LocalWeChatActionMenuVisibleArea.current
+    val visibleBounds = visibleArea?.bounds
+    val gapPx = with(density) { WeChatActionMenuGap.roundToPx() }
+    val marginPx = with(density) { WeChatActionMenuMargin.roundToPx() }
+    val positionProvider = remember(visibleBounds, alignEnd, gapPx, marginPx) {
+        WeChatActionMenuPositionProvider(visibleBounds, alignEnd, gapPx, marginPx)
+    }
+    val maxWidth = visibleBounds?.let { bounds ->
+        with(density) { (bounds.width - marginPx * 2).coerceAtLeast(1).toDp() }
+    } ?: Dp.Infinity
+    val maxHeight = visibleBounds?.let { bounds ->
+        with(density) { (bounds.height - marginPx * 2).coerceAtLeast(1).toDp() }
+    } ?: Dp.Infinity
+    Popup(
+        popupPositionProvider = positionProvider,
+        onDismissRequest = onDismiss,
+        properties = PopupProperties(focusable = false),
     ) {
-        actions.forEach { action ->
-            WeChatActionItem(icon = action.icon, label = action.label, onClick = action.onClick)
+        Box(
+            modifier = Modifier
+                .widthIn(max = maxWidth)
+                .heightIn(max = maxHeight)
+                .verticalScroll(rememberScrollState()),
+        ) {
+            FlowRow(
+                modifier = modifier
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(Color(0xFF4C4C4C))
+                    .padding(horizontal = 4.dp, vertical = 2.dp),
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                actions.forEach { action ->
+                    WeChatActionItem(icon = action.icon, label = action.label, onClick = action.onClick)
+                }
+            }
         }
     }
 }
+
+private val WeChatActionMenuGap = 6.dp
+private val WeChatActionMenuMargin = 8.dp
 
 /** 微信长按操作项：深灰底白图标白字，贴近真微信长按菜单。 */
 @Composable
@@ -1270,6 +1308,95 @@ private fun AgentMessageBlock(
         }
     }
 
+    // 微信长按菜单（浮层）与下方统计行（原位）各自判断显示条件，操作项与行为保持原样。
+    val wechatMenuVisible = wechat != null && actionsRevealed && showCopyAction &&
+        !message.isStreaming && message.content.isNotBlank() && revealComplete
+    val wechatFooterHasStats = showMessageActions && (
+        (message.usage != null && message.usage.hasPerformanceStats) ||
+            (message.characterEditable && message.candidateCount > 1)
+        )
+    val wechatMenuActions: @Composable () -> List<WeChatMenuAction> = {
+        buildList {
+            add(
+                WeChatMenuAction(
+                    icon = ChatActionIcons.Copy,
+                    label = stringResource(R.string.ui_copy_4edd1d),
+                    onClick = {
+                        @Suppress("DEPRECATION")
+                        clipboardManager.setText(AnnotatedString(message.content))
+                        haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                        revealState?.hide()
+                    },
+                ),
+            )
+            if (allowSpeech && speechController != null && speechEnabled) {
+                add(
+                    WeChatMenuAction(
+                        icon = if (speechActive) ChatActionIcons.Stop else ChatActionIcons.Volume,
+                        label = stringResource(
+                            if (speechActive) R.string.speech_read_stop
+                            else R.string.wechat_menu_read_aloud,
+                        ),
+                        onClick = {
+                            revealState?.hide()
+                            if (speechActive) {
+                                speechController.stop()
+                            } else {
+                                speechController.speak(message.id, message.content)
+                            }
+                        },
+                    ),
+                )
+            }
+            if (showMessageActions && message.characterEditable) {
+                add(
+                    WeChatMenuAction(
+                        icon = ChatActionIcons.Edit,
+                        label = stringResource(R.string.ui_edit_a7f814),
+                        onClick = {
+                            revealState?.hide()
+                            if (messageActionsEnabled) onEdit()
+                        },
+                    ),
+                )
+            }
+            if (showMessageActions) {
+                add(
+                    WeChatMenuAction(
+                        icon = ChatActionIcons.Refresh,
+                        label = stringResource(R.string.ui_regenerate_2e1905),
+                        onClick = {
+                            revealState?.hide()
+                            if (messageActionsEnabled) onRegenerate()
+                        },
+                    ),
+                )
+                add(
+                    WeChatMenuAction(
+                        icon = ChatActionIcons.Trash,
+                        label = stringResource(R.string.ui_delete_3755f5),
+                        onClick = {
+                            revealState?.hide()
+                            if (messageActionsEnabled) onDelete()
+                        },
+                    ),
+                )
+            }
+            if (showBranchAction) {
+                add(
+                    WeChatMenuAction(
+                        icon = ChatActionIcons.Branch,
+                        label = stringResource(R.string.wechat_menu_branch),
+                        onClick = {
+                            revealState?.hide()
+                            if (messageActionsEnabled) onBranch()
+                        },
+                    ),
+                )
+            }
+        }
+    }
+
     // 正文与页脚（来源/操作行）拆开：微信模式下只有正文进气泡，操作行留在气泡下方。
     val bodyContent: @Composable () -> Unit = {
         when {
@@ -1356,97 +1483,14 @@ private fun AgentMessageBlock(
             visible = actionsRevealed && showCopyAction &&
                 !message.isStreaming &&
                 message.content.isNotBlank() &&
-                revealComplete,
+                revealComplete &&
+                (wechat == null || wechatFooterHasStats),
             enter = fadeIn(tween(160)) + expandVertically(tween(160), expandFrom = Alignment.Top),
             exit = fadeOut(tween(120)) + shrinkVertically(tween(120), shrinkTowards = Alignment.Top),
         ) {
             if (wechat != null) {
                 Column(modifier = Modifier.padding(top = 6.dp)) {
-                    WeChatActionMenu(
-                        actions = buildList {
-                            add(
-                                WeChatMenuAction(
-                                    icon = ChatActionIcons.Copy,
-                                    label = stringResource(R.string.ui_copy_4edd1d),
-                                    onClick = {
-                                        @Suppress("DEPRECATION")
-                                        clipboardManager.setText(AnnotatedString(message.content))
-                                        haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                                        revealState?.hide()
-                                    },
-                                ),
-                            )
-                            if (allowSpeech && speechController != null && speechEnabled) {
-                                add(
-                                    WeChatMenuAction(
-                                        icon = if (speechActive) ChatActionIcons.Stop else ChatActionIcons.Volume,
-                                        label = stringResource(
-                                            if (speechActive) R.string.speech_read_stop
-                                            else R.string.wechat_menu_read_aloud,
-                                        ),
-                                        onClick = {
-                                            revealState?.hide()
-                                            if (speechActive) {
-                                                speechController.stop()
-                                            } else {
-                                                speechController.speak(message.id, message.content)
-                                            }
-                                        },
-                                    ),
-                                )
-                            }
-                            if (showMessageActions && message.characterEditable) {
-                                add(
-                                    WeChatMenuAction(
-                                        icon = ChatActionIcons.Edit,
-                                        label = stringResource(R.string.ui_edit_a7f814),
-                                        onClick = {
-                                            revealState?.hide()
-                                            if (messageActionsEnabled) onEdit()
-                                        },
-                                    ),
-                                )
-                            }
-                            if (showMessageActions) {
-                                add(
-                                    WeChatMenuAction(
-                                        icon = ChatActionIcons.Refresh,
-                                        label = stringResource(R.string.ui_regenerate_2e1905),
-                                        onClick = {
-                                            revealState?.hide()
-                                            if (messageActionsEnabled) onRegenerate()
-                                        },
-                                    ),
-                                )
-                                add(
-                                    WeChatMenuAction(
-                                        icon = ChatActionIcons.Trash,
-                                        label = stringResource(R.string.ui_delete_3755f5),
-                                        onClick = {
-                                            revealState?.hide()
-                                            if (messageActionsEnabled) onDelete()
-                                        },
-                                    ),
-                                )
-                            }
-                            if (showBranchAction) {
-                                add(
-                                    WeChatMenuAction(
-                                        icon = ChatActionIcons.Branch,
-                                        label = stringResource(R.string.wechat_menu_branch),
-                                        onClick = {
-                                            revealState?.hide()
-                                            if (messageActionsEnabled) onBranch()
-                                        },
-                                    ),
-                                )
-                            }
-                        },
-                    )
-                    if (showMessageActions &&
-                        ((message.usage != null && message.usage.hasPerformanceStats) ||
-                            (message.characterEditable && message.candidateCount > 1))
-                    ) {
+                    if (wechatFooterHasStats) {
                         Row(
                             modifier = Modifier.padding(top = 4.dp),
                             verticalAlignment = Alignment.CenterVertically,
@@ -1612,6 +1656,15 @@ private fun AgentMessageBlock(
                         )
                     }
                     footerContent()
+                    // 菜单浮层锚定在消息内容列（气泡 + 来源/统计行），默认贴在其下方/上方翻转，
+                    // 避免盖住原位的统计行与来源胶囊；无附加行时等价于贴气泡。
+                    if (wechatMenuVisible) {
+                        WeChatActionMenu(
+                            actions = wechatMenuActions(),
+                            alignEnd = false,
+                            onDismiss = { revealState?.hide() },
+                        )
+                    }
                 }
             }
         }

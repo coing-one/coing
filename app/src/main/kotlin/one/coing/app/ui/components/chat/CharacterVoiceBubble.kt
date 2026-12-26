@@ -249,6 +249,49 @@ internal fun CharacterVoiceBubble(
                                 .offset(x = (-WeChatMetrics.BubbleTailProtrusionDp).dp),
                         )
                     }
+                    if (showActions) {
+                        WeChatActionMenu(
+                            actions = buildList {
+                                if (!failed) {
+                                    add(
+                                        WeChatMenuAction(
+                                            icon = ChatActionIcons.Volume,
+                                            label = stringResource(R.string.character_voice_bar_replay),
+                                            onClick = {
+                                                hideActions()
+                                                CharacterVoicePlaybackController.replay(message.id, message.filePath)
+                                            },
+                                        ),
+                                    )
+                                }
+                                add(
+                                    WeChatMenuAction(
+                                        icon = ChatActionIcons.Refresh,
+                                        label = stringResource(R.string.character_voice_bar_resynthesize),
+                                        onClick = {
+                                            hideActions()
+                                            CharacterVoiceBridge.requestRetry(message.id)
+                                        },
+                                    ),
+                                )
+                                add(
+                                    WeChatMenuAction(
+                                        icon = ChatActionIcons.Copy,
+                                        label = stringResource(
+                                            if (textHidden) R.string.character_voice_bar_show_text
+                                            else R.string.character_voice_bar_hide_text,
+                                        ),
+                                        onClick = {
+                                            hideActions()
+                                            CharacterVoiceBridge.toggleTextHidden(message.id)
+                                        },
+                                    ),
+                                )
+                            },
+                            alignEnd = false,
+                            onDismiss = { hideActions() },
+                        )
+                    }
                 }
                 if (unread) {
                     Spacer(modifier = Modifier.width(6.dp))
@@ -267,48 +310,6 @@ internal fun CharacterVoiceBubble(
                 style = MiuixTheme.textStyles.footnote2,
                 color = MiuixTheme.colorScheme.error,
                 modifier = Modifier.padding(top = 4.dp, start = 4.dp, end = 4.dp),
-            )
-        }
-        if (showActions && !synthesizing) {
-            WeChatActionMenu(
-                modifier = Modifier.padding(top = 6.dp),
-                actions = buildList {
-                    if (!failed) {
-                        add(
-                            WeChatMenuAction(
-                                icon = ChatActionIcons.Volume,
-                                label = stringResource(R.string.character_voice_bar_replay),
-                                onClick = {
-                                    hideActions()
-                                    CharacterVoicePlaybackController.replay(message.id, message.filePath)
-                                },
-                            ),
-                        )
-                    }
-                    add(
-                        WeChatMenuAction(
-                            icon = ChatActionIcons.Refresh,
-                            label = stringResource(R.string.character_voice_bar_resynthesize),
-                            onClick = {
-                                hideActions()
-                                CharacterVoiceBridge.requestRetry(message.id)
-                            },
-                        ),
-                    )
-                    add(
-                        WeChatMenuAction(
-                            icon = ChatActionIcons.Copy,
-                            label = stringResource(
-                                if (textHidden) R.string.character_voice_bar_show_text
-                                else R.string.character_voice_bar_hide_text,
-                            ),
-                            onClick = {
-                                hideActions()
-                                CharacterVoiceBridge.toggleTextHidden(message.id)
-                            },
-                        ),
-                    )
-                },
             )
         }
     }
