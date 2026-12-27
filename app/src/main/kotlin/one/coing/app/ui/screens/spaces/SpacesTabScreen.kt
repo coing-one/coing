@@ -102,15 +102,20 @@ internal fun SpacesTabScreen(
             }
         }
     }
+    val cacheClearedMessage = stringResource(R.string.wechat_spaces_cache_cleared)
+    val cachePartialMessage = stringResource(R.string.wechat_spaces_cache_partial)
+    val cacheFailedMessage = stringResource(R.string.wechat_spaces_cache_failed)
+    val spaceLoadFailedMessage = stringResource(R.string.wechat_spaces_load_failed)
+    val spaceAddFailedMessage = stringResource(R.string.wechat_spaces_add_failed)
     LaunchedEffect(Unit) { viewModel.load() }
     LaunchedEffect(viewModel.notice) {
         val notice = viewModel.notice ?: return@LaunchedEffect
         val message = when (notice) {
-            "CACHE_CLEARED" -> context.getString(R.string.wechat_spaces_cache_cleared)
-            "CACHE_PARTIAL" -> context.getString(R.string.wechat_spaces_cache_partial)
-            "CACHE_FAILED" -> context.getString(R.string.wechat_spaces_cache_failed)
-            "SPACE_LOAD_FAILED" -> context.getString(R.string.wechat_spaces_load_failed)
-            else -> context.getString(R.string.wechat_spaces_add_failed)
+            "CACHE_CLEARED" -> cacheClearedMessage
+            "CACHE_PARTIAL" -> cachePartialMessage
+            "CACHE_FAILED" -> cacheFailedMessage
+            "SPACE_LOAD_FAILED" -> spaceLoadFailedMessage
+            else -> spaceAddFailedMessage
         }
         android.widget.Toast.makeText(context.applicationContext, message, android.widget.Toast.LENGTH_SHORT).show()
         viewModel.notice = null

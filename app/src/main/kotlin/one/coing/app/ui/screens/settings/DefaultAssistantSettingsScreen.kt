@@ -21,6 +21,8 @@ import top.yukonga.miuix.kmp.glass.GlassDropdownPreference
 @Composable
 internal fun DefaultAssistantSettingsScreen(onBack: () -> Unit) {
     val context = LocalContext.current
+    val writeFailedMessage = stringResource(R.string.settings_write_failed)
+    val openAssistantFailedMessage = stringResource(R.string.settings_open_assistant_failed)
     val palette = rememberWeChatUiPalette()
     val remote = rememberRemotePrefsState(context)
     val history = remember(context.applicationContext) { EnhancementSettingsHistory(context) }
@@ -39,7 +41,7 @@ internal fun DefaultAssistantSettingsScreen(onBack: () -> Unit) {
             } else {
                 Toast.makeText(
                     context.applicationContext,
-                    context.getString(R.string.settings_write_failed),
+                    writeFailedMessage,
                     Toast.LENGTH_SHORT,
                 ).show()
             }
@@ -49,7 +51,7 @@ internal fun DefaultAssistantSettingsScreen(onBack: () -> Unit) {
         if (!AssistantRoleHelper.openSystemSettings(context)) {
             Toast.makeText(
                 context.applicationContext,
-                context.getString(R.string.settings_open_assistant_failed),
+                openAssistantFailedMessage,
                 Toast.LENGTH_SHORT,
             ).show()
         }

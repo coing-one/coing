@@ -72,6 +72,14 @@ internal fun SpaceViewerScreen(
 ) {
     val palette = rememberWeChatUiPalette()
     val context = LocalContext.current
+    val permissionDeniedMessage = stringResource(R.string.wechat_spaces_permission_denied)
+    val blockedUrlMessage = stringResource(R.string.wechat_spaces_blocked_url)
+    val isolationDegradedMessage = stringResource(R.string.wechat_spaces_isolation_degraded)
+    val linkCopiedMessage = stringResource(R.string.wechat_spaces_link_copied)
+    val openBrowserFailedMessage = stringResource(R.string.wechat_spaces_open_browser_failed)
+    val cacheClearedMessage = stringResource(R.string.wechat_spaces_cache_cleared)
+    val cacheFailedMessage = stringResource(R.string.wechat_spaces_cache_failed)
+    val cachePartialMessage = stringResource(R.string.wechat_spaces_cache_partial)
     if (space == null) {
         val message = when {
             !loadNotice.isNullOrBlank() -> stringResource(R.string.wechat_spaces_load_failed)
@@ -129,7 +137,7 @@ internal fun SpaceViewerScreen(
         if (permissionDeniedTick.intValue > 0) {
             Toast.makeText(
                 context.applicationContext,
-                context.getString(R.string.wechat_spaces_permission_denied),
+                permissionDeniedMessage,
                 Toast.LENGTH_SHORT,
             ).show()
         }
@@ -138,7 +146,7 @@ internal fun SpaceViewerScreen(
         if (blockedTick.intValue > 0) {
             Toast.makeText(
                 context.applicationContext,
-                context.getString(R.string.wechat_spaces_blocked_url),
+                blockedUrlMessage,
                 Toast.LENGTH_SHORT,
             ).show()
         }
@@ -147,7 +155,7 @@ internal fun SpaceViewerScreen(
         if (isolationDegradedTick.intValue > 0) {
             Toast.makeText(
                 context.applicationContext,
-                context.getString(R.string.wechat_spaces_isolation_degraded),
+                isolationDegradedMessage,
                 Toast.LENGTH_LONG,
             ).show()
         }
@@ -272,7 +280,7 @@ internal fun SpaceViewerScreen(
                         clipboard?.setPrimaryClip(ClipData.newPlainText(space.name, effectiveUrl))
                         Toast.makeText(
                             context.applicationContext,
-                            context.getString(R.string.wechat_spaces_link_copied),
+                            linkCopiedMessage,
                             Toast.LENGTH_SHORT,
                         ).show()
                     }
@@ -283,7 +291,7 @@ internal fun SpaceViewerScreen(
                         }.onFailure {
                             Toast.makeText(
                                 context.applicationContext,
-                                context.getString(R.string.wechat_spaces_open_browser_failed),
+                                openBrowserFailedMessage,
                                 Toast.LENGTH_SHORT,
                             ).show()
                         }
@@ -296,16 +304,16 @@ internal fun SpaceViewerScreen(
                     val localCleared = runCatching {
                         SpaceRepository.clearLocalCacheFilesSync(context, space.id)
                     }.isSuccess
-                    val messageRes = when {
+                    val message = when {
                         poolResult == SpaceCacheClearResult.CLEARED && localCleared ->
-                            R.string.wechat_spaces_cache_cleared
+                            cacheClearedMessage
                         poolResult == SpaceCacheClearResult.FAILED && !localCleared ->
-                            R.string.wechat_spaces_cache_failed
-                        else -> R.string.wechat_spaces_cache_partial
+                            cacheFailedMessage
+                        else -> cachePartialMessage
                     }
                     Toast.makeText(
                         context.applicationContext,
-                        context.getString(messageRes),
+                        message,
                         Toast.LENGTH_SHORT,
                     ).show()
                 }

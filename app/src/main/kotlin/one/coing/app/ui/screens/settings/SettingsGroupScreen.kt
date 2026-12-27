@@ -144,6 +144,7 @@ private fun ConversationAppearanceGroup(onNavigate: (AppRoute) -> Unit) {
     }
     val effortOptions = remember(effectiveCapabilities) { effectiveCapabilities?.selectableEfforts.orEmpty() }
     val providerDefaultLabel = stringResource(R.string.conversation_title_settings_reasoning_provider_default)
+    val settingsWriteFailedMessage = stringResource(R.string.settings_write_failed)
     val effortLabels = remember(effortOptions, providerDefaultLabel) {
         effortOptions.map { effort ->
             if (effort == ReasoningEffort.DEFAULT) providerDefaultLabel else effort.displayName
@@ -168,7 +169,7 @@ private fun ConversationAppearanceGroup(onNavigate: (AppRoute) -> Unit) {
             } else {
                 Toast.makeText(
                     context.applicationContext,
-                    context.getString(R.string.settings_write_failed),
+                    settingsWriteFailedMessage,
                     Toast.LENGTH_SHORT,
                 ).show()
             }
@@ -357,6 +358,8 @@ private fun SystemPermissionsGroup(onNavigate: (AppRoute) -> Unit) {
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
     var protectionPending by remember { mutableStateOf(false) }
+    val protectionUnavailableMessage = stringResource(R.string.accessibility_protection_unavailable)
+    val protectionRejectedMessage = stringResource(R.string.accessibility_protection_rejected)
     MeSettingsCard(palette) {
         MeSettingsRow(
             title = stringResource(R.string.ui_permission_health_3048bb),
@@ -386,9 +389,9 @@ private fun SystemPermissionsGroup(onNavigate: (AppRoute) -> Unit) {
                             val failure = when (result.status) {
                                 AccessibilityProtectionClient.ControlStatus.APPLIED -> null
                                 AccessibilityProtectionClient.ControlStatus.UNAVAILABLE ->
-                                    context.getString(R.string.accessibility_protection_unavailable)
+                                    protectionUnavailableMessage
                                 AccessibilityProtectionClient.ControlStatus.REJECTED ->
-                                    context.getString(R.string.accessibility_protection_rejected)
+                                    protectionRejectedMessage
                             }
                             if (failure != null) {
                                 Toast.makeText(context.applicationContext, failure, Toast.LENGTH_SHORT).show()
@@ -469,6 +472,8 @@ private fun AboutGroup() {
     var availableUpdate by remember { mutableStateOf<AppLatestRelease?>(null) }
     var retainedUpdate by remember { mutableStateOf<AppLatestRelease?>(null) }
     if (availableUpdate != null) retainedUpdate = availableUpdate
+    val updateCheckFailedMessage = stringResource(R.string.ui_update_check_failed)
+    val updateAlreadyLatestMessage = stringResource(R.string.ui_update_already_latest)
     val checkForUpdate: () -> Unit = {
         if (!checkingUpdate) {
             checkingUpdate = true
@@ -480,13 +485,13 @@ private fun AboutGroup() {
                 when {
                     release == null -> Toast.makeText(
                         context.applicationContext,
-                        context.getString(R.string.ui_update_check_failed),
+                        updateCheckFailedMessage,
                         Toast.LENGTH_SHORT,
                     ).show()
                     AppUpdateChecker.isNewer(release.version, appVersionName) -> availableUpdate = release
                     else -> Toast.makeText(
                         context.applicationContext,
-                        context.getString(R.string.ui_update_already_latest),
+                        updateAlreadyLatestMessage,
                         Toast.LENGTH_SHORT,
                     ).show()
                 }

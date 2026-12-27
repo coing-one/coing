@@ -11,7 +11,6 @@ import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -140,7 +139,7 @@ internal fun ConversationsScreen(
     val unreadCount = base.count { it.unreadCount > 0 }
     val pinnedCount = base.count { it.isPinned }
 
-    BoxWithConstraints(modifier = Modifier.fillMaxSize().background(palette.page)) {
+    Box(modifier = Modifier.fillMaxSize().background(palette.page)) {
         val layoutDirection = LocalLayoutDirection.current
         val cutout = WindowInsets.displayCutout
             .union(WindowInsets.navigationBars)
