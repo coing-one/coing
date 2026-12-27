@@ -68,6 +68,8 @@ import one.coing.app.data.db.SpaceEntity
 import one.coing.app.ui.app.LocalHorizontalCutoutSides
 import one.coing.app.ui.state.SpacesViewModel
 import one.coing.app.ui.wechat.WeChatCardShape
+import one.coing.app.ui.wechat.WeChatFrostedMenuColumn
+import one.coing.app.ui.wechat.WeChatFrostedMenuItem
 import one.coing.app.ui.wechat.WeChatUiPalette
 import one.coing.app.ui.wechat.weChatDockContentInset
 import one.coing.app.ui.wechat.rememberWeChatUiPalette
@@ -305,15 +307,7 @@ internal fun SpacesTabScreen(
             onDismissRequest = { menuTarget = null },
             properties = PopupProperties(focusable = true),
         ) {
-            Column(
-                modifier = Modifier
-                    .width(220.dp)
-                    .heightIn(max = menuConfig.maxHeight)
-                    .clip(WeChatCardShape)
-                    .background(palette.card)
-                    .verticalScroll(rememberScrollState())
-                    .padding(vertical = 6.dp),
-            ) {
+            WeChatFrostedMenuColumn(palette, menuConfig.maxHeight, menuConfig.maxWidth) {
                 SpaceMenuAction(
                     text = stringResource(
                         if (target.isPinned) R.string.wechat_spaces_unpin else R.string.wechat_spaces_pin,
@@ -626,18 +620,7 @@ private fun SpaceTextField(
 @Composable
 private fun SpaceMenuAction(text: String, destructive: Boolean = false, onClick: () -> Unit) {
     val palette = rememberWeChatUiPalette()
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(horizontal = 18.dp, vertical = 13.dp),
-    ) {
-        Text(
-            text = text,
-            color = if (destructive) palette.unreadDot else palette.textPrimary,
-            fontSize = 15.sp,
-        )
-    }
+    WeChatFrostedMenuItem(text, palette, destructive, onClick)
 }
 
 @Composable

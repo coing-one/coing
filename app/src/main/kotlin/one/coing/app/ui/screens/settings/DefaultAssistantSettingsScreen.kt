@@ -1,13 +1,16 @@
 package one.coing.app.ui.screens.settings
 
 import android.widget.Toast
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import one.coing.app.R
 import one.coing.app.agent.voice.AssistantRoleHelper
 import one.coing.app.config.PowerAssistantTarget
@@ -15,6 +18,7 @@ import one.coing.app.config.Prefs
 import one.coing.app.ui.components.ScaffoldPage
 import one.coing.app.ui.components.currentGlassOverlayBackdrop
 import one.coing.app.ui.state.EnhancementSettingsHistory
+import one.coing.app.ui.wechat.WeChatPageHorizontalMarginDp
 import one.coing.app.ui.wechat.rememberWeChatUiPalette
 import top.yukonga.miuix.kmp.glass.GlassDropdownPreference
 
@@ -61,7 +65,7 @@ internal fun DefaultAssistantSettingsScreen(onBack: () -> Unit) {
         onBack = onBack,
     ) {
         item(key = "assistant") {
-            MeSettingsCard(palette) {
+            MeSettingsCard(palette, Modifier.padding(horizontal = WeChatPageHorizontalMarginDp.dp)) {
                 MeSettingsRow(
                     title = stringResource(R.string.ui_eta_system_assistant_003e9b),
                     onClick = openAssistantSettings,
@@ -90,7 +94,7 @@ internal fun DefaultAssistantSettingsScreen(onBack: () -> Unit) {
         }
         if (remote.prefs != null || remote.hasConnectedFramework) {
             item(key = "circle_to_search") {
-                MeSettingsCard(palette) {
+                MeSettingsCard(palette, Modifier.padding(horizontal = WeChatPageHorizontalMarginDp.dp)) {
                     MeSwitchPref(
                         context = context,
                         prefs = remote.prefs,

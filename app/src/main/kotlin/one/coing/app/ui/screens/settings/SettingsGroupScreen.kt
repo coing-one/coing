@@ -4,6 +4,7 @@ import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
 import android.widget.Toast
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
@@ -43,6 +44,7 @@ import one.coing.app.ui.components.UsageStatsDialog
 import one.coing.app.ui.components.currentGlassOverlayBackdrop
 import one.coing.app.ui.model.AgentModelPickerProjector
 import one.coing.app.ui.navigation.AppRoute
+import one.coing.app.ui.wechat.WeChatPageHorizontalMarginDp
 import one.coing.app.ui.wechat.rememberWeChatUiPalette
 import top.yukonga.miuix.kmp.glass.GlassDialog
 import top.yukonga.miuix.kmp.glass.GlassDropdownPreference
@@ -58,6 +60,8 @@ internal fun SettingsGroupScreen(
     val title = group?.let { stringResource(it.titleRes) } ?: stringResource(R.string.wechat_me_title)
     ScaffoldPage(title = title, onBack = onBack) {
         item(key = "group_content") {
+            // 二级页卡片与一级「我」页同边距（14dp），不贴边、不太满。
+            Column(modifier = Modifier.padding(horizontal = WeChatPageHorizontalMarginDp.dp)) {
             when (group) {
                 SettingsGroupId.ConversationAppearance -> ConversationAppearanceGroup(onNavigate)
                 SettingsGroupId.CapabilitiesTools -> CapabilitiesToolsGroup(onNavigate)
@@ -65,6 +69,7 @@ internal fun SettingsGroupScreen(
                 SettingsGroupId.Data -> DataGroup(onNavigate)
                 SettingsGroupId.About -> AboutGroup()
                 null -> Unit
+            }
             }
         }
     }

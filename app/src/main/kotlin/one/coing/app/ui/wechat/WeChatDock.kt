@@ -37,8 +37,7 @@ import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.blur.BlendColorEntry
 import top.yukonga.miuix.kmp.blur.BlurDefaults
-import top.yukonga.miuix.kmp.blur.ProgressiveBlur
-import top.yukonga.miuix.kmp.blur.progressiveTextureBlur
+import top.yukonga.miuix.kmp.blur.textureBlur
 
 internal fun AppTab.icon(): ImageVector = when (this) {
     AppTab.Conversations -> WeChatChatTabIcon
@@ -55,8 +54,10 @@ internal fun weChatDockContentInset() =
 
 /**
  * 悬浮底部 dock：左右 14、距底 14（加安全区），全圆胶囊。
- * 有 miuix-blur Backdrop 时用真实背景采样模糊（progressiveTextureBlur），
- * 无运行时着色器时退到半透明底；dock 外层不铺黑底，列表内容从其下方滚过。
+ * 有 miuix-blur Backdrop 时用均匀磨砂模糊（textureBlur，整面同强度），
+ * 不用渐进模糊——渐进有一端像素级锐利，看着像玻璃透字。
+ * 无运行时着色器时退到磨砂令牌底色（alpha 0.82）；dock 外层不铺黑底，
+ * 列表内容从其下方滚过，只剩柔和色块。
  */
 @Composable
 internal fun WeChatDock(
@@ -69,11 +70,10 @@ internal fun WeChatDock(
     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val shape = WeChatDockShape
     val blurModifier = if (backdrop != null) {
-        Modifier.progressiveTextureBlur(
+        Modifier.textureBlur(
             backdrop = backdrop,
             shape = shape,
-            gradient = ProgressiveBlur.Bottom.copy(curve = 0.25f),
-            blurRadius = 16f,
+            blurRadius = 24f,
             colors = BlurDefaults.blurColors(
                 blendColors = listOf(BlendColorEntry(palette.dockBackground)),
             ),

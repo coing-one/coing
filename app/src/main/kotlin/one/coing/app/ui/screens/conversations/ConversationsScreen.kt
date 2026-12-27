@@ -79,6 +79,8 @@ import one.coing.app.ui.wechat.WeChatCardShape
 import one.coing.app.ui.wechat.WeChatCardSpacingDp
 import one.coing.app.ui.wechat.WeChatChipShape
 import one.coing.app.ui.wechat.WeChatControlShape
+import one.coing.app.ui.wechat.WeChatFrostedMenuColumn
+import one.coing.app.ui.wechat.WeChatFrostedMenuItem
 import one.coing.app.ui.wechat.WeChatMuteBellIcon
 import one.coing.app.ui.wechat.WeChatUiPalette
 import one.coing.app.ui.wechat.weChatDockContentInset
@@ -326,7 +328,7 @@ internal fun ConversationsScreen(
             onDismissRequest = { showModeMenu = false },
             properties = PopupProperties(focusable = true),
         ) {
-            MenuColumn(palette, menuConfig.maxHeight) {
+            MenuColumn(palette, menuConfig.maxHeight, menuConfig.maxWidth) {
                 MenuItem(stringResource(R.string.wechat_mode_all)) {
                     showModeMenu = false
                     projectFilter = null
@@ -360,7 +362,7 @@ internal fun ConversationsScreen(
             onDismissRequest = { showPlusMenu = false },
             properties = PopupProperties(focusable = true),
         ) {
-            MenuColumn(palette, menuConfig.maxHeight) {
+            MenuColumn(palette, menuConfig.maxHeight, menuConfig.maxWidth) {
                 MenuItem(stringResource(R.string.wechat_new_chat)) {
                     showPlusMenu = false
                     onNewConversation(activeProjectFilter)
@@ -378,7 +380,7 @@ internal fun ConversationsScreen(
             onDismissRequest = { menuTarget = null },
             properties = PopupProperties(focusable = true),
         ) {
-            MenuColumn(palette, menuConfig.maxHeight) {
+            MenuColumn(palette, menuConfig.maxHeight, menuConfig.maxWidth) {
                 MenuItem(
                     stringResource(if (target.isPinned) R.string.wechat_menu_unpin else R.string.wechat_menu_pin),
                 ) {
@@ -711,34 +713,14 @@ private fun ConversationSwipeCard(
 private fun MenuColumn(
     palette: WeChatUiPalette,
     maxHeight: Dp,
+    maxWidth: Dp,
     content: @Composable () -> Unit,
 ) {
-    Column(
-        modifier = Modifier
-            .width(220.dp)
-            .heightIn(max = maxHeight)
-            .clip(WeChatCardShape)
-            .background(palette.card)
-            .verticalScroll(rememberScrollState())
-            .padding(vertical = 6.dp),
-    ) {
-        content()
-    }
+    WeChatFrostedMenuColumn(palette, maxHeight, maxWidth, content)
 }
 
 @Composable
 private fun MenuItem(text: String, destructive: Boolean = false, onClick: () -> Unit) {
     val palette = rememberWeChatUiPalette()
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(horizontal = 18.dp, vertical = 13.dp),
-    ) {
-        Text(
-            text = text,
-            color = if (destructive) palette.unreadDot else palette.textPrimary,
-            fontSize = 15.sp,
-        )
-    }
+    WeChatFrostedMenuItem(text, palette, destructive, onClick)
 }

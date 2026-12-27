@@ -55,6 +55,8 @@ import one.coing.app.R
 import one.coing.app.data.db.SpaceEntity
 import one.coing.app.data.repository.SpaceRepository
 import one.coing.app.ui.wechat.WeChatCardShape
+import one.coing.app.ui.wechat.WeChatFrostedMenuColumn
+import one.coing.app.ui.wechat.WeChatFrostedMenuItem
 import one.coing.app.ui.wechat.WeChatUiPalette
 import one.coing.app.ui.wechat.rememberWeChatMenuPopupConfig
 import one.coing.app.ui.wechat.rememberWeChatUiPalette
@@ -271,7 +273,7 @@ internal fun SpaceViewerScreen(
             onDismissRequest = { showMore = false },
             properties = PopupProperties(focusable = true),
         ) {
-            SpaceMenuCard(palette, menuConfig.maxHeight) {
+            SpaceMenuCard(palette, menuConfig.maxHeight, menuConfig.maxWidth) {
                 // 本地空间的地址是相对文件名，不提供复制链接/在浏览器打开。
                 if (space.type == SpaceRepository.TYPE_URL) {
                     MenuAction(stringResource(R.string.wechat_spaces_copy_link)) {
@@ -377,36 +379,16 @@ private fun ViewerIconButton(
 private fun SpaceMenuCard(
     palette: WeChatUiPalette,
     maxHeight: Dp,
+    maxWidth: Dp,
     content: @Composable () -> Unit,
 ) {
-    Column(
-        modifier = Modifier
-            .width(220.dp)
-            .heightIn(max = maxHeight)
-            .clip(WeChatCardShape)
-            .background(palette.card)
-            .verticalScroll(rememberScrollState())
-            .padding(vertical = 6.dp),
-    ) {
-        content()
-    }
+    WeChatFrostedMenuColumn(palette, maxHeight, maxWidth, content)
 }
 
 @Composable
 private fun MenuAction(text: String, destructive: Boolean = false, onClick: () -> Unit) {
     val palette = rememberWeChatUiPalette()
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(horizontal = 18.dp, vertical = 13.dp),
-    ) {
-        Text(
-            text = text,
-            color = if (destructive) palette.unreadDot else palette.textPrimary,
-            fontSize = 15.sp,
-        )
-    }
+    WeChatFrostedMenuItem(text, palette, destructive, onClick)
 }
 
 @Composable

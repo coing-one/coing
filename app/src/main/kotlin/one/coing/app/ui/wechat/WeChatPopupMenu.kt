@@ -1,13 +1,30 @@
 package one.coing.app.ui.wechat
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.union
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
@@ -16,6 +33,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.PopupPositionProvider
+import top.yukonga.miuix.kmp.basic.Text
 
 /**
  * 居中弹出菜单的窗口配置：必须在 Popup 外层（主窗口组合）读取窗口尺寸与 insets，
@@ -23,6 +41,7 @@ import androidx.compose.ui.window.PopupPositionProvider
  */
 internal data class WeChatMenuPopupConfig(
     val maxHeight: Dp,
+    val maxWidth: Dp,
     val positionProvider: PopupPositionProvider,
 )
 
@@ -34,7 +53,9 @@ internal data class WeChatMenuPopupConfig(
 @Composable
 internal fun rememberWeChatMenuPopupConfig(): WeChatMenuPopupConfig {
     val density = LocalDensity.current
-    val containerHeightPx = LocalWindowInfo.current.containerSize.height
+    val containerSize = LocalWindowInfo.current.containerSize
+    val containerHeightPx = containerSize.height
+    val containerWidthPx = containerSize.width
     val insets = WindowInsets.systemBars
         .union(WindowInsets.displayCutout)
         .union(WindowInsets.ime)
@@ -46,9 +67,15 @@ internal fun rememberWeChatMenuPopupConfig(): WeChatMenuPopupConfig {
     } else {
         (containerHeightPx - topPx - bottomPx - marginPx * 2).coerceAtLeast(0)
     }
-    return remember(containerHeightPx, topPx, bottomPx, marginPx, density) {
+    val maxWidthPx = if (containerWidthPx <= 0) {
+        Int.MAX_VALUE
+    } else {
+        (containerWidthPx - marginPx * 2).coerceAtLeast(0)
+    }
+    return remember(containerHeightPx, containerWidthPx, topPx, bottomPx, marginPx, density) {
         WeChatMenuPopupConfig(
             maxHeight = if (maxHeightPx == Int.MAX_VALUE) Dp.Infinity else with(density) { maxHeightPx.toDp() },
+            maxWidth = if (maxWidthPx == Int.MAX_VALUE) Dp.Infinity else with(density) { maxWidthPx.toDp() },
             positionProvider = WeChatCenteredMenuPositionProvider(
                 topInsetPx = topPx,
                 bottomInsetPx = bottomPx,
@@ -103,3 +130,63 @@ internal fun centeredWeChatMenuOffset(
 }
 
 private val WeChatMenuPopupVerticalMargin = 12.dp
+
+/**
+ * 磨砂浮层菜单容器：与底部 dock 同一套令牌（底色 alpha 0.82、描边、顶部高光），
+ * 宽度 264dp 并按窗口钳制，不溢出屏幕。Popup 是独立窗口，采样不到底下内容做
+ * 真模糊，靠同令牌底色 + 高光保持同一质感语言。
+ */
+@Composable
+internal fun WeChatFrostedMenuColumn(
+    palette: WeChatUiPalette,
+    maxHeight: Dp,
+    maxWidth: Dp,
+    content: @Composable () -> Unit,
+) {
+    val menuWidth = minOf(WeChatFrostedMenuWidthDp.dp, maxWidth)
+    Column(
+        modifier = Modifier
+            .width(menuWidth)
+            .heightIn(max = maxHeight)
+            .clip(WeChatFrostedMenuShape)
+            .background(palette.dockBackground)
+            .border(1.dp, palette.dockBorder, WeChatFrostedMenuShape)
+            .drawWithContent {
+                drawContent()
+                val stroke = 1.dp.toPx()
+                drawLine(
+                    color = palette.dockHighlight,
+                    start = Offset(22.dp.toPx(), stroke / 2f),
+                    end = Offset(size.width - 22.dp.toPx(), stroke / 2f),
+                    strokeWidth = stroke,
+                )
+            }
+            .verticalScroll(rememberScrollState())
+            .padding(vertical = 8.dp),
+    ) {
+        content()
+    }
+}
+
+/** 磨砂菜单条目：高度与字号与列表页协调（16.5sp、上下 16dp）。 */
+@Composable
+internal fun WeChatFrostedMenuItem(
+    text: String,
+    palette: WeChatUiPalette,
+    destructive: Boolean = false,
+    onClick: () -> Unit,
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 20.dp, vertical = 16.dp),
+    ) {
+        Text(
+            text = text,
+            color = if (destructive) palette.unreadDot else palette.textPrimary,
+            fontSize = 16.5.sp,
+            fontWeight = FontWeight.Medium,
+        )
+    }
+}

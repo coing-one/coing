@@ -165,7 +165,7 @@ internal fun ConversationTitleSettingsScreen(
             SmallTitle(groupTitle)
             Card(
                 modifier = Modifier
-                    .padding(horizontal = 12.dp)
+                    .padding(horizontal = 14.dp)
                     .padding(bottom = 12.dp),
             ) {
                 SwitchPreference(

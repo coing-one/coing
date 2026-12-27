@@ -72,6 +72,8 @@ import one.coing.app.ui.components.CharacterAvatar
 import one.coing.app.ui.state.CharacterLibraryStore
 import one.coing.app.ui.wechat.WeChatCardShape
 import one.coing.app.ui.wechat.WeChatControlShape
+import one.coing.app.ui.wechat.WeChatFrostedMenuColumn
+import one.coing.app.ui.wechat.WeChatFrostedMenuItem
 import one.coing.app.ui.wechat.WeChatUiPalette
 import one.coing.app.ui.wechat.weChatDockContentInset
 import one.coing.app.ui.wechat.rememberWeChatUiPalette
@@ -317,15 +319,7 @@ internal fun CharactersTabScreen(
             onDismissRequest = { expertMenuTarget = null },
             properties = PopupProperties(focusable = true),
         ) {
-            Column(
-                modifier = Modifier
-                    .width(220.dp)
-                    .heightIn(max = menuConfig.maxHeight)
-                    .clip(WeChatCardShape)
-                    .background(palette.card)
-                    .verticalScroll(rememberScrollState())
-                    .padding(vertical = 6.dp),
-            ) {
+            WeChatFrostedMenuColumn(palette, menuConfig.maxHeight, menuConfig.maxWidth) {
                 CharacterMenuItem(stringResource(R.string.wechat_expert_copy), palette) {
                     expertMenuTarget = null
                     store.duplicate(target.id) { newId -> onOpenDetail(newId) }
@@ -391,18 +385,7 @@ private fun CharacterMenuItem(
     destructive: Boolean = false,
     onClick: () -> Unit,
 ) {
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(horizontal = 18.dp, vertical = 13.dp),
-    ) {
-        Text(
-            text = text,
-            color = if (destructive) palette.unreadDot else palette.textPrimary,
-            fontSize = 15.sp,
-        )
-    }
+    WeChatFrostedMenuItem(text, palette, destructive, onClick)
 }
 
 @Composable

@@ -65,7 +65,7 @@ internal fun SpeechGroupCard(
     }
     Card(
         modifier = Modifier
-            .padding(horizontal = 12.dp)
+            .padding(horizontal = 14.dp)
             .padding(bottom = 12.dp),
     ) {
         content()
@@ -78,7 +78,7 @@ internal fun SpeechNote(text: String, modifier: Modifier = Modifier) {
         text = text,
         style = MiuixTheme.textStyles.footnote2,
         color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-        modifier = modifier.padding(horizontal = 28.dp).padding(bottom = 12.dp),
+        modifier = modifier.padding(horizontal = 30.dp).padding(bottom = 12.dp),
     )
 }
 
@@ -110,7 +110,7 @@ internal fun SpeechSaveBlock(store: SpeechSettingsStore, validate: () -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 12.dp)
+            .padding(horizontal = 14.dp)
             .padding(top = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {

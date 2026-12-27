@@ -177,7 +177,7 @@ internal fun AppearanceSettingsScreen(onBack: () -> Unit) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(start = 12.dp, top = 8.dp, end = 12.dp, bottom = 12.dp)
+                        .padding(start = 14.dp, top = 8.dp, end = 14.dp, bottom = 12.dp)
                         .selectableGroup(),
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
@@ -207,7 +207,7 @@ internal fun AppearanceSettingsScreen(onBack: () -> Unit) {
             val backdrop = currentGlassOverlayBackdrop()
             Card(
                 modifier = Modifier
-                    .padding(horizontal = 12.dp)
+                    .padding(horizontal = 14.dp)
                     .padding(bottom = 12.dp),
             ) {
                 SwitchPreference(
@@ -274,7 +274,7 @@ internal fun AppearanceSettingsScreen(onBack: () -> Unit) {
             SmallTitle(text = stringResource(R.string.appearance_group_interface))
             Card(
                 modifier = Modifier
-                    .padding(horizontal = 12.dp)
+                    .padding(horizontal = 14.dp)
                     .padding(bottom = 12.dp),
             ) {
                 SwitchPreference(
@@ -320,7 +320,7 @@ internal fun AppearanceSettingsScreen(onBack: () -> Unit) {
             SmallTitle(text = stringResource(R.string.appearance_group_navigation))
             Card(
                 modifier = Modifier
-                    .padding(horizontal = 12.dp)
+                    .padding(horizontal = 14.dp)
                     .padding(bottom = 12.dp),
             ) {
                 SwitchPreference(

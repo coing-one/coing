@@ -483,14 +483,14 @@ internal fun RemoteAgentsScreen(
     ) {
         item(key = "servers") {
             Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 SmallTitle("HAPI 服务器")
                 Column(modifier = Modifier.weight(1f)) {}
                 TextButton(text = "添加", onClick = { showAdd = true })
             }
-            Card(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(bottom = 8.dp)) {
+            Card(modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp).padding(bottom = 8.dp)) {
                 Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     if (servers.isEmpty()) {
                         Text("尚未配置远程服务器", style = MiuixTheme.textStyles.body2, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
@@ -514,7 +514,7 @@ internal fun RemoteAgentsScreen(
         }
         item(key = "connection") {
             val config = selectedConfig
-            Card(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(bottom = 8.dp)) {
+            Card(modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp).padding(bottom = 8.dp)) {
                 Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(
                         text = when (val s = status) {
@@ -550,7 +550,7 @@ internal fun RemoteAgentsScreen(
         item(key = "sessions") {
             if (sessions.isNotEmpty()) {
                 SmallTitle("会话")
-                Card(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(bottom = 8.dp)) {
+                Card(modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp).padding(bottom = 8.dp)) {
                     Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         sessions.forEach { info ->
                             TextButton(
@@ -568,7 +568,7 @@ internal fun RemoteAgentsScreen(
         prompt?.let { activePrompt ->
             item(key = "prompt") {
                 SmallTitle("等待确认")
-                Card(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(bottom = 8.dp)) {
+                Card(modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp).padding(bottom = 8.dp)) {
                     Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(activePrompt.question, style = MiuixTheme.textStyles.body1, color = MiuixTheme.colorScheme.onSurface)
                         if (activePrompt.actions.isNotEmpty()) {
@@ -606,7 +606,7 @@ internal fun RemoteAgentsScreen(
             }
         }
         item(key = "composer") {
-            Card(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(bottom = 24.dp)) {
+            Card(modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp).padding(bottom = 24.dp)) {
                 Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (pendingAttachments.isNotEmpty()) {
                         Text(
@@ -663,7 +663,7 @@ internal fun RemoteAgentsScreen(
 @Composable
 private fun RemoteTurnCard(turn: RemoteTurn) {
     val roleLabel = if (turn.role == "user") "我" else "远程助手"
-    Card(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(bottom = 6.dp)) {
+    Card(modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp).padding(bottom = 6.dp)) {
         Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(
                 text = roleLabel,
@@ -693,7 +693,7 @@ private fun RemoteTurnCard(turn: RemoteTurn) {
 
 @Composable
 private fun RemotePartsCard(parts: List<RemotePart>, running: Boolean) {
-    Card(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(bottom = 6.dp)) {
+    Card(modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp).padding(bottom = 6.dp)) {
         Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(
                 text = if (running) "远程助手（运行中）" else "远程助手",

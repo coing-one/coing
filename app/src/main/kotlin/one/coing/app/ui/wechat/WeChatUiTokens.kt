@@ -51,7 +51,8 @@ private val DarkWeChatUiPalette = WeChatUiPalette(
     chipSelected = Color(0xFF2C2C2E),
     chipText = Color(0xFFD8D8DB),
     chipCount = Color(0xFF8E8E93),
-    dockBackground = Color(0xB81E1E20),
+    // 磨砂表面（dock 与浮层菜单共用）：alpha 0.82，底下只剩柔和色块看不清字。
+    dockBackground = Color(0xD11E1E20),
     dockBorder = Color(0x0FFFFFFF),
     dockHighlight = Color(0x2EFFFFFF),
     dockInnerRing = Color(0x0AFFFFFF),
@@ -80,7 +81,7 @@ private val LightWeChatUiPalette = WeChatUiPalette(
     chipSelected = Color(0xFFE8E8EA),
     chipText = Color(0xFF3A3A3C),
     chipCount = Color(0xFF8E8E93),
-    dockBackground = Color(0xB8FFFFFF),
+    dockBackground = Color(0xD1FFFFFF),
     dockBorder = Color(0x0F000000),
     dockHighlight = Color(0x99FFFFFF),
     dockInnerRing = Color(0x0A000000),
@@ -108,8 +109,14 @@ internal val WeChatControlShape = RoundedCornerShape(14.dp)
 internal val WeChatChipShape = RoundedCornerShape(13.dp)
 internal val WeChatAvatarShape = RoundedCornerShape(13.dp)
 internal val WeChatDockShape = RoundedCornerShape(999.dp)
+/** 磨砂浮层菜单圆角：与 dock 同一语言，略小于全圆胶囊。 */
+internal val WeChatFrostedMenuShape = RoundedCornerShape(22.dp)
 
 internal const val WeChatCardSpacingDp = 7
+/** 一级页与二级页统一的左右边距：卡片不贴边、不太满。 */
+internal const val WeChatPageHorizontalMarginDp = 14
+/** 磨砂浮层菜单目标宽度（实际宽度再按窗口钳制）。 */
+internal const val WeChatFrostedMenuWidthDp = 264
 internal const val WeChatDockHeightDp = 64
 internal const val WeChatDockHorizontalMarginDp = 14
 internal const val WeChatDockBottomMarginDp = 14
