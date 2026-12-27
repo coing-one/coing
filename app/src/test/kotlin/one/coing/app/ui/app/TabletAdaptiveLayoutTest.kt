@@ -259,12 +259,12 @@ class TabletAdaptiveLayoutTest {
             assertNotNull("Dock should expose Spaces tab", findNodeWithLabel(activity, spacesLabel))
             assertNotNull("Dock should expose Me tab", findNodeWithLabel(activity, meLabel))
 
-            // 点「我」进入设置主页：高频区与分组入口可见。
+            // 点「我」进入设置主页：外观切换（跟随系统/浅色/深色）在一级最上面，分组入口可见。
             clickContainingLabel(activity, meLabel)
             pumpFrames(activity, frameClock, frames = 40)
-            val highFreqLabel = activity.getString(R.string.wechat_me_high_freq)
+            val appearanceSystemLabel = activity.getString(R.string.appearance_theme_system)
             val groupLabel = activity.getString(R.string.wechat_me_group_conversation)
-            assertNotNull("Me page should show frequently used section", findNodeWithText(activity, highFreqLabel))
+            assertNotNull("Me page should show appearance switcher", findNodeWithText(activity, appearanceSystemLabel))
             assertNotNull("Me page should show settings groups", findNodeWithText(activity, groupLabel))
 
             // 点分组进二级菜单：组内条目可见。
@@ -281,7 +281,7 @@ class TabletAdaptiveLayoutTest {
             pumpFrames(activity, frameClock, frames = 40)
             assertNotNull(
                 "Back from settings group should return to Me page",
-                findNodeWithText(activity, highFreqLabel),
+                findNodeWithText(activity, appearanceSystemLabel),
             )
         } finally {
             ReflectionHelpers.setField(appInfo, "localeConfigRes", previousLocaleConfig)
