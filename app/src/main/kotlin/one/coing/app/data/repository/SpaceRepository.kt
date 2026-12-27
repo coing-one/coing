@@ -43,6 +43,16 @@ internal object SpaceRepository {
     fun normalizeUrl(raw: String): String? {
         val trimmed = raw.trim()
         if (trimmed.isBlank()) return null
+        // 无 "://" 的写法先判 scheme：javascript:/data:/file: 等一律拒绝，
+        // 不能盲目补 https:// 后把 scheme 当主机名放行；host:port（冒号后为数字）与带点主机名除外。
+        val schemePrefix = Regex("^([a-zA-Z][a-zA-Z0-9+.-]*):(.*)$").matchEntire(trimmed)
+        if (!trimmed.contains("://") && schemePrefix != null) {
+            val (prefix, rest) = schemePrefix.destructured
+            val looksLikeHostPort = rest.firstOrNull()?.isDigit() == true || prefix.contains('.')
+            if (!looksLikeHostPort && prefix.lowercase() != "http" && prefix.lowercase() != "https") {
+                return null
+            }
+        }
         val withScheme = if (trimmed.contains("://")) trimmed else "https://$trimmed"
         val parsed = runCatching { Uri.parse(withScheme) }.getOrNull() ?: return null
         val scheme = parsed.scheme?.lowercase()

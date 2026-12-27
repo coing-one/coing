@@ -225,7 +225,7 @@ class TabletAdaptiveLayoutTest {
 
     @Test
     @Config(qualifiers = "w960dp-h600dp-xhdpi")
-    fun dualPaneSettingsRendersSideBySideSuppressesRootDetailBackAndMigratesAcrossRotation() {
+    fun meTabOpensSettingsGroupAndBackReturnsOnTablet() {
         val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible()
         val activity = controller.get()
         val appInfo = activity.application.applicationInfo
@@ -249,205 +249,63 @@ class TabletAdaptiveLayoutTest {
             }
             pumpFrames(activity, frameClock, frames = 12)
 
-            val settingsRouteLabel = activity.getString(R.string.route_settings)
-            val homePromptLabel = activity.getString(R.string.ui_how_can_i_help_you_e75391)
-            assertNotNull("Tablet Home docked sidebar should expose Settings button", findNodeWithLabel(activity, settingsRouteLabel))
-            assertNotNull("Tablet Home chat stage should render simultaneously", findNodeWithText(activity, homePromptLabel))
+            // 四栏改造后冷启动进会话列表，底部 dock 四个 tab 均在语义树中，侧边栏设置入口已移除。
+            val chatsLabel = activity.getString(R.string.wechat_tab_conversations)
+            val charactersLabel = activity.getString(R.string.wechat_tab_characters)
+            val spacesLabel = activity.getString(R.string.wechat_tab_spaces)
+            val meLabel = activity.getString(R.string.wechat_tab_me)
+            assertNotNull("Dock should expose Chats tab", findNodeWithLabel(activity, chatsLabel))
+            assertNotNull("Dock should expose Characters tab", findNodeWithLabel(activity, charactersLabel))
+            assertNotNull("Dock should expose Spaces tab", findNodeWithLabel(activity, spacesLabel))
+            assertNotNull("Dock should expose Me tab", findNodeWithLabel(activity, meLabel))
 
-            // 从平板停靠侧栏进入设置页：左侧主列表与右侧空状态提示并排呈现。
-            clickByLabel(activity, settingsRouteLabel)
+            // 点「我」进入设置主页：高频区与分组入口可见。
+            clickContainingLabel(activity, meLabel)
             pumpFrames(activity, frameClock, frames = 40)
+            val highFreqLabel = activity.getString(R.string.wechat_me_high_freq)
+            val groupLabel = activity.getString(R.string.wechat_me_group_conversation)
+            assertNotNull("Me page should show frequently used section", findNodeWithText(activity, highFreqLabel))
+            assertNotNull("Me page should show settings groups", findNodeWithText(activity, groupLabel))
 
-            val settingsTitle = activity.getString(R.string.ui_set_up_7debf9)
-            val emptyHint = activity.getString(R.string.settings_select_item_hint)
-            val backLabel = activity.getString(R.string.action_back)
+            // 点分组进二级菜单：组内条目可见。
+            clickContainingLabel(activity, groupLabel)
+            pumpFrames(activity, frameClock, frames = 40)
             val appearanceTitle = activity.getString(R.string.appearance_title)
-            val modelProvidersTitle = activity.getString(R.string.ui_model_provider_e8c7f5)
-            val providerCategoryVideoLabel = activity.getString(R.string.provider_category_video)
-            val speechCategoryLabel = activity.getString(R.string.provider_category_speech)
-            val speechTitle = activity.getString(R.string.speech_settings_title)
-            val speechSettingsSummary = activity.getString(R.string.provider_speech_settings_summary)
-            val speechRecognitionTitle = activity.getString(R.string.speech_recognition_title)
-            val speechSynthesisTitle = activity.getString(R.string.speech_synthesis_title)
-
-            val leftTitleBounds = findNodeWithText(activity, settingsTitle)?.boundsInWindow
-            val hintBounds = findNodeWithText(activity, emptyHint)?.boundsInWindow
-            assertNotNull("Expected left master Settings title", leftTitleBounds)
-            assertNotNull("Expected right detail placeholder hint", hintBounds)
-            assertTrue(
-                "Master Settings and detail placeholder must sit side-by-side: left=$leftTitleBounds right=$hintBounds",
-                leftTitleBounds!!.right < hintBounds!!.left,
-            )
-            assertBackButtonCount(
-                activity,
-                backLabel,
-                1,
-                "Only left master pane should show back button initially",
-            )
-
-            // 点击左侧条目在右栏打开根详情页（depth == 1）：隐藏冗余顶栏返回键。
-            scrollAndClickInMasterSettings(activity, frameClock, appearanceTitle)
-            pumpFrames(activity, frameClock, frames = 12)
-
-            assertEquals("Empty placeholder should disappear once detail item opens", null, findNodeWithText(activity, emptyHint))
-            val lightPreviewBounds = findNodeWithText(activity, activity.getString(R.string.appearance_theme_light))?.boundsInWindow
-            assertNotNull("Appearance detail content should render in right pane", lightPreviewBounds)
-            assertTrue(
-                "Right detail content must render to the right of master list",
-                lightPreviewBounds!!.left > leftTitleBounds.right,
-            )
-            assertBackButtonCount(
-                activity,
-                backLabel,
-                1,
-                "Right root detail page (depth == 1) must hide redundant TopBarBackButton",
-            )
-
-            // 旧语音设置入口已收编进模型提供商页的语音分类：先进入模型提供商根详情（depth == 1），
-            // 再切到语音分类点击收编后的语音设置入口（depth == 2），最后深入语音识别（depth == 3）。
-            scrollAndClickInMasterSettings(activity, frameClock, modelProvidersTitle)
-            pumpFrames(activity, frameClock, frames = 20)
-
-            assertBackButtonCount(
-                activity,
-                backLabel,
-                1,
-                "Model providers root detail page (depth == 1) must hide redundant TopBarBackButton",
-            )
             assertNotNull(
-                "Model providers category tabs should render in right pane",
-                findClickableNodeWithLabel(activity, providerCategoryVideoLabel),
+                "Settings group should show its entries",
+                findNodeWithText(activity, appearanceTitle),
             )
 
-            // 切到语音分类：语音设置入口只在语音分类下出现（设置主列表已无旧入口）。
-            clickByLabel(activity, speechCategoryLabel)
-            pumpFrames(activity, frameClock, frames = 20)
+            // 返回键回「我」主页。
+            clickContainingLabel(activity, activity.getString(R.string.action_back))
+            pumpFrames(activity, frameClock, frames = 40)
             assertNotNull(
-                "Speech category should expose the migrated speech settings entry",
-                findSpeechSettingsEntry(activity, speechTitle, speechSettingsSummary),
+                "Back from settings group should return to Me page",
+                findNodeWithText(activity, highFreqLabel),
             )
-            clickSpeechSettingsEntry(activity, speechTitle, speechSettingsSummary)
-            pumpFrames(activity, frameClock, frames = 40)
-
-            val speechRootBackButtons = assertBackButtonCount(
-                activity,
-                backLabel,
-                2,
-                "Speech settings detail (depth == 2) must show right-pane TopBarBackButton",
-            )
-            assertTrue(
-                "Right-pane back button should sit in the right detail pane",
-                speechRootBackButtons[1].boundsInWindow.left > 600f,
-            )
-            assertNotNull(
-                "Speech settings screen should render speech recognition entry",
-                findClickableNodeWithLabel(activity, speechRecognitionTitle),
-            )
-
-            // 继续深入语音识别（depth == 3）：右栏保持返回键，点击仅退回上一级。
-            clickByLabel(activity, speechRecognitionTitle)
-            pumpFrames(activity, frameClock, frames = 40)
-
-            val nestedBackButtons = assertBackButtonCount(
-                activity,
-                backLabel,
-                2,
-                "Drilling into nested SpeechRecognition detail (depth == 3) must show right-pane TopBarBackButton",
-            )
-            assertTrue(
-                "Right-pane back button should sit in the right detail pane",
-                nestedBackButtons[1].boundsInWindow.left > 600f,
-            )
-
-            // 旋至窄屏竖屏（420dp < 761dp）：无缝将右栏详情栈迁移回主导航栈，保留当前三级子页面不丢失。
-            applyRuntimeQualifiers(activity, "w420dp-h880dp-xhdpi")
-            pumpFrames(activity, frameClock, frames = 12)
-
-            assertNotNull(
-                "Active 3rd-level detail title must survive wide -> narrow rotation",
-                findNodeWithText(activity, speechRecognitionTitle),
-            )
-            assertEquals(
-                "Master Settings list should not remain side-by-side on narrow screen",
-                null,
-                findNodeWithText(activity, settingsTitle),
-            )
-            // 窄屏下顶层三级详情页自带返回按钮，且左移脱离右栏范围（x < 100px）。
-            val narrowTopBackButton = findBackButtons(activity, backLabel).last()
-            assertTrue(
-                "Expected full-screen detail back button near left edge on narrow screen, got ${narrowTopBackButton.boundsInWindow}",
-                narrowTopBackButton.boundsInWindow.left < 100f,
-            )
-
-            // 再旋回平板横屏（960dp >= 761dp）：主导航栈尾部详情路径自动迁回右栏并恢复双栏主从视图。
-            applyRuntimeQualifiers(activity, "w960dp-h600dp-xhdpi")
-            pumpFrames(activity, frameClock, frames = 12)
-
-            assertNotNull("Master Settings should reappear on left after rotating back to wide", findNodeWithText(activity, settingsTitle))
-            assertNotNull("3rd-level SpeechRecognition detail must stay active on right after rotating back to wide", findNodeWithText(activity, speechRecognitionTitle))
-            val restoredBackButtons = assertBackButtonCount(
-                activity,
-                backLabel,
-                2,
-                "Rotating back to wide screen must restore 2 back buttons (master + top detail)",
-            )
-
-            // 点击右栏返回按钮：只退一层到语音设置详情（depth == 2），右栏返回键仍在。
-            val poppedRight = restoredBackButtons[1].config[SemanticsActions.OnClick].action?.invoke()
-            assertEquals(true, poppedRight)
-            pumpFrames(activity, frameClock, frames = 40)
-            assertBackButtonCount(
-                activity,
-                backLabel,
-                2,
-                "Popping SpeechRecognition must return exactly one level to SpeechSettings (depth == 2)",
-            )
-            assertNotNull(
-                "SpeechSettings content should be visible after single-level pop",
-                findClickableNodeWithLabel(activity, speechSynthesisTitle),
-            )
-
-            // 再点右栏返回按钮：退回模型提供商根详情页（depth == 1），右栏返回键隐藏。
-            val secondRightBack = findBackButtons(activity, backLabel)
-                .sortedBy { it.boundsInWindow.left }[1]
-            assertEquals(true, secondRightBack.config[SemanticsActions.OnClick].action?.invoke())
-            pumpFrames(activity, frameClock, frames = 40)
-            assertBackButtonCount(
-                activity,
-                backLabel,
-                1,
-                "Root detail page (depth == 1) must hide redundant TopBarBackButton",
-            )
-            assertEquals(
-                "SpeechSettings detail must be popped after returning to Model providers root detail",
-                null,
-                findClickableNodeWithLabel(activity, speechSynthesisTitle),
-            )
-            assertNotNull(
-                "Model providers root detail should remain active after popping to depth == 1",
-                findClickableNodeWithLabel(activity, providerCategoryVideoLabel),
-            )
-
-            // 点击左栏返回按钮退出设置页：退场滑出动画期间右栏不得闪烁回“选择一个设置项”空状态。
-            val exitSettingsButton = findBackButtons(activity, backLabel).single()
-            assertEquals(true, exitSettingsButton.config[SemanticsActions.OnClick].action?.invoke())
-            pumpFrames(activity, frameClock, frames = 3)
-            assertEquals(
-                "Exiting Dual-Pane Settings must not flash empty placeholder mid-transition",
-                null,
-                findNodeWithText(activity, emptyHint),
-            )
-            pumpFrames(activity, frameClock, frames = 40)
-            assertNotNull("Should return to Home after exiting Settings", findNodeWithText(activity, homePromptLabel))
-
-            // 退场彻底卸载后重新打开设置页：右栏已清理完毕并恢复初始空状态提示。
-            clickByLabel(activity, settingsRouteLabel)
-            pumpFrames(activity, frameClock, frames = 40)
-            assertNotNull("Re-opening Dual-Pane Settings should start with clean placeholder", findNodeWithText(activity, emptyHint))
         } finally {
             ReflectionHelpers.setField(appInfo, "localeConfigRes", previousLocaleConfig)
             tearDownActivity(controller, scope, recomposer)
         }
+    }
+
+    // dock tab 与设置行都是「可点击父节点 + 文本子节点」的未合并语义，
+    // 按文本节点中心点找包含它的最小可点击祖先再触发点击。
+    private fun clickContainingLabel(activity: ComponentActivity, label: String) {
+        val labelNode = findNodeWithLabel(activity, label)
+            ?: error("Expected node with label '$label'")
+        val bounds = labelNode.boundsInWindow
+        val centerX = (bounds.left + bounds.right) / 2f
+        val centerY = (bounds.top + bounds.bottom) / 2f
+        val target = collectSemanticsNodes(activity.window.decorView)
+            .filter { node ->
+                node.config.contains(SemanticsActions.OnClick) &&
+                    centerX in node.boundsInWindow.left..node.boundsInWindow.right &&
+                    centerY in node.boundsInWindow.top..node.boundsInWindow.bottom
+            }
+            .minByOrNull { it.boundsInWindow.width * it.boundsInWindow.height }
+            ?: error("Expected clickable ancestor containing label '$label'")
+        assertEquals(true, target.config[SemanticsActions.OnClick].action?.invoke())
     }
 
     @Test

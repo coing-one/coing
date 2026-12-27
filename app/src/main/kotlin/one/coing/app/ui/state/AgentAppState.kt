@@ -1249,6 +1249,8 @@ internal class AgentAppState(
                     conversationId, restored, conversationTitles[conversationId].orEmpty(),
                     conversationUpdatedAt[conversationId] ?: 0L,
                     conversationId in conversationPinnedIds,
+                    lastReadAt = conversationLastReadAt[conversationId] ?: 0L,
+                    isMuted = conversationId in conversationMutedIds,
                 )
                 val latest = conversationsById[conversationId] ?: return@withLock false
                 updateConversation(conversationId, restored.copy(
@@ -1402,6 +1404,8 @@ internal class AgentAppState(
                     conversationPersistence.adoptConversation(
                         conversationId, window, title, updatedAt,
                         conversationId in conversationPinnedIds,
+                        lastReadAt = conversationLastReadAt[conversationId] ?: 0L,
+                        isMuted = conversationId in conversationMutedIds,
                     )
                     val latest = conversationsById[conversationId] ?: return@withLock
                     if (historyPageVersion != pageVersion || !latest.canReplaceMessageWindowOf(state)) return@withLock

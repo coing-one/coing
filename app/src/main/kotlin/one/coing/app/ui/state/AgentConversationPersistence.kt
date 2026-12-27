@@ -56,8 +56,17 @@ internal class AgentConversationPersistence(initial: AgentConversationStore.Snap
         updatedAt: Long,
         isPinned: Boolean = false,
         projectId: String? = null,
+        lastReadAt: Long? = null,
+        isMuted: Boolean? = null,
     ) = mutex.withLock {
-        saved = saved + (id to Content(state, title, updatedAt, isPinned, projectId))
+        // 采纳已持久化窗口只换消息窗口，不重置已读/免打扰基线；
+        // 未显式传入时沿用旧基线，避免下次保存把未变更的会话行整行重写。
+        val previous = saved[id]
+        saved = saved + (id to Content(
+            state, title, updatedAt, isPinned, projectId,
+            lastReadAt = lastReadAt ?: previous?.lastReadAt ?: 0L,
+            isMuted = isMuted ?: previous?.isMuted ?: false,
+        ))
     }
 
     /**
