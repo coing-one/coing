@@ -319,7 +319,7 @@ class GlassComponentsTest {
 
     @Test
     @Config(application = EtaApp::class, sdk = [36])
-    fun appearanceSettingsScreen_exposesCmfPaletteAndSwitchesThemeMode() {
+    fun appearanceSettingsScreen_exposesCmfPaletteWithoutThemeModeSelection() {
         val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible()
         val activity = controller.get()
         val frameClock = BroadcastFrameClock()
@@ -368,16 +368,14 @@ class GlassComponentsTest {
             clickByText(activity, activity.getString(R.string.appearance_palette_cmf))
             repeat(4) { pumpFrames(activity, frameClock) }
 
-            // 验证顶部浅色/深色预览卡片与跟随系统开关可见并可点击切换
+            // 主题模式只在「我」页合并卡里选：子页不再出现浅色/深色预览与跟随系统开关
             val visibleTexts = collectAllTexts(activity)
             assertTrue(
-                "Expected Light and Dark preview cards. Available: $visibleTexts",
-                visibleTexts.contains(activity.getString(R.string.appearance_theme_light)) &&
-                    visibleTexts.contains(activity.getString(R.string.appearance_theme_dark)) &&
-                    visibleTexts.contains(activity.getString(R.string.appearance_theme_system)),
+                "Expected no theme mode selection on appearance subpage. Available: $visibleTexts",
+                !visibleTexts.contains(activity.getString(R.string.appearance_theme_light)) &&
+                    !visibleTexts.contains(activity.getString(R.string.appearance_theme_dark)) &&
+                    !visibleTexts.contains(activity.getString(R.string.appearance_theme_system)),
             )
-            clickByText(activity, activity.getString(R.string.appearance_theme_dark))
-            repeat(2) { pumpFrames(activity, frameClock) }
             appearance = appearance.copy(themeMode = AppearanceThemeMode.DARK, monetEnabled = false)
             repeat(4) { pumpFrames(activity, frameClock) }
             assertTrue(collectAllTexts(activity).any { it == activity.getString(R.string.appearance_title) })
