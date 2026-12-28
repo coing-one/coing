@@ -1,13 +1,17 @@
 package one.coing.app.ui.screens.conversations
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -45,6 +49,8 @@ import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -54,6 +60,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -70,6 +81,7 @@ import androidx.compose.ui.window.PopupProperties
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 import one.coing.app.R
+import one.coing.app.config.Prefs
 import one.coing.app.ui.app.LocalHorizontalCutoutSides
 import one.coing.app.ui.components.CharacterAvatar
 import one.coing.app.ui.model.ConversationPaneUiState
@@ -81,16 +93,56 @@ import one.coing.app.ui.wechat.WeChatChipShape
 import one.coing.app.ui.wechat.WeChatControlShape
 import one.coing.app.ui.wechat.WeChatFrostedMenuColumn
 import one.coing.app.ui.wechat.WeChatFrostedMenuItem
+import one.coing.app.ui.wechat.WeChatMenuAnchorAlignment
 import one.coing.app.ui.wechat.WeChatMuteBellIcon
 import one.coing.app.ui.wechat.WeChatUiPalette
 import one.coing.app.ui.wechat.weChatDockContentInset
 import one.coing.app.ui.wechat.weChatUnreadBadge
+import one.coing.app.ui.wechat.rememberWeChatAnchoredMenuConfig
 import one.coing.app.ui.wechat.rememberWeChatMenuPopupConfig
 import one.coing.app.ui.wechat.rememberWeChatUiPalette
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
 
-private enum class ConversationChip { All, Unread, Pinned }
+/** 会话分组 chip：默认=无角色会话，角色=有角色会话。声明顺序即初始顺序。 */
+internal enum class ConversationChip { Default, All, Unread, Pinned, Character }
+
+internal val DefaultConversationChipOrder: List<ConversationChip> = ConversationChip.entries
+
+/** 清洗持久化的 chip 顺序：丢未知/重复项，缺失项按默认序补尾。 */
+internal fun sanitizeConversationChipOrder(raw: String?): List<ConversationChip> {
+    val parsed = raw.orEmpty().split(',')
+        .mapNotNull { name -> ConversationChip.entries.firstOrNull { it.name == name.trim() } }
+        .distinct()
+    return parsed + DefaultConversationChipOrder.filter { it !in parsed }
+}
+
+internal fun encodeConversationChipOrder(order: List<ConversationChip>): String =
+    order.joinToString(",") { it.name }
+
+/** 把 fromIndex 的 chip 移到 toIndex（拖动换位纯逻辑，越界原样返回）。 */
+internal fun moveConversationChip(
+    order: List<ConversationChip>,
+    fromIndex: Int,
+    toIndex: Int,
+): List<ConversationChip> {
+    if (fromIndex !in order.indices || toIndex !in order.indices || fromIndex == toIndex) return order
+    return order.toMutableList().apply { add(toIndex, removeAt(fromIndex)) }
+}
+
+/** chip 过滤谓词：默认=无角色名，角色=有角色名。 */
+internal fun conversationChipMatches(
+    chip: ConversationChip,
+    characterName: String?,
+    unreadCount: Int,
+    isPinned: Boolean,
+): Boolean = when (chip) {
+    ConversationChip.Default -> characterName.isNullOrBlank()
+    ConversationChip.All -> true
+    ConversationChip.Unread -> unreadCount > 0
+    ConversationChip.Pinned -> isPinned
+    ConversationChip.Character -> !characterName.isNullOrBlank()
+}
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -111,14 +163,31 @@ internal fun ConversationsScreen(
 ) {
     val palette = rememberWeChatUiPalette()
     var query by rememberSaveable { mutableStateOf("") }
-    var chipName by rememberSaveable { mutableStateOf(ConversationChip.All.name) }
-    val chip = ConversationChip.entries.firstOrNull { it.name == chipName } ?: ConversationChip.All
+    val chipPrefs = remember { Prefs.localAgentPreferences() }
+    val chipOrderState = remember {
+        mutableStateOf(
+            sanitizeConversationChipOrder(
+                chipPrefs?.getString(Prefs.Keys.CONVERSATION_CHIP_ORDER, null),
+            ),
+        )
+    }
+    val chipOrder = chipOrderState.value
+    // 初始选中 = 顺序第一项（默认序为「默认」；拖动改序后下次进来按新第一项）。
+    var chipName by rememberSaveable { mutableStateOf(chipOrder.first().name) }
+    val chip = ConversationChip.entries.firstOrNull { it.name == chipName } ?: chipOrder.first()
+    val draggingChipState = remember { mutableStateOf<ConversationChip?>(null) }
+    val chipDragOffsetState = remember { mutableFloatStateOf(0f) }
+    val chipWidths = remember { mutableStateMapOf<ConversationChip, Int>() }
+    val haptic = LocalHapticFeedback.current
+    val chipSpacingPx = with(LocalDensity.current) { 4.dp.toPx() }
     var projectFilter by rememberSaveable { mutableStateOf<String?>(null) }
     var showModeMenu by remember { mutableStateOf(false) }
     var showPlusMenu by remember { mutableStateOf(false) }
     var menuTarget by remember { mutableStateOf<ConversationSummaryUi?>(null) }
     val dockInset = weChatDockContentInset()
     val menuConfig = rememberWeChatMenuPopupConfig()
+    val modeMenuConfig = rememberWeChatAnchoredMenuConfig(WeChatMenuAnchorAlignment.Start)
+    val plusMenuConfig = rememberWeChatAnchoredMenuConfig(WeChatMenuAnchorAlignment.End)
     val activeProjectFilter = projectFilter?.takeIf { id -> state.projects.any { it.id == id } }
 
     val base = remember(state.conversations, query, activeProjectFilter) {
@@ -131,15 +200,17 @@ internal fun ConversationsScreen(
         }
     }
     val visible = remember(base, chip) {
-        when (chip) {
-            ConversationChip.All -> base
-            ConversationChip.Unread -> base.filter { it.unreadCount > 0 }
-            ConversationChip.Pinned -> base.filter { it.isPinned }
+        base.filter {
+            conversationChipMatches(chip, it.characterName, it.unreadCount, it.isPinned)
         }
     }
-    val allCount = base.size
-    val unreadCount = base.count { it.unreadCount > 0 }
-    val pinnedCount = base.count { it.isPinned }
+    val chipCounts = remember(base) {
+        ConversationChip.entries.associateWith { entry ->
+            base.count {
+                conversationChipMatches(entry, it.characterName, it.unreadCount, it.isPinned)
+            }
+        }
+    }
 
     Box(modifier = Modifier.fillMaxSize().background(palette.page)) {
         val layoutDirection = LocalLayoutDirection.current
@@ -193,6 +264,42 @@ internal fun ConversationsScreen(
                             tint = palette.textSecondary,
                             modifier = Modifier.size(16.dp),
                         )
+                    }
+
+                    // 模式菜单锚定在「会话」按钮正下方展开（左缘对齐），Popup 放在按钮 Box 内。
+                    if (showModeMenu) {
+                        Popup(
+                            popupPositionProvider = modeMenuConfig.positionProvider,
+                            onDismissRequest = { showModeMenu = false },
+                            properties = PopupProperties(focusable = true),
+                        ) {
+                            MenuColumn(palette, modeMenuConfig.maxHeight, modeMenuConfig.maxWidth) {
+                                MenuItem(stringResource(R.string.wechat_mode_all)) {
+                                    showModeMenu = false
+                                    projectFilter = null
+                                }
+                                state.projects.forEach { project ->
+                                    MenuItem(project.name) {
+                                        showModeMenu = false
+                                        projectFilter = project.id
+                                    }
+                                }
+                                if (activeProjectFilter != null) {
+                                    MenuItem(stringResource(R.string.wechat_project_rename)) {
+                                        showModeMenu = false
+                                        onRenameProject(activeProjectFilter)
+                                    }
+                                    MenuItem(stringResource(R.string.wechat_project_delete), destructive = true) {
+                                        showModeMenu = false
+                                        onDeleteProject(activeProjectFilter)
+                                    }
+                                }
+                                MenuItem(stringResource(R.string.wechat_menu_new_project)) {
+                                    showModeMenu = false
+                                    onCreateProject()
+                                }
+                            }
+                        }
                     }
                 }
                 Box(
@@ -251,9 +358,31 @@ internal fun ConversationsScreen(
                         tint = palette.textPrimary,
                         modifier = Modifier.size(21.dp),
                     )
+
+                    // + 长按菜单同样锚定在其按钮下方（右缘对齐）。
+                    if (showPlusMenu) {
+                        Popup(
+                            popupPositionProvider = plusMenuConfig.positionProvider,
+                            onDismissRequest = { showPlusMenu = false },
+                            properties = PopupProperties(focusable = true),
+                        ) {
+                            MenuColumn(palette, plusMenuConfig.maxHeight, plusMenuConfig.maxWidth) {
+                                MenuItem(stringResource(R.string.wechat_new_chat)) {
+                                    showPlusMenu = false
+                                    onNewConversation(activeProjectFilter)
+                                }
+                                MenuItem(stringResource(R.string.wechat_new_character_chat)) {
+                                    showPlusMenu = false
+                                    onNewCharacterConversation()
+                                }
+                            }
+                        }
+                    }
                 }
             }
 
+            // 分组 chips：默认/全部/未读/置顶/角色（初始序），长按横向拖动排序、松手持久化；
+            // 拖动期间禁用横滚防手势打架，计数基于当前搜索/项目过滤后的 base。
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -261,37 +390,87 @@ internal fun ConversationsScreen(
                     .padding(top = 12.dp, bottom = 4.dp)
                     .clip(WeChatCardShape)
                     .background(palette.groupBar)
-                    .padding(6.dp),
+                    .horizontalScroll(
+                        rememberScrollState(),
+                        enabled = draggingChipState.value == null,
+                    )
+                    .padding(5.dp),
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                ConversationChipItem(
-                    text = stringResource(R.string.wechat_chip_all),
-                    count = allCount,
-                    selected = chip == ConversationChip.All,
-                    palette = palette,
-                    onClick = { chipName = ConversationChip.All.name },
-                )
-                ConversationChipItem(
-                    text = stringResource(R.string.wechat_chip_unread),
-                    count = unreadCount,
-                    selected = chip == ConversationChip.Unread,
-                    palette = palette,
-                    onClick = { chipName = ConversationChip.Unread.name },
-                )
-                ConversationChipItem(
-                    text = stringResource(R.string.wechat_chip_pinned),
-                    count = pinnedCount,
-                    selected = chip == ConversationChip.Pinned,
-                    palette = palette,
-                    onClick = { chipName = ConversationChip.Pinned.name },
-                )
+                chipOrder.forEach { entry ->
+                    ConversationChipItem(
+                        text = stringResource(
+                            when (entry) {
+                                ConversationChip.Default -> R.string.wechat_chip_default
+                                ConversationChip.All -> R.string.wechat_chip_all
+                                ConversationChip.Unread -> R.string.wechat_chip_unread
+                                ConversationChip.Pinned -> R.string.wechat_chip_pinned
+                                ConversationChip.Character -> R.string.wechat_chip_character
+                            },
+                        ),
+                        count = chipCounts[entry] ?: 0,
+                        selected = chip == entry,
+                        dragging = draggingChipState.value == entry,
+                        dragOffsetPx = if (draggingChipState.value == entry) {
+                            chipDragOffsetState.floatValue
+                        } else {
+                            0f
+                        },
+                        palette = palette,
+                        onClick = { chipName = entry.name },
+                        onMeasured = { widthPx -> chipWidths[entry] = widthPx },
+                        onDragStart = {
+                            draggingChipState.value = entry
+                            chipDragOffsetState.floatValue = 0f
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        },
+                        onDrag = { deltaPx ->
+                            chipDragOffsetState.floatValue += deltaPx
+                            // 中心越过邻居中心即换位，并补偿布局位移保持视觉连续。
+                            val spacingPx = chipSpacingPx
+                            var guard = 0
+                            while (guard++ < ConversationChip.entries.size) {
+                                val order = chipOrderState.value
+                                val index = order.indexOf(entry)
+                                if (index < 0) break
+                                val widths = order.map { chipWidths[it] ?: 0 }
+                                if (widths.any { it <= 0 }) break
+                                val centers = widths.indices.map { i ->
+                                    widths.take(i).sum() + spacingPx * i + widths[i] / 2f
+                                }
+                                val draggedCenter = centers[index] + chipDragOffsetState.floatValue
+                                when {
+                                    index < order.lastIndex && draggedCenter > centers[index + 1] -> {
+                                        chipOrderState.value = moveConversationChip(order, index, index + 1)
+                                        chipDragOffsetState.floatValue -= widths[index + 1] + spacingPx
+                                    }
+                                    index > 0 && draggedCenter < centers[index - 1] -> {
+                                        chipOrderState.value = moveConversationChip(order, index, index - 1)
+                                        chipDragOffsetState.floatValue += widths[index - 1] + spacingPx
+                                    }
+                                    else -> break
+                                }
+                            }
+                        },
+                        onDragEnd = {
+                            chipPrefs?.edit()
+                                ?.putString(
+                                    Prefs.Keys.CONVERSATION_CHIP_ORDER,
+                                    encodeConversationChipOrder(chipOrderState.value),
+                                )
+                                ?.apply()
+                            draggingChipState.value = null
+                            chipDragOffsetState.floatValue = 0f
+                        },
+                    )
+                }
             }
 
             if (visible.isEmpty()) {
                 ConversationEmptyState(
                     palette = palette,
-                    isSearching = query.isNotBlank() || chip != ConversationChip.All || activeProjectFilter != null,
+                    isSearching = query.isNotBlank() || activeProjectFilter != null || base.isNotEmpty(),
                     onNewConversation = { onNewConversation(activeProjectFilter) },
                 )
             } else {
@@ -322,58 +501,6 @@ internal fun ConversationsScreen(
         }
     }
 
-    if (showModeMenu) {
-        Popup(
-            popupPositionProvider = menuConfig.positionProvider,
-            onDismissRequest = { showModeMenu = false },
-            properties = PopupProperties(focusable = true),
-        ) {
-            MenuColumn(palette, menuConfig.maxHeight, menuConfig.maxWidth) {
-                MenuItem(stringResource(R.string.wechat_mode_all)) {
-                    showModeMenu = false
-                    projectFilter = null
-                }
-                state.projects.forEach { project ->
-                    MenuItem(project.name) {
-                        showModeMenu = false
-                        projectFilter = project.id
-                    }
-                }
-                if (activeProjectFilter != null) {
-                    MenuItem(stringResource(R.string.wechat_project_rename)) {
-                        showModeMenu = false
-                        onRenameProject(activeProjectFilter)
-                    }
-                    MenuItem(stringResource(R.string.wechat_project_delete), destructive = true) {
-                        showModeMenu = false
-                        onDeleteProject(activeProjectFilter)
-                    }
-                }
-                MenuItem(stringResource(R.string.wechat_menu_new_project)) {
-                    showModeMenu = false
-                    onCreateProject()
-                }
-            }
-        }
-    }
-    if (showPlusMenu) {
-        Popup(
-            popupPositionProvider = menuConfig.positionProvider,
-            onDismissRequest = { showPlusMenu = false },
-            properties = PopupProperties(focusable = true),
-        ) {
-            MenuColumn(palette, menuConfig.maxHeight, menuConfig.maxWidth) {
-                MenuItem(stringResource(R.string.wechat_new_chat)) {
-                    showPlusMenu = false
-                    onNewConversation(activeProjectFilter)
-                }
-                MenuItem(stringResource(R.string.wechat_new_character_chat)) {
-                    showPlusMenu = false
-                    onNewCharacterConversation()
-                }
-            }
-        }
-    }
     menuTarget?.let { target ->
         Popup(
             popupPositionProvider = menuConfig.positionProvider,
@@ -421,29 +548,62 @@ private fun ConversationChipItem(
     text: String,
     count: Int,
     selected: Boolean,
+    dragging: Boolean,
+    dragOffsetPx: Float,
     palette: WeChatUiPalette,
     onClick: () -> Unit,
+    onMeasured: (Int) -> Unit,
+    onDragStart: () -> Unit,
+    onDrag: (Float) -> Unit,
+    onDragEnd: () -> Unit,
 ) {
+    val chipColor by animateColorAsState(
+        targetValue = if (selected || dragging) palette.chipSelected else Color.Transparent,
+        animationSpec = tween(durationMillis = 180),
+        label = "conversationChip",
+    )
     Row(
         modifier = Modifier
-            .height(36.dp)
+            .offset { IntOffset(dragOffsetPx.roundToInt(), 0) }
+            .zIndex(if (dragging) 1f else 0f)
+            .height(34.dp)
+            .onGloballyPositioned { coordinates -> onMeasured(coordinates.size.width) }
             .clip(WeChatChipShape)
-            .background(if (selected) palette.chipSelected else Color.Transparent)
+            .background(chipColor)
+            .border(
+                1.dp,
+                if (selected || dragging) palette.cardBorder else Color.Transparent,
+                WeChatChipShape,
+            )
+            // 长按才进入拖动；普通点击仍是切换筛选（移动超 slop 后 clickable 自动取消）。
+            .pointerInput(text) {
+                detectDragGesturesAfterLongPress(
+                    onDragStart = { onDragStart() },
+                    onDragEnd = { onDragEnd() },
+                    onDragCancel = { onDragEnd() },
+                    onDrag = { change, dragAmount ->
+                        change.consume()
+                        onDrag(dragAmount.x)
+                    },
+                )
+            }
             .clickable(onClick = onClick)
-            .padding(horizontal = 13.dp),
+            .padding(horizontal = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         Text(
             text = text,
             color = if (selected) palette.textPrimary else palette.chipText,
-            fontSize = 14.5.sp,
+            fontSize = 13.5.sp,
             fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
+            maxLines = 1,
         )
         Text(
             text = count.toString(),
             color = palette.chipCount,
-            fontSize = 13.5.sp,
+            fontSize = 12.5.sp,
+            maxLines = 1,
         )
     }
 }

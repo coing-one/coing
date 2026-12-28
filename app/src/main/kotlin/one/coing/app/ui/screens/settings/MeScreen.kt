@@ -2,6 +2,8 @@ package one.coing.app.ui.screens.settings
 
 import android.content.Context
 import android.widget.Toast
+import animateColorAsState
+import tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -43,6 +45,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
@@ -72,6 +75,7 @@ import one.coing.app.ui.navigation.AppRoute
 import one.coing.app.ui.wechat.WeChatCardShape
 import one.coing.app.ui.wechat.WeChatChipShape
 import one.coing.app.ui.wechat.WeChatPageHorizontalMarginDp
+import one.coing.app.ui.wechat.WeChatSettingsGroupSpacingDp
 import one.coing.app.ui.wechat.weChatDockContentInset
 import one.coing.app.ui.wechat.rememberWeChatUiPalette
 import top.yukonga.miuix.kmp.basic.Icon
@@ -146,7 +150,9 @@ internal fun MeScreen(
                 top = 10.dp,
                 bottom = dockInset + 18.dp,
             ),
-            verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp),
+            verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(
+                WeChatSettingsGroupSpacingDp.dp,
+            ),
         ) {
             val backAction = onBack
             if (backAction != null) {
@@ -174,75 +180,11 @@ internal fun MeScreen(
                     }
                 }
             }
-            item(key = "appearance") {
-                // 外观切换放一级最上面，与外观子页同一数据源（LocalAppearanceSettings +
-                // AppearanceSettingsRepository），点选即时生效；子页其余项保留可达。
-                val appearance = LocalAppearanceSettings.current
-                MeSettingsCard(palette) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 14.dp),
-                    ) {
-                        Text(
-                            text = stringResource(R.string.appearance_title),
-                            color = palette.textPrimary,
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.Medium,
-                        )
-                        Spacer(Modifier.height(12.dp))
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(WeChatCardShape)
-                                .background(palette.groupBar)
-                                .padding(4.dp),
-                            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(4.dp),
-                        ) {
-                            val modes = listOf(
-                                AppearanceThemeMode.SYSTEM to R.string.appearance_theme_system,
-                                AppearanceThemeMode.LIGHT to R.string.appearance_theme_light,
-                                AppearanceThemeMode.DARK to R.string.appearance_theme_dark,
-                            )
-                            modes.forEach { (mode, labelRes) ->
-                                val selected = appearance.themeMode == mode
-                                Box(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .height(36.dp)
-                                        .clip(WeChatChipShape)
-                                        .background(
-                                            if (selected) palette.chipSelected
-                                            else androidx.compose.ui.graphics.Color.Transparent,
-                                        )
-                                        .clickable {
-                                            scope.launch {
-                                                AppearanceSettingsRepository.update { current ->
-                                                    current.copy(themeMode = mode)
-                                                }
-                                            }
-                                        },
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Text(
-                                        text = stringResource(labelRes),
-                                        color = if (selected) palette.textPrimary else palette.chipText,
-                                        fontSize = 14.sp,
-                                        fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
-                                        maxLines = 1,
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
             item(key = "profile") {
+                MeSettingsCard(palette) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(WeChatCardShape)
-                        .background(palette.card)
                         .padding(horizontal = 16.dp, vertical = 16.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -287,9 +229,89 @@ internal fun MeScreen(
                         )
                     }
                 }
+                }
             }
-            item(key = "highfreq_card") {
-                MeSettingsCard(palette) {
+            item(key = "settings_card") {
+                // 外观与全部设置行同一张卡：三档在卡内顶部，其下「更多外观设置」进外观子页
+                // （子页已无主题模式选择，不再重复），再接高频行与分组行，分割线一体贯通。
+                val appearance = LocalAppearanceSettings.current
+                  MeSettingsCard(palette) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.appearance_title),
+                            color = palette.textPrimary,
+                            fontSize = 15.5.sp,
+                            fontWeight = FontWeight.Medium,
+                        )
+                        Spacer(Modifier.height(10.dp))
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(WeChatCardShape)
+                                .background(palette.groupBar)
+                                .padding(3.dp),
+                            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(3.dp),
+                        ) {
+                            val modes = listOf(
+                                AppearanceThemeMode.SYSTEM to R.string.appearance_theme_system,
+                                AppearanceThemeMode.LIGHT to R.string.appearance_theme_light,
+                                AppearanceThemeMode.DARK to R.string.appearance_theme_dark,
+                            )
+                            modes.forEach { (mode, labelRes) ->
+                                val selected = appearance.themeMode == mode
+                                val segmentColor by animateColorAsState(
+                                    targetValue = if (selected) {
+                                        palette.chipSelected
+                                    } else {
+                                        Color.Transparent
+                                    },
+                                    animationSpec = tween(durationMillis = 180),
+                                    label = "appearanceSegment",
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(36.dp)
+                                        .clip(WeChatChipShape)
+                                        .background(segmentColor)
+                                        .border(
+                                            1.dp,
+                                            if (selected) palette.cardBorder
+                                            else Color.Transparent,
+                                            WeChatChipShape,
+                                        )
+                                        .clickable {
+                                            scope.launch {
+                                                AppearanceSettingsRepository.update { current ->
+                                                    current.copy(themeMode = mode)
+                                                }
+                                            }
+                                        },
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(
+                                        text = stringResource(labelRes),
+                                        color = if (selected) palette.textPrimary else palette.chipText,
+                                        fontSize = 14.sp,
+                                        fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
+                                        maxLines = 1,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    MeDivider(palette)
+                    MeSettingsRow(
+                        title = stringResource(R.string.wechat_me_more_appearance),
+                        summary = stringResource(R.string.appearance_summary),
+                        onClick = { onNavigate(AppRoute.AppearanceSettings) },
+                        palette = palette,
+                    )
+                    MeDivider(palette)
                     MeSettingsRow(
                         title = stringResource(R.string.ui_model_provider_e8c7f5),
                         summary = providerSummary,
@@ -315,12 +337,8 @@ internal fun MeScreen(
                         onClick = { onNavigate(AppRoute.ScheduledTasks) },
                         palette = palette,
                     )
-                }
-            }
-            item(key = "groups_card") {
-                MeSettingsCard(palette) {
-                    SettingsGroupId.entries.forEachIndexed { index, group ->
-                        if (index > 0) MeDivider(palette)
+                    SettingsGroupId.entries.forEach { group ->
+                        MeDivider(palette)
                         MeSettingsRow(
                             title = stringResource(group.titleRes),
                             onClick = { onNavigate(AppRoute.SettingsGroup(group.wireValue)) },

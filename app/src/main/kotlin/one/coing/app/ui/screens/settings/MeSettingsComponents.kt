@@ -6,6 +6,7 @@ import android.content.SharedPreferences
 import android.provider.Settings
 import android.widget.Toast
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,6 +14,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -36,7 +38,9 @@ import one.coing.app.R
 import one.coing.app.agent.accessibility.AgentAccessibilityService
 import one.coing.app.config.Prefs
 import one.coing.app.ui.state.EnhancementSettingsHistory
-import one.coing.app.ui.wechat.WeChatCardShape
+import one.coing.app.ui.wechat.WeChatSettingsCardShape
+import one.coing.app.ui.wechat.WeChatSettingsRowHorizontalPaddingDp
+import one.coing.app.ui.wechat.WeChatSettingsRowMinHeightDp
 import one.coing.app.ui.wechat.WeChatUiPalette
 import one.coing.app.ui.wechat.rememberWeChatUiPalette
 import top.yukonga.miuix.kmp.basic.Icon
@@ -52,8 +56,9 @@ internal fun MeSettingsCard(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(WeChatCardShape)
-            .background(palette.card),
+            .clip(WeChatSettingsCardShape)
+            .background(palette.card)
+            .border(1.dp, palette.cardBorder, WeChatSettingsCardShape),
     ) {
         content()
     }
@@ -72,15 +77,19 @@ internal fun MeSettingsRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .heightIn(min = WeChatSettingsRowMinHeightDp.dp)
             .then(clickModifier)
-            .padding(horizontal = 16.dp, vertical = 14.dp),
+            .padding(
+                horizontal = WeChatSettingsRowHorizontalPaddingDp.dp,
+                vertical = 12.dp,
+            ),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = title,
                 color = palette.textPrimary,
-                fontSize = 15.sp,
+                fontSize = 15.5.sp,
                 fontWeight = FontWeight.Medium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -90,7 +99,7 @@ internal fun MeSettingsRow(
                 Text(
                     text = summary,
                     color = palette.textSecondary,
-                    fontSize = 12.sp,
+                    fontSize = 12.5.sp,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -98,15 +107,15 @@ internal fun MeSettingsRow(
         }
         if (trailingText != null) {
             Spacer(Modifier.width(8.dp))
-            Text(text = trailingText, color = palette.textSecondary, fontSize = 12.sp)
+            Text(text = trailingText, color = palette.textSecondary, fontSize = 13.sp, maxLines = 1)
         }
         if (action != null) {
-            Spacer(Modifier.width(6.dp))
+            Spacer(Modifier.width(4.dp))
             Icon(
                 imageVector = Icons.Outlined.ChevronRight,
                 contentDescription = null,
                 tint = palette.textFaint,
-                modifier = Modifier.size(18.dp),
+                modifier = Modifier.size(17.dp),
             )
         }
     }
@@ -114,10 +123,11 @@ internal fun MeSettingsRow(
 
 @Composable
 internal fun MeDivider(palette: WeChatUiPalette) {
+    // 分割线左内缩与行文字起点对齐，右端到卡边（zashboard 式）。
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp)
+            .padding(start = WeChatSettingsRowHorizontalPaddingDp.dp)
             .height(1.dp)
             .background(palette.divider),
     )

@@ -8,9 +8,11 @@
   <string name="wechat_search_hint">Search chats</string>
   <string name="wechat_mode_conversations">Chats</string>
   <string name="wechat_mode_all">All chats</string>
+  <string name="wechat_chip_default">Default</string>
   <string name="wechat_chip_all">All</string>
   <string name="wechat_chip_unread">Unread</string>
   <string name="wechat_chip_pinned">Pinned</string>
+  <string name="wechat_chip_character">Characters</string>
   <string name="wechat_new_chat">New chat</string>
   <string name="wechat_new_character_chat">New character chat</string>
   <string name="wechat_preview_empty">No messages yet</string>
@@ -80,6 +82,7 @@
 
   <string name="wechat_me_title">Me</string>
   <string name="wechat_me_edit_name">Edit name</string>
+  <string name="wechat_me_more_appearance">More appearance settings</string>
   <string name="wechat_me_high_freq">Frequently used</string>
   <string name="wechat_me_group_conversation">Chat &amp; appearance</string>
   <string name="wechat_me_group_capabilities">Capabilities &amp; tools</string>

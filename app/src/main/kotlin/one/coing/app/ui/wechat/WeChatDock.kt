@@ -1,5 +1,7 @@
 package one.coing.app.ui.wechat
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -19,13 +21,17 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -107,16 +113,26 @@ internal fun WeChatDock(
                 .drawWithContent {
                     drawContent()
                     val stroke = 1.dp.toPx()
+                    // 顶部高光两端渐隐，不硬切。
                     drawLine(
-                        color = palette.dockHighlight,
+                        brush = Brush.horizontalGradient(
+                            colors = listOf(
+                                Color.Transparent,
+                                palette.dockHighlight,
+                                palette.dockHighlight,
+                                Color.Transparent,
+                            ),
+                            startX = size.height / 2f,
+                            endX = size.width - size.height / 2f,
+                        ),
                         start = Offset(size.height / 2f, stroke / 2f),
                         end = Offset(size.width - size.height / 2f, stroke / 2f),
                         strokeWidth = stroke,
                     )
                     drawRoundRect(
                         color = palette.dockInnerRing,
-                        style = androidx.compose.ui.graphics.drawscope.Stroke(stroke),
-                        cornerRadius = androidx.compose.ui.geometry.CornerRadius(size.height / 2f),
+                        style = Stroke(stroke),
+                        cornerRadius = CornerRadius(size.height / 2f),
                     )
                 }
                 .padding(5.dp),
@@ -133,12 +149,49 @@ internal fun WeChatDock(
                     } else {
                         palette.dockText
                     }
+                    val capsuleColor by animateColorAsState(
+                        targetValue = if (selected) palette.dockSelected else Color.Transparent,
+                        animationSpec = tween(durationMillis = 180),
+                        label = "dockCapsule",
+                    )
+                    val capsuleHighlight by animateColorAsState(
+                        targetValue = if (selected) palette.dockSelectedHighlight else Color.Transparent,
+                        animationSpec = tween(durationMillis = 180),
+                        label = "dockCapsuleHighlight",
+                    )
+                    val capsuleBorder by animateColorAsState(
+                        targetValue = if (selected) palette.dockSelectedBorder else Color.Transparent,
+                        animationSpec = tween(durationMillis = 180),
+                        label = "dockCapsuleBorder",
+                    )
                     Box(
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxHeight()
                             .clip(CircleShape)
-                            .background(if (selected) palette.dockSelected else Color.Transparent)
+                            .background(capsuleColor)
+                            .border(1.dp, capsuleBorder, CircleShape)
+                            .drawWithContent {
+                                drawContent()
+                                // 选中胶囊顶部内高光：两端渐隐，与 dock 外框同一语言。
+                                val stroke = 1.dp.toPx()
+                                val inset = size.height * 0.32f
+                                drawLine(
+                                    brush = Brush.horizontalGradient(
+                                        colors = listOf(
+                                            Color.Transparent,
+                                            capsuleHighlight,
+                                            capsuleHighlight,
+                                            Color.Transparent,
+                                        ),
+                                        startX = inset,
+                                        endX = size.width - inset,
+                                    ),
+                                    start = Offset(inset, stroke / 2f + 0.5.dp.toPx()),
+                                    end = Offset(size.width - inset, stroke / 2f + 0.5.dp.toPx()),
+                                    strokeWidth = stroke,
+                                )
+                            }
                             .clickable { onSelectTab(tab) },
                         contentAlignment = Alignment.Center,
                     ) {

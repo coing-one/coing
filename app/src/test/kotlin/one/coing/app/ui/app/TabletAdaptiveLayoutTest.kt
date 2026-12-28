@@ -7,7 +7,6 @@ import android.view.ViewGroup
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.BroadcastFrameClock
@@ -19,7 +18,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.platform.AbstractComposeView
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalDensity
@@ -52,6 +50,7 @@ import kotlinx.coroutines.launch
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -259,7 +258,7 @@ class TabletAdaptiveLayoutTest {
             assertNotNull("Dock should expose Spaces tab", findNodeWithLabel(activity, spacesLabel))
             assertNotNull("Dock should expose Me tab", findNodeWithLabel(activity, meLabel))
 
-            // 点「我」进入设置主页：外观切换（跟随系统/浅色/深色）在一级最上面，分组入口可见。
+            // 点「我」进入设置主页：个人资料在最上，外观切换（跟随系统/浅色/深色）在其下合并卡顶部，分组入口可见。
             clickContainingLabel(activity, meLabel)
             pumpFrames(activity, frameClock, frames = 40)
             val appearanceSystemLabel = activity.getString(R.string.appearance_theme_system)
@@ -267,13 +266,13 @@ class TabletAdaptiveLayoutTest {
             assertNotNull("Me page should show appearance switcher", findNodeWithText(activity, appearanceSystemLabel))
             assertNotNull("Me page should show settings groups", findNodeWithText(activity, groupLabel))
 
-            // 点分组进二级菜单：组内条目可见。
+            // 点分组进二级菜单：组内条目可见；外观入口已收进「我」页合并卡，组内不再重复。
             clickContainingLabel(activity, groupLabel)
             pumpFrames(activity, frameClock, frames = 40)
-            val appearanceTitle = activity.getString(R.string.appearance_title)
+            val conversationTitleLabel = activity.getString(R.string.conversation_title_settings_title)
             assertNotNull(
                 "Settings group should show its entries",
-                findNodeWithText(activity, appearanceTitle),
+                findNodeWithText(activity, conversationTitleLabel),
             )
 
             // 返回键回「我」主页。
@@ -310,45 +309,40 @@ class TabletAdaptiveLayoutTest {
 
     @Test
     @Config(qualifiers = "w800dp-h600dp-xhdpi")
-    fun appearanceSettingsUsesContainerWidthRatherThanGlobalWindowWidthForPreviewRatio() {
+    fun appearanceSettingsKeepsRemainingOptionsWithoutThemeModeSelection() {
         val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible()
         val activity = controller.get()
         val frameClock = BroadcastFrameClock()
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate + frameClock)
         val recomposer = Recomposer(scope.coroutineContext)
-        var constrainToDetailPane by mutableStateOf(true)
 
         try {
             mountWithDeterministicRecomposer(activity, scope, recomposer) {
                 AgentAppTheme(appearance = AppearanceSettings(themeMode = AppearanceThemeMode.LIGHT)) {
                     Box(modifier = Modifier.fillMaxSize()) {
-                        Box(
-                            modifier = if (constrainToDetailPane) {
-                                Modifier.width(460.dp).fillMaxHeight()
-                            } else {
-                                Modifier.fillMaxSize()
-                            },
-                        ) {
-                            AppearanceSettingsScreen(onBack = {})
-                        }
+                        AppearanceSettingsScreen(onBack = {})
                     }
                 }
             }
             pumpFrames(activity, frameClock, frames = 6)
 
-            val lightLabel = activity.getString(R.string.appearance_theme_light)
-            val narrowPaneCardBounds: Rect = findClickableNodeWithLabel(activity, lightLabel)!!.boundsInWindow
-            assertTrue(
-                "460dp Dual-Pane detail container should keep 1:1 preview card (taller than wide), got $narrowPaneCardBounds",
-                narrowPaneCardBounds.height > narrowPaneCardBounds.width,
+            // 主题模式只在「我」页合并卡里选：子页不再出现浅色/深色预览与跟随系统开关，
+            // 其余外观项（Monet 等）保留可达。
+            assertNull(
+                "Appearance subpage should not repeat light theme preview",
+                findNodeWithText(activity, activity.getString(R.string.appearance_theme_light)),
             )
-
-            constrainToDetailPane = false
-            pumpFrames(activity, frameClock, frames = 6)
-            val fullTabletCardBounds: Rect = findClickableNodeWithLabel(activity, lightLabel)!!.boundsInWindow
-            assertTrue(
-                "800dp full-width container (>= 560dp) should switch to 2:1 wide preview card, got $fullTabletCardBounds",
-                fullTabletCardBounds.width > fullTabletCardBounds.height,
+            assertNull(
+                "Appearance subpage should not repeat dark theme preview",
+                findNodeWithText(activity, activity.getString(R.string.appearance_theme_dark)),
+            )
+            assertNull(
+                "Appearance subpage should not repeat follow-system switch",
+                findNodeWithText(activity, activity.getString(R.string.appearance_theme_system)),
+            )
+            assertNotNull(
+                "Appearance subpage should keep Monet option",
+                findNodeWithText(activity, activity.getString(R.string.appearance_monet)),
             )
         } finally {
             tearDownActivity(controller, scope, recomposer)

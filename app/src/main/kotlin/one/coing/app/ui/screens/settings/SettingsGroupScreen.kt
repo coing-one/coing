@@ -184,13 +184,7 @@ private fun ConversationAppearanceGroup(onNavigate: (AppRoute) -> Unit) {
     val defaultEffortUnsupported = stringResource(R.string.conversation_title_settings_reasoning_unsupported)
 
     MeSettingsCard(palette) {
-        MeSettingsRow(
-            title = stringResource(R.string.appearance_title),
-            summary = stringResource(R.string.appearance_summary),
-            onClick = { onNavigate(AppRoute.AppearanceSettings) },
-            palette = palette,
-        )
-        MeDivider(palette)
+        // 外观入口已收进「我」页合并卡（更多外观设置），本组不再重复放。
         LanguagePreference()
         MeDivider(palette)
         MeSettingsRow(

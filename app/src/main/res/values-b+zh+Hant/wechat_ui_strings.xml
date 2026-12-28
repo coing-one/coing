@@ -8,9 +8,11 @@
   <string name="wechat_search_hint">搜尋會話</string>
   <string name="wechat_mode_conversations">會話</string>
   <string name="wechat_mode_all">全部會話</string>
+  <string name="wechat_chip_default">預設</string>
   <string name="wechat_chip_all">全部</string>
   <string name="wechat_chip_unread">未讀</string>
   <string name="wechat_chip_pinned">置頂</string>
+  <string name="wechat_chip_character">角色</string>
   <string name="wechat_new_chat">新建會話</string>
   <string name="wechat_new_character_chat">新建角色會話</string>
   <string name="wechat_preview_empty">暫無訊息</string>
@@ -80,6 +82,7 @@
 
   <string name="wechat_me_title">我</string>
   <string name="wechat_me_edit_name">修改名稱</string>
+  <string name="wechat_me_more_appearance">更多外觀設定</string>
   <string name="wechat_me_high_freq">高頻功能</string>
   <string name="wechat_me_group_conversation">對話與外觀</string>
   <string name="wechat_me_group_capabilities">能力與工具</string>

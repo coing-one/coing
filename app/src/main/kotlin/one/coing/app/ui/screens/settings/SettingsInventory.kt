@@ -47,7 +47,7 @@ internal enum class SettingsEntryId(val placement: String) {
     VirtualDisplay("group:capabilities"),
     LinuxEnvironment("group:capabilities"),
     Terminal("group:capabilities"),
-    Appearance("group:conversation"),
+    Appearance("me:merged-card"),
     Language("group:conversation"),
     KeepScreenOn("group:conversation"),
     DataBackup("group:data"),
