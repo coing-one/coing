@@ -2,8 +2,8 @@ package one.coing.app.ui.screens.settings
 
 import android.content.Context
 import android.widget.Toast
-import animateColorAsState
-import tween
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
